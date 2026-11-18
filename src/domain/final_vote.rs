@@ -316,6 +316,76 @@ pub struct OfficialTextVersion {
     /// Empreinte de la source de rattachement, quand elle a pu être calculée.
     pub source_metadata_fingerprint: Option<String>,
     pub source_retrieved_at: DateTime<Utc>,
+    /// Une copie horodatée du document a été figée sur le serveur. Sans elle,
+    /// le lecteur n'a que le lien vers l'original.
+    pub full_text_captured: bool,
+}
+
+impl OfficialTextVersion {
+    /// Seule la Licence Ouverte est vérifiée pour une reproduction intégrale :
+    /// toute autre source reste un lien vers l'original, sans copie locale
+    /// (plan « Entrée par thèmes », §3.4 et §3.5).
+    pub fn allows_verbatim_reproduction(&self) -> bool {
+        self.source_license.trim().starts_with("Licence Ouverte")
+    }
+
+    /// Le texte intégral peut être montré au lecteur : figé et réutilisable.
+    pub fn full_text_readable(&self) -> bool {
+        self.full_text_captured && self.allows_verbatim_reproduction()
+    }
+}
+
+/// Copie figée d'une version officielle, telle que capturée sur le serveur.
+///
+/// Le HTML brut est la référence : il n'est jamais réécrit en base, et son
+/// empreinte permet de vérifier qu'il n'a pas changé depuis la capture.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OfficialTextCapture {
+    pub content_url: String,
+    pub document_html: String,
+    pub content_fingerprint: String,
+    pub captured_at: DateTime<Utc>,
+}
+
+#[cfg(test)]
+mod official_text_tests {
+    use super::*;
+
+    fn version(license: &str, captured: bool) -> OfficialTextVersion {
+        OfficialTextVersion {
+            document_uid: "PIONANR5L17BTA0029".to_string(),
+            document_title: "Texte adopté n° 29".to_string(),
+            version_label: "Texte adopté n° 29".to_string(),
+            document_published_on: None,
+            official_url: "https://www.assemblee-nationale.fr/dyn/17/textes/l17t0029".to_string(),
+            mapping_source_url: "https://www.assemblee-nationale.fr/dyn/17/scrutins/1".to_string(),
+            source_producer: "Assemblée nationale".to_string(),
+            source_license: license.to_string(),
+            source_metadata_fingerprint: None,
+            source_retrieved_at: DateTime::parse_from_rfc3339("2026-08-16T08:00:00Z")
+                .unwrap()
+                .with_timezone(&Utc),
+            full_text_captured: captured,
+        }
+    }
+
+    #[test]
+    fn a_captured_open_licence_text_is_readable() {
+        assert!(version("Licence Ouverte / Open Licence", true).full_text_readable());
+        assert!(version("Licence Ouverte / Open Licence (Etalab)", true).full_text_readable());
+    }
+
+    #[test]
+    fn a_text_without_capture_is_not_readable() {
+        assert!(!version("Licence Ouverte / Open Licence", false).full_text_readable());
+    }
+
+    #[test]
+    fn a_text_under_an_unverified_licence_is_never_reproduced() {
+        let text = version("Conditions de réutilisation à vérifier", true);
+        assert!(!text.allows_verbatim_reproduction());
+        assert!(!text.full_text_readable());
+    }
 }
 
 impl FinalVote {

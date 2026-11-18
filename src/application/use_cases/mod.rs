@@ -21,6 +21,7 @@ pub mod journaling;
 pub mod list_scrutins;
 pub mod link_scrutins_to_amendments;
 pub mod propose_theme_families;
+pub mod read_official_text;
 pub mod refresh_actor_registry;
 pub mod refresh_all;
 pub mod refresh_amendments;

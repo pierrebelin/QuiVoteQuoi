@@ -1,7 +1,9 @@
 use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 
+use crate::api::official_text_html::readable_html;
 use crate::api::theme_dto::AssignedFamilyDto;
+use crate::application::use_cases::read_official_text::OfficialFullText;
 use crate::application::ports::final_vote_repository::GroupOption;
 use crate::application::use_cases::browse_final_votes::{
     BrowseFinalVotesCommand, FinalVoteEntry, FinalVoteView, MAX_COMPARED_GROUPS,
@@ -212,11 +214,39 @@ pub struct OfficialTextVersionDto {
     pub source_license: String,
     pub source_metadata_fingerprint: Option<String>,
     pub source_retrieved_at: DateTime<Utc>,
+    /// Le texte intégral est servi par `/api/votes-finaux/{uid}/texte` :
+    /// copie figée et licence qui en permet la reproduction.
+    pub full_text_readable: bool,
+}
+
+/// Texte intégral d'une version officielle, nettoyé pour la lecture.
+#[derive(Debug, Serialize)]
+pub struct OfficialFullTextDto {
+    pub version: OfficialTextVersionDto,
+    /// Document capturé, distinct de la page de lecture `official_url`.
+    pub content_url: String,
+    /// Empreinte du document tel que capturé, avant tout nettoyage.
+    pub content_fingerprint: String,
+    pub captured_at: DateTime<Utc>,
+    pub html: String,
+}
+
+impl From<OfficialFullText> for OfficialFullTextDto {
+    fn from(value: OfficialFullText) -> Self {
+        Self {
+            version: value.version.into(),
+            content_url: value.capture.content_url,
+            content_fingerprint: value.capture.content_fingerprint,
+            captured_at: value.capture.captured_at,
+            html: readable_html(&value.capture.document_html),
+        }
+    }
 }
 
 impl From<OfficialTextVersion> for OfficialTextVersionDto {
     fn from(value: OfficialTextVersion) -> Self {
         Self {
+            full_text_readable: value.full_text_readable(),
             document_uid: value.document_uid,
             document_title: value.document_title,
             version_label: value.version_label,

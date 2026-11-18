@@ -8,6 +8,7 @@ pub mod freshness_dto;
 pub mod group_dto;
 pub mod guide_dto;
 pub mod handlers;
+pub mod official_text_html;
 pub mod routes;
 pub mod scrutin_dto;
 pub mod security;

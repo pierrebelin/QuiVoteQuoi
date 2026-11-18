@@ -350,6 +350,16 @@ mod tests {
                 with_family: records.iter().filter(|r| !r.families.is_empty()).count() as i64,
             })
         }
+
+        async fn official_text(
+            &self,
+            _scrutin_uid: &str,
+        ) -> Result<
+            Option<crate::application::ports::final_vote_repository::OfficialTextRecord>,
+            RepositoryError,
+        > {
+            Ok(None)
+        }
     }
 
     fn group(uid: &str, abbrev: &str) -> GroupOption {
@@ -879,6 +889,7 @@ mod tests {
                 source_license: "Licence Ouverte / Open Licence".to_string(),
                 source_metadata_fingerprint: Some("sha256:test".to_string()),
                 source_retrieved_at: retrieved_at,
+                full_text_captured: false,
             });
 
         let view = BrowseFinalVotes::new(&repository)

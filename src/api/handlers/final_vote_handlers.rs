@@ -1,12 +1,39 @@
-use axum::extract::{Query, State};
+use axum::extract::{Path, Query, State};
 use axum::Json;
 
 use crate::api::error::ApiError;
-use crate::api::final_vote_dto::{FinalVoteListQuery, FinalVoteListResponse};
+use crate::api::final_vote_dto::{FinalVoteListQuery, FinalVoteListResponse, OfficialFullTextDto};
 use crate::application::use_cases::browse_final_votes::{
     BrowseFinalVotes, BrowseFinalVotesCommand, BrowseFinalVotesError,
 };
+use crate::application::use_cases::read_official_text::{
+    ReadOfficialText, ReadOfficialTextError,
+};
 use crate::AppState;
+
+/// Texte intégral de la version liée à un vote sur l'ensemble (étape 4 du
+/// plan « Entrée par thèmes »). Sans copie figée ou sans licence confirmée, le
+/// texte n'existe pas ici : le lecteur garde le lien vers l'original.
+pub async fn get_official_text(
+    State(state): State<AppState>,
+    Path(scrutin_uid): Path<String>,
+) -> Result<Json<OfficialFullTextDto>, ApiError> {
+    let text = ReadOfficialText::new(state.final_vote_repository.as_ref())
+        .execute(&scrutin_uid)
+        .await
+        .map_err(official_text_status)?;
+
+    Ok(Json(text.into()))
+}
+
+fn official_text_status(error: ReadOfficialTextError) -> ApiError {
+    match error {
+        ReadOfficialTextError::Repository(_) => ApiError::internal(error),
+        ReadOfficialTextError::NotReferenced(_)
+        | ReadOfficialTextError::NotCaptured(_)
+        | ReadOfficialTextError::NotReproducible(_) => ApiError::not_found(error),
+    }
+}
 
 /// CU-07 — Votes sur l'ensemble d'un texte, groupe par groupe.
 pub async fn list_final_votes(
