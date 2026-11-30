@@ -2,10 +2,9 @@
 // Buffer du jour → historique publié → retrait des brouillons périmés → API du site →
 // Release `reel-<date>` réutilisée, ou rendu puis Release → posts manquants, programmés
 // pour 18 h : Buffer les publie seul, l'éditeur peut les corriger ou les retenir d'ici là.
-// Dans le même passage, le post Instagram du jour : carrousel des mêmes scènes en
-// 4:5 (`scripts/stills.mjs`), images dans la même Release, programmé à la même heure.
-// Puis la story d'annonce du post : titre du sujet en 9:16 (compositions `…Story`),
-// programmée quelques minutes après, elle renvoie les abonnés au carrousel du profil.
+// Le carrousel Instagram (4:5, `scripts/stills.mjs`) et sa story d'annonce (9:16,
+// compositions `…Story`) ne sont plus produits depuis le 30/11/2026 : seul le Reel,
+// la vidéo, est publié. Le code reste, coupé par `POST_AND_STORY`.
 // Toute erreur, comme une période incomplète, ouvre ou commente l'issue `reels`.
 //
 // Environnement : PUBLIC_BASE_URL, BUFFER_API_KEY, BUFFER_INSTAGRAM_CHANNEL_ID,
@@ -38,6 +37,8 @@ const LINK_TOKEN = '[lien]'
 const ALERT_LABEL = 'reels'
 /** Étiquette Buffer des posts en carrousel, distincte de `reel` : l'historique des sujets ne lit que les Reels. */
 const POST_TAG = 'post'
+/** Carrousel et story du jour : coupés le 30/11/2026, seul le Reel est publié. */
+const POST_AND_STORY = false
 /** Étiquette Buffer de la story d'annonce du post. */
 const STORY_TAG = 'story'
 /** La story part après le post : il est déjà sur le profil quand elle y renvoie. */
@@ -392,7 +393,7 @@ async function run() {
   const missing = channels.filter((channel) => !todayReels.some((post) => post.channelId === channel.id))
   const instagram = channels.find((channel) => channel.service === 'instagram')
   const postTag = knownTags.get(POST_TAG)
-  const todayPosts = postTag
+  const todayPosts = POST_AND_STORY && postTag
     ? keepPreparedFor(
         date,
         await buffer.posts(organizationId, {
@@ -404,9 +405,9 @@ async function run() {
         'Post',
       )
     : []
-  const postMissing = todayPosts.length === 0
+  const postMissing = POST_AND_STORY && todayPosts.length === 0
   const storyTag = knownTags.get(STORY_TAG)
-  const todayStories = storyTag
+  const todayStories = POST_AND_STORY && storyTag
     ? keepPreparedFor(
         date,
         await buffer.posts(organizationId, {
@@ -418,7 +419,7 @@ async function run() {
         'Story',
       )
     : []
-  const storyMissing = todayStories.length === 0
+  const storyMissing = POST_AND_STORY && todayStories.length === 0
   if (missing.length === 0 && !postMissing && !storyMissing) {
     log('Les posts du jour sont déjà déposés.')
     closeAlert(date)
