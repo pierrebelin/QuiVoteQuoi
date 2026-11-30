@@ -108,6 +108,9 @@ mod tests {
             actors: vec![actor],
             groups: vec![group],
             memberships: vec![membership],
+            mandates: vec![],
+            functions: vec![],
+            professions: vec![],
         }
     }
 

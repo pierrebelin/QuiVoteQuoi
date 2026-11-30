@@ -27,6 +27,7 @@ pub mod get_text_detail;
 pub mod get_week_of_votes;
 pub mod import_budget_exercise;
 pub mod journaling;
+pub mod get_deputy_profile;
 pub mod list_scrutins;
 pub mod link_scrutins_to_amendments;
 pub mod list_families;

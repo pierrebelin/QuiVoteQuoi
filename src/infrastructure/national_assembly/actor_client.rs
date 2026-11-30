@@ -14,6 +14,10 @@ use super::actor_parsing::{
     GROUP_ORGANE_CODE, MINISTRY_MANDATE_CODE, SENATE_MANDATE_CODE,
 };
 use super::archive_fetcher::ArchiveFetcher;
+use super::deputy_records_parsing::{
+    parse_body, parse_deputy_functions, parse_deputy_mandates, parse_deputy_profession,
+};
+use crate::domain::deputy::{Body, DeputyFunction, DeputyMandate, DeputyProfession};
 
 /// Jeu historique: tous les acteurs, tous leurs mandats, tous les organes.
 ///
@@ -24,6 +28,21 @@ const REGISTRY_URL: &str = "https://data.assemblee-nationale.fr/static/openData/
 
 const ACTOR_PATH: &str = "acteur/";
 const ORGANE_PATH: &str = "organe/";
+
+#[derive(Default)]
+struct DeputyRecords {
+    mandates: Vec<DeputyMandate>,
+    functions: Vec<DeputyFunction>,
+    professions: Vec<DeputyProfession>,
+    skipped: usize,
+}
+
+struct ParsedActors {
+    actors: Vec<Actor>,
+    memberships: Vec<GroupMembership>,
+    orphan_memberships: usize,
+    records: DeputyRecords,
+}
 
 pub struct AmoActorClient {
     archive: ArchiveFetcher,
@@ -47,8 +66,9 @@ impl AmoActorClient {
     fn parse_groups(
         archive: &mut zip::ZipArchive<Cursor<&[u8]>>,
         legislature: u16,
-    ) -> Vec<ParliamentaryGroup> {
+    ) -> (Vec<ParliamentaryGroup>, Vec<Body>) {
         let mut groups = Vec::new();
+        let mut bodies = Vec::new();
 
         for i in 0..archive.len() {
             let Ok(mut file) = archive.by_index(i) else {
@@ -63,6 +83,10 @@ impl AmoActorClient {
             let mut content = String::new();
             if file.read_to_string(&mut content).is_err() {
                 continue;
+            }
+
+            if let Some(body) = parse_body(&content) {
+                bodies.push(body);
             }
 
             let Ok(wrapper) = serde_json::from_str::<RawOrganeWrapper>(&content) else {
@@ -117,7 +141,7 @@ impl AmoActorClient {
             }
         }
 
-        groups
+        (groups, bodies)
     }
 
     /// Acteurs et appartenances.
@@ -130,7 +154,9 @@ impl AmoActorClient {
         archive: &mut zip::ZipArchive<Cursor<&[u8]>>,
         legislature: u16,
         known_groups: &HashSet<String>,
-    ) -> (Vec<Actor>, Vec<GroupMembership>, usize) {
+        bodies: &[Body],
+    ) -> ParsedActors {
+        let mut records = DeputyRecords::default();
         let mut actors = Vec::new();
         let mut memberships = Vec::new();
         let mut orphan_memberships = 0;
@@ -171,6 +197,14 @@ impl AmoActorClient {
                 .and_then(|i| text(&i.nom))
                 .unwrap_or_default()
                 .to_string();
+
+            if let Some(parsed) = parse_deputy_mandates(&content, legislature) {
+                let functions = parse_deputy_functions(&content, bodies, legislature);
+                records.skipped += parsed.skipped + functions.skipped;
+                records.mandates.extend(parsed.mandates);
+                records.functions.extend(functions.functions);
+                records.professions.extend(parse_deputy_profession(&content));
+            }
 
             let mandats = mandates(&raw.mandats);
             let role = Self::infer_role(mandats, &target);
@@ -244,7 +278,12 @@ impl AmoActorClient {
             }
         }
 
-        (actors, memberships, orphan_memberships)
+        ParsedActors {
+            actors,
+            memberships,
+            orphan_memberships,
+            records,
+        }
     }
 
     fn infer_role(mandats: &[super::actor_parsing::RawMandat], legislature: &str) -> ActorRole {
@@ -278,14 +317,25 @@ impl AmoActorClient {
         let mut archive =
             zip::ZipArchive::new(cursor).map_err(|e| SourceError::Parse(e.to_string()))?;
 
-        let groups = Self::parse_groups(&mut archive, legislature);
+        let (groups, bodies) = Self::parse_groups(&mut archive, legislature);
         let known_groups: HashSet<String> = groups
             .iter()
             .map(|g| g.uid().as_str().to_string())
             .collect();
 
-        let (actors, memberships, orphans) =
-            Self::parse_actors(&mut archive, legislature, &known_groups);
+        let ParsedActors {
+            actors,
+            memberships,
+            orphan_memberships: orphans,
+            records,
+        } = Self::parse_actors(&mut archive, legislature, &known_groups, &bodies);
+
+        if records.skipped > 0 {
+            tracing::warn!(
+                "{} deputy records skipped: unusable at the source",
+                records.skipped
+            );
+        }
 
         if orphans > 0 {
             tracing::warn!("{orphans} memberships discarded: unusable at the source");
@@ -311,6 +361,9 @@ impl AmoActorClient {
             actors,
             groups,
             memberships,
+            mandates: records.mandates,
+            functions: records.functions,
+            professions: records.professions,
         })
     }
 }
@@ -357,6 +410,56 @@ mod tests {
             .memberships
             .iter()
             .all(|m| known.contains(m.group_uid().as_str())));
+    }
+
+    /// Verifie mandats, fonctions et professions contre l'archive officielle.
+    ///
+    /// Meme lecture de `AMO30_ZIP` que `parses_the_official_archive`.
+    #[test]
+    #[ignore]
+    fn parses_deputy_records_from_the_official_archive() {
+        let path = std::env::var("AMO30_ZIP").expect("AMO30_ZIP must point to the archive");
+        let data = std::fs::read(path).expect("archive must be readable");
+
+        let registry = AmoActorClient::parse_registry(&data, 17).unwrap();
+
+        // RM-02: tous les mandats ASSEMBLEE de la 17e des deputes du perimetre.
+        let of_17 = registry
+            .mandates
+            .iter()
+            .filter(|m| m.legislature() == 17)
+            .count();
+        assert_eq!(of_17, 685);
+
+        // RM-05: fonctions de Bureau et de commissions permanentes (President, Vice-President).
+        assert_eq!(registry.functions.len(), 377);
+        let bodies: HashSet<&str> = registry
+            .functions
+            .iter()
+            .map(|f| f.body().uid().as_str())
+            .collect();
+        assert_eq!(bodies.len(), 10);
+
+        // Le Bureau d'age est un organe distinct du Bureau de l'Assemblee.
+        let bureau_labels: HashSet<(&str, &str)> = registry
+            .functions
+            .iter()
+            .filter(|f| f.body().kind() == "BUREAU")
+            .map(|f| (f.body().uid().as_str(), f.body().label()))
+            .collect();
+        assert_eq!(bureau_labels.len(), 2);
+        assert!(bureau_labels
+            .iter()
+            .any(|(uid, label)| *uid == "PO845352" && label.starts_with("Bureau d'\u{00e2}ge")));
+        assert!(bureau_labels
+            .iter()
+            .any(|(uid, label)| *uid == "PO845377" && *label == "Bureau de l'Assembl\u{00e9}e nationale"));
+
+        // RM-06: la profession publiee garde son prefixe (« Ancien cadre »).
+        assert!(registry
+            .professions
+            .iter()
+            .any(|p| p.profession.label() == Some("Ancien cadre")));
     }
 }
 

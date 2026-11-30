@@ -7,7 +7,7 @@ use crate::infrastructure::config;
 use crate::AppState;
 
 use super::handlers::{
-    amendment_handlers, budget_handlers, candidate_handlers, dossier_handlers, final_vote_handlers, group_handlers,
+    amendment_handlers, budget_handlers, candidate_handlers, deputy_handlers, dossier_handlers, final_vote_handlers, group_handlers,
     guide_handlers, health_handlers, reel_handlers, scrutin_handlers, theme_handlers,
     week_handlers,
 };
@@ -33,6 +33,8 @@ fn read_routes() -> Router<AppState> {
             "/api/candidats-2027/sources-modifiees",
             get(candidate_handlers::list_changed_sources),
         )
+        // Fiche d'un député (ACTEURS CU-02).
+        .route("/api/deputes/{uid}", get(deputy_handlers::get_deputy))
         // Liste principale : tous les dossiers, paginés (README.md §2).
         .route("/api/dossiers", get(dossier_handlers::browse_dossiers))
         // Activité récente, utilisée par la sélection éditoriale.
