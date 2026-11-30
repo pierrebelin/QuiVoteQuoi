@@ -15,9 +15,6 @@ use crate::domain::deputy::{
     Profession, Substitute,
 };
 
-/// Legislature dont les deputes en cours definissent le perimetre (`RM-01`).
-const CURRENT_LEGISLATURE: u16 = 17;
-
 #[derive(Default)]
 pub struct ParsedDeputyMandates {
     pub mandates: Vec<DeputyMandate>,
@@ -180,8 +177,11 @@ fn read_mandate(actor_uid: &ActorUid, mandat: &Mandat) -> Option<DeputyMandate> 
     }))
 }
 
-/// `None` : l'acteur n'a aucun mandat de depute de la 17e legislature (`RM-01`).
-pub fn parse_deputy_mandates(json: &str) -> Option<ParsedDeputyMandates> {
+/// `None` : l'acteur n'a aucun mandat de depute de la legislature demandee (`RM-01`).
+pub fn parse_deputy_mandates(
+    json: &str,
+    legislature_number: u16,
+) -> Option<ParsedDeputyMandates> {
     let wrapper: Wrapper = serde_json::from_str(json).ok()?;
     let actor_uid = ActorUid::new(wrapper.acteur.uid.as_str().to_string()).ok()?;
     let mandats = all(&wrapper.acteur.mandats.as_ref()?.mandat);
@@ -189,10 +189,10 @@ pub fn parse_deputy_mandates(json: &str) -> Option<ParsedDeputyMandates> {
         .iter()
         .filter(|m| m.type_organe.as_deref() == Some(ASSEMBLY_MANDATE_CODE))
         .collect();
-    // RM-01 : au moins un mandat de la 17e, y compris terminé.
+    // RM-01 : au moins un mandat de la legislature demandee, y compris terminé.
     let in_scope = assembly
         .iter()
-        .any(|m| legislature(m) == Some(CURRENT_LEGISLATURE));
+        .any(|m| legislature(m) == Some(legislature_number));
     if !in_scope {
         return None;
     }
@@ -257,8 +257,12 @@ fn read_function(
     ))
 }
 
-/// Fonctions datees du Bureau, du Bureau d'age et des presidences de commission permanente de la 17e.
-pub fn parse_deputy_functions(json: &str, bodies: &[Body]) -> ParsedDeputyFunctions {
+/// Fonctions datees du Bureau, du Bureau d'age et des presidences de commission permanente de la legislature demandee.
+pub fn parse_deputy_functions(
+    json: &str,
+    bodies: &[Body],
+    legislature_number: u16,
+) -> ParsedDeputyFunctions {
     let mut parsed = ParsedDeputyFunctions::default();
     let Ok(wrapper) = serde_json::from_str::<Wrapper>(json) else {
         return parsed;
@@ -270,7 +274,7 @@ pub fn parse_deputy_functions(json: &str, bodies: &[Body]) -> ParsedDeputyFuncti
         return parsed;
     };
     for mandat in all(&mandats.mandat) {
-        if legislature(mandat) != Some(CURRENT_LEGISLATURE) {
+        if legislature(mandat) != Some(legislature_number) {
             continue;
         }
         let kind = mandat.type_organe.as_deref();
@@ -336,7 +340,7 @@ mod tests {
     }
 
     fn mandates_of(mandats: &str) -> Vec<DeputyMandate> {
-        parse_deputy_mandates(&actor(mandats))
+        parse_deputy_mandates(&actor(mandats), 17)
             .map(|p| p.mandates)
             .unwrap_or_default()
     }
@@ -443,7 +447,16 @@ mod tests {
     #[test]
     fn ignores_a_former_deputy_without_a_current_mandate() {
         let old = r#"{"uid":"PM50","legislature":"16","typeOrgane":"ASSEMBLEE","dateDebut":"2022-06-22","dateFin":"2024-06-09"}"#;
-        assert!(parse_deputy_mandates(&actor(&format!("[{old}]"))).is_none());
+        assert!(parse_deputy_mandates(&actor(&format!("[{old}]")), 17).is_none());
+    }
+
+    #[test]
+    fn scopes_deputies_on_the_requested_legislature() {
+        let old = r#"{"uid":"PM50","legislature":"16","typeOrgane":"ASSEMBLEE","dateDebut":"2022-06-22","dateFin":"2024-06-09"}"#;
+        let parsed =
+            parse_deputy_mandates(&actor(&format!("[{old}]")), 16).expect("deputy of the 16th");
+        assert_eq!(parsed.mandates.len(), 1);
+        assert!(parse_deputy_mandates(&actor(&format!("[{}]", current(""))), 18).is_none());
     }
 
     #[test]
@@ -451,7 +464,7 @@ mod tests {
         let blank =
             r#"{"uid":"  ","legislature":"17","typeOrgane":"ASSEMBLEE","dateDebut":"2024-07-07"}"#;
         let json = format!("[{blank},{}]", current(""));
-        let parsed = parse_deputy_mandates(&actor(&json)).expect("current deputy");
+        let parsed = parse_deputy_mandates(&actor(&json), 17).expect("current deputy");
         assert_eq!(parsed.mandates.len(), 1);
         assert_eq!(parsed.skipped, 1);
     }
@@ -487,7 +500,7 @@ mod tests {
     }
 
     fn functions_of(mandats: &str) -> ParsedDeputyFunctions {
-        parse_deputy_functions(&actor(&format!("[{mandats}]")), &bodies())
+        parse_deputy_functions(&actor(&format!("[{mandats}]")), &bodies(), 17)
     }
 
     #[test]
@@ -606,6 +619,22 @@ mod tests {
         assert_eq!(parsed.functions.len(), 1);
         assert_eq!(parsed.functions[0].source_uid(), "PM20");
         assert_eq!(parsed.skipped, 0);
+    }
+
+    #[test]
+    fn keeps_functions_of_the_requested_legislature() {
+        let old = function_mandate(
+            "PM14",
+            "16",
+            "BUREAU",
+            "Secrétaire",
+            "Secrétaire",
+            "PO1",
+            r#""dateDebut":"2022-06-28","dateFin":"2024-06-09""#,
+        );
+        let parsed = parse_deputy_functions(&actor(&format!("[{old}]")), &bodies(), 16);
+        assert_eq!(parsed.functions.len(), 1);
+        assert_eq!(parsed.functions[0].source_uid(), "PM14");
     }
 
     #[test]

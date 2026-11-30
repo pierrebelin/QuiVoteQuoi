@@ -198,8 +198,8 @@ impl AmoActorClient {
                 .unwrap_or_default()
                 .to_string();
 
-            if let Some(parsed) = parse_deputy_mandates(&content) {
-                let functions = parse_deputy_functions(&content, bodies);
+            if let Some(parsed) = parse_deputy_mandates(&content, legislature) {
+                let functions = parse_deputy_functions(&content, bodies, legislature);
                 records.skipped += parsed.skipped + functions.skipped;
                 records.mandates.extend(parsed.mandates);
                 records.functions.extend(functions.functions);
