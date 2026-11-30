@@ -65,6 +65,9 @@ impl InMemoryActorRepository {
                     membership("PM1", "PO_A", date(2024, 7, 19), Some(date(2025, 6, 30))),
                     membership("PM2", "PO_B", date(2025, 7, 1), None),
                 ],
+                mandates: vec![],
+                functions: vec![],
+                professions: vec![],
             }),
             requested_uids: Mutex::new(vec![]),
         }

@@ -45,6 +45,7 @@ pub struct AppState {
     pub dossier_summary_generator: Arc<dyn DossierSummaryGenerator>,
     pub actor_source: Arc<dyn ActorSource>,
     pub actor_repository: Arc<dyn ActorRepository>,
+    pub deputy_profiles: Arc<dyn application::ports::deputy_profile_repository::DeputyProfileRepository>,
     pub scrutin_source: Arc<dyn ScrutinSource>,
     pub amendment_source: Arc<dyn AmendmentSource>,
     pub scrutin_repository: Arc<dyn ScrutinRepository>,

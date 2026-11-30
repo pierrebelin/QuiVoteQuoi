@@ -88,7 +88,10 @@ fn state() -> AppState {
         brief_line_repository: Arc::new(PgBriefLineRepository::new(db.clone())),
         budget_repository: Arc::new(PgBudgetRepository::new(db.clone())),
         sitting_record_source: Arc::new(SittingRecordClient::new()),
-        vote_explanation_repository: Arc::new(PgVoteExplanationRepository::new(db)),
+        vote_explanation_repository: Arc::new(PgVoteExplanationRepository::new(db.clone())),
+        deputy_profiles: Arc::new(
+            quivotequoi::infrastructure::persistence::pg_actor_repository::PgActorRepository::new(db),
+        ),
     }
 }
 

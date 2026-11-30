@@ -7,6 +7,7 @@ pub mod budget;
 pub mod candidate;
 pub mod cited_article;
 pub mod dataset;
+pub mod deputy;
 pub mod dossier;
 pub mod dossier_group_facts;
 pub mod dossier_summary;
