@@ -1,5 +1,5 @@
 import { FPS, POST_MAX_IMAGES } from './theme'
-import type { ReelProps } from './types'
+import type { ReelProps, VoiceClip, VoiceScene } from './types'
 
 /**
  * Découpage d'un Reel en scènes, partagé par `calculateMetadata` (durée totale)
@@ -21,6 +21,18 @@ export const VOTES_PER_CARD = 2
 export const VOTES_OUTRO = Math.round(3.5 * FPS)
 /** Reels hors votes : chaque scène déborde de `PUSH` images sur la suivante, qui la pousse hors de l'écran. */
 export const PUSH = 14
+
+/** Voix off : silence avant la voix d'une scène, et après elle, avant que la suivante ne la remplace. */
+export const VOICE_LEAD = 6
+const VOICE_TAIL = Math.round(0.5 * FPS)
+
+/** Durée d'une scène lue : la sienne, allongée tant que la voix ne tient pas dedans. */
+function fit(length: number, clip: VoiceClip | undefined) {
+  return clip ? Math.max(length, VOICE_LEAD + Math.ceil(clip.seconds * FPS) + VOICE_TAIL) : length
+}
+
+/** Voix d'une scène, posée à l'image `from` du Reel. */
+export type VoiceCue = { from: number; clip: VoiceClip }
 
 /** Reels hors votes : accroche, puis nombres du thème, cartes des programmes ou page de la nouveauté, fin commune. */
 export const TITLE_HOOK = Math.round(3.5 * FPS)
@@ -58,18 +70,21 @@ export type Scenes = {
   mostFollowed: number
   siteNews: number
   total: number
+  /** Voix off, dans l'ordre des scènes ; vide sans voix ou hors Reel de votes. */
+  cues: VoiceCue[]
 }
 
 /** Scènes d'un Reel selon son sujet : votes, programmes, nouveauté ou thème. */
-export function scenesOf({ reel, post }: ReelProps): Scenes {
-  if (isVotesReel(reel)) return votesScenesOf(reel, post === true)
+export function scenesOf({ reel, post, voice }: ReelProps): Scenes {
+  // Le carrousel est muet : ses scènes gardent leur durée.
+  if (isVotesReel(reel)) return votesScenesOf(reel, post === true, post ? {} : (voice ?? {}))
   // Même priorité que `compositionOf` : thème, puis nouveauté, puis programmes.
   const numbers = reel.theme ? NUMBERS : 0
   const siteNews = !reel.theme && reel.site_news ? NEWS_PHONE : 0
   const fixed = [TITLE_HOOK, numbers, siteNews, VOTES_OUTRO].filter((length) => length > 0)
   const cards = planCards(reel.theme || reel.site_news ? 0 : reel.programmes.length, maxCardsOf(post === true, fixed.length))
   const lengths = [TITLE_HOOK, numbers, ...cards.groups.map(() => cards.each), siteNews, VOTES_OUTRO].filter((length) => length > 0)
-  return { lengths, numbers, cards, mostFollowed: 0, siteNews, total: sum(lengths) }
+  return { lengths, numbers, cards, mostFollowed: 0, siteNews, total: sum(lengths), cues: [] }
 }
 
 /**
@@ -101,9 +116,17 @@ export function isVotesReel(reel: ReelProps['reel']) {
  * décompte, groupes), puis les nombres de la période, chaque vote sur
  * l'ensemble, la fin (RM-03).
  */
-function votesScenesOf(reel: ReelProps['reel'], post: boolean): Scenes {
-  const opening = reel.most_followed ? [HOOK, COUNT, GROUPS] : []
+function votesScenesOf(reel: ReelProps['reel'], post: boolean, voice: NonNullable<ReelProps['voice']>): Scenes {
+  const opening = reel.most_followed ? [fit(HOOK, voice.hook), fit(COUNT, voice.count), fit(GROUPS, voice.groups)] : []
+  const period = fit(PERIOD, voice.period)
   const cards = planCards(reel.final_votes.length, maxCardsOf(post, opening.length + 2), VOTES_PER_CARD)
-  const lengths = [...opening, PERIOD, ...cards.groups.map(() => cards.each), VOTES_OUTRO]
-  return { lengths, numbers: PERIOD, cards, mostFollowed: sum(opening), siteNews: 0, total: sum(lengths) }
+  const lengths = [...opening, period, ...cards.groups.map(() => cards.each), fit(VOTES_OUTRO, voice.outro)]
+  // Scène lue à chaque position de `lengths` ; les cartes n'en ont pas.
+  const read: (VoiceScene | null)[] = [...(opening.length > 0 ? (['hook', 'count', 'groups'] as const) : []), 'period', ...cards.groups.map(() => null), 'outro']
+  const cues: VoiceCue[] = []
+  read.forEach((scene, index) => {
+    const clip = scene ? voice[scene] : undefined
+    if (clip) cues.push({ from: sum(lengths.slice(0, index)) + VOICE_LEAD, clip })
+  })
+  return { lengths, numbers: period, cards, mostFollowed: sum(opening), siteNews: 0, total: sum(lengths), cues }
 }

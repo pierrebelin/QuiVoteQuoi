@@ -1,7 +1,7 @@
 import type { CSSProperties, ReactNode } from 'react'
 import { Easing, Sequence, spring, useCurrentFrame, useVideoConfig, interpolate } from 'remotion'
 import { leadingPosition, type LeadingPosition } from '../../../frontend/src/types/scrutins'
-import { Soundtrack } from '../components'
+import { Soundtrack, Voiceover } from '../components'
 import {
   BigCount,
   BrandOutro,
@@ -23,7 +23,7 @@ import {
   useLayout,
 } from '../motion'
 import { FONT_DISPLAY, NIGHT } from '../theme'
-import { COUNT, HOOK, scenesOf } from '../timeline'
+import { scenesOf } from '../timeline'
 import type { ReelFinalVoteDto, ReelProps, ReelResponse, ScrutinDetailDto } from '../types'
 
 const MOST_FOLLOWED_CRITERION = 'Critère : le scrutin qui compte le plus de votants (pour, contre, abstention).'
@@ -146,12 +146,12 @@ function useCountRect() {
  * couleurs des groupes sous l'accroche, il monte à sa place du décompte et
  * chaque siège y prend la couleur de sa position.
  */
-function OpeningHemicycle({ detail }: { detail: ScrutinDetailDto }) {
+function OpeningHemicycle({ detail, hook, count: countLength }: { detail: ScrutinDetailDto; hook: number; count: number }) {
   const frame = useCurrentFrame()
   const { hero, post } = useLayout()
   const count = useCountRect()
-  const move = interpolate(frame, [HOOK, HOOK + 20], [0, 1], { ...CLAMP, easing: Easing.inOut(Easing.cubic) })
-  const out = post ? 0 : interpolate(frame, [HOOK + COUNT - FADE, HOOK + COUNT], [0, 1], { ...CLAMP, easing: Easing.in(Easing.cubic) })
+  const move = interpolate(frame, [hook, hook + 20], [0, 1], { ...CLAMP, easing: Easing.inOut(Easing.cubic) })
+  const out = post ? 0 : interpolate(frame, [hook + countLength - FADE, hook + countLength], [0, 1], { ...CLAMP, easing: Easing.in(Easing.cubic) })
   const at = (from: number, to: number) => from + (to - from) * move
   return (
     <div
@@ -164,7 +164,7 @@ function OpeningHemicycle({ detail }: { detail: ScrutinDetailDto }) {
         transform: `translateY(${-out * 44}px)`,
       }}
     >
-      <Hemicycle detail={detail} light={-200} flip={HOOK + 14} />
+      <Hemicycle detail={detail} light={-200} flip={hook + 14} />
     </div>
   )
 }
@@ -591,10 +591,11 @@ export function Votes(props: ReelProps) {
   const watermarkFrom = main ? marks[2] : 0
   return (
     <Night>
-      <Soundtrack audio={props.audio} />
+      <Soundtrack audio={props.audio} cues={scenes.cues} />
+      <Voiceover cues={scenes.cues} />
       {main && (
-        <Sequence durationInFrames={HOOK + COUNT}>
-          <OpeningHemicycle detail={main} />
+        <Sequence durationInFrames={scenes.lengths[0] + scenes.lengths[1]}>
+          <OpeningHemicycle detail={main} hook={scenes.lengths[0]} count={scenes.lengths[1]} />
         </Sequence>
       )}
       <Sequence from={watermarkFrom} durationInFrames={marks[list.length - 1] - watermarkFrom}>

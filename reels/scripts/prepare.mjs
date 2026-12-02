@@ -9,13 +9,15 @@
 //
 // Environnement : PUBLIC_BASE_URL, BUFFER_API_KEY, BUFFER_INSTAGRAM_CHANNEL_ID,
 // BUFFER_TIKTOK_CHANNEL_ID, GH_TOKEN, GITHUB_REPOSITORY ; REEL_DATE (AAAA-MM-JJ,
-// aujourd'hui à Paris par défaut), DRY_RUN=true, MANUAL=true (workflow_dispatch).
+// aujourd'hui à Paris par défaut), DRY_RUN=true, MANUAL=true (workflow_dispatch) ;
+// PIPER_MODEL pour la voix off (`scripts/narrate.mjs`), absente : Reel sans voix.
 
 import { execFileSync } from 'node:child_process'
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { bufferClient } from './buffer.mjs'
+import { synthesize } from './narrate.mjs'
 import { renderPostImages } from './stills.mjs'
 
 const REELS = join(dirname(fileURLToPath(import.meta.url)), '..')
@@ -269,6 +271,15 @@ async function propsOf(reel) {
     capture: reel.site_news ? await captureNews(reel.site_news.path) : null,
     audio: existsSync(join(REELS, 'public', 'piste.mp3')),
   }
+  // Voix off du Reel de votes, si `PIPER_MODEL` désigne une voix (`scripts/narrate.mjs`).
+  // Une voix qui échoue ne retient pas le Reel : il part sans voix, comme avant.
+  if (composition === 'Votes') {
+    try {
+      props.voice = synthesize(props, renderStamp)
+    } catch (error) {
+      log(`Voix off abandonnée, Reel sans voix : ${error.message}`)
+    }
+  }
   return props
 }
 
@@ -285,11 +296,14 @@ async function render(date, reel, props) {
   return output
 }
 
-/** Légende déposée : celle de l'API, lien complété, mots-dièse ajoutés (RM-12). */
-function captionOf(reel) {
+/** Voix off signalée comme telle, son réaliste produit par logiciel. */
+const VOICE_NOTE = 'Voix de synthèse.'
+
+/** Légende déposée : celle de l'API, lien complété, voix off signalée, mots-dièse ajoutés (RM-12). */
+function captionOf(reel, voiced) {
   const link = `${base}${reel.link_path ?? ''}`
   const hashtags = reel.tags.filter((tag) => tag.startsWith('#')).join(' ')
-  return `${(reel.caption ?? '').replace(LINK_TOKEN, link)}\n\n${hashtags}`.trim()
+  return [(reel.caption ?? '').replace(LINK_TOKEN, link), voiced ? VOICE_NOTE : null, hashtags].filter(Boolean).join('\n\n').trim()
 }
 
 /** Étiquettes Buffer : `reel`, `reel-<kind>` et les étiquettes de sujet de l'API. */
@@ -470,11 +484,11 @@ async function run() {
   }
 
   mkdirSync(OUT, { recursive: true })
-  const caption = captionOf(reel)
-  writeFileSync(join(OUT, `caption-${date}.txt`), caption)
-
   step = 'propriétés du rendu'
   const props = await propsOf(reel)
+
+  const caption = captionOf(reel, Boolean(props.voice))
+  writeFileSync(join(OUT, `caption-${date}.txt`), caption)
 
   step = 'vidéo'
   const existingVideo = latestRender(date, VIDEO_NAME)[0]

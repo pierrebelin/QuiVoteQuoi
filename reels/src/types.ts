@@ -100,6 +100,12 @@ export type ReelResponse = {
   tags: string[]
 }
 
+/** Scènes du Reel de votes lues par la voix off ; les cartes des votes restent sans voix. */
+export type VoiceScene = 'hook' | 'count' | 'groups' | 'period' | 'outro'
+
+/** Voix d'une scène : fichier sous `public/` et durée lue dans le WAV. */
+export type VoiceClip = { file: string; seconds: number }
+
 /** Propriétés d'une composition, écrites par `scripts/prepare.mjs`. */
 export type ReelProps = {
   reel: ReelResponse
@@ -113,6 +119,8 @@ export type ReelProps = {
   capture: string | null
   /** Piste `public/piste.mp3` présente. */
   audio: boolean
+  /** Voix off par scène, dans `public/` (`scripts/narrate.mjs`) ; absente : vidéo sans voix. */
+  voice?: Partial<Record<VoiceScene, VoiceClip>>
   /** Carrousel du post (images fixes en 4:5) plutôt que vidéo du Reel. */
   post?: boolean
   /** Images du carrousel, posées par `calculateMetadata` des compositions `…Post`. */
