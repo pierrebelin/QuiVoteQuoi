@@ -3,9 +3,10 @@ import type { VoiceCue } from './timeline'
 import type { ReelProps } from './types'
 
 const CLAMP = { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' } as const
-const MUSIC = 0.6
+/** Musique de fond : en retrait même sans voix (jugée trop présente à 0,6 puis 0,25 le 7 décembre 2026). */
+const MUSIC = 0.15
 /** Musique sous la voix : assez basse pour qu'on comprenne chaque mot. */
-const MUSIC_UNDER_VOICE = 0.15
+const MUSIC_UNDER_VOICE = 0.05
 const DUCK = 8
 
 /** Piste libre de droits, absente : vidéo muette (T8). Elle baisse sous la voix off. */
@@ -15,6 +16,7 @@ export function Soundtrack({ audio, cues = [] }: Pick<ReelProps, 'audio'> & { cu
   return (
     <Audio
       src={staticFile('piste.mp3')}
+      loop
       volume={(frame) => {
         const fade = interpolate(frame, [0, 15, durationInFrames - 30, durationInFrames], [0, 1, 1, 0], CLAMP)
         const duck = cues.reduce((level, { from, clip }) => {
