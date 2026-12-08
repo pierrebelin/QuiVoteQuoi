@@ -53,5 +53,25 @@
  },
  "site": "exemple.fr",
  "capture": null,
- "audio": false
+ "audio": false,
+ "themeTexts": [
+  {
+   "key": "exemple-1",
+   "label": "Projet de loi de finances pour 2027 (exemple)",
+   "scrutin_count": 148,
+   "last_vote": "2026-11-20"
+  },
+  {
+   "key": "exemple-2",
+   "label": "Proposition de loi visant à lutter contre la vie chère en renforçant le droit de la concurrence (exemple)",
+   "scrutin_count": 12,
+   "last_vote": "2026-11-18"
+  },
+  {
+   "key": "exemple-3",
+   "label": "Proposition de loi relative au chèque énergie (exemple)",
+   "scrutin_count": 3,
+   "last_vote": "2026-11-05"
+  }
+ ]
 }

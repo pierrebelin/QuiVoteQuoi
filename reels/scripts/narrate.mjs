@@ -72,7 +72,7 @@ function wavSeconds(file) {
 }
 
 /**
- * Lit chaque texte avec Piper dans `public/voix/` et rend `{ scène: { file, seconds } }`,
+ * Lit chaque texte avec Piper dans `public/voix/` et rend `{ scène: { file, seconds, text } }`,
  * à poser dans `props.voice`. Sans `PIPER_MODEL`, rien : la vidéo reste sans voix.
  */
 export function synthesize(props, stamp = 'essai') {
@@ -88,7 +88,7 @@ export function synthesize(props, stamp = 'essai') {
       input: text,
       stdio: ['pipe', 'ignore', 'inherit'],
     })
-    voice[scene] = { file, seconds: wavSeconds(output) }
+    voice[scene] = { file, seconds: wavSeconds(output), text }
   }
   return voice
 }

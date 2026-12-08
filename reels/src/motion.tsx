@@ -2,6 +2,8 @@ import { useEffect, useState, type ReactNode } from 'react'
 import {
   AbsoluteFill,
   continueRender,
+  Freeze,
+  Sequence,
   Easing,
   delayRender,
   interpolate,
@@ -15,7 +17,7 @@ import '@fontsource-variable/bricolage-grotesque/opsz.css'
 import { LOGO_TRACES, LOGO_VUE } from '../../frontend/src/components/logoTraces'
 import { PLAN_SIEGES, PLAN_VUE, RAYON_SIEGE } from '../../frontend/src/components/planHemicycle'
 import { FONT, FONT_DISPLAY, HEIGHT, NIGHT, SAFE, WIDTH } from './theme'
-import type { ScrutinDetailDto } from './types'
+import type { ScrutinDetailDto, VoiceClip } from './types'
 
 /**
  * Briques animées des Reels : fond plein, entrées à ressort, nombres qui
@@ -68,6 +70,79 @@ export function useEnter(delay: number, distance = 60) {
   return { opacity: p, transform: `translateY(${(1 - p) * distance}px)` }
 }
 
+/** Date d'un scrutin en toutes lettres : « mardi 17 novembre ». */
+export function longDate(date: string) {
+  return new Date(`${date}T12:00:00`).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })
+}
+
+/** Date courte d'un scrutin : « 17 nov. ». */
+export function shortDate(date: string) {
+  return new Date(`${date}T12:00:00`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })
+}
+
+/** Voix off posée dans une scène : son clip et l'image de la scène où elle commence. */
+export type SceneVoice = { clip: VoiceClip; from: number }
+
+/** Mot à l'écran, avec sa couleur propre (accent d'un passage). */
+export type Word = { text: string; color?: string }
+
+const bare = (text: string) => text.toLowerCase().replace(/[’]/g, "'").replace(/[^\p{L}\p{N}']/gu, '')
+
+/**
+ * Début de chaque mot affiché dans la voix, en images de la scène : position
+ * du mot dans le texte lu, rapportée à la durée du clip (Piper lit à débit à
+ * peu près constant). Un mot absent du texte lu vaut `null`.
+ */
+function wordSpans(words: Word[], voice: SceneVoice, fps: number) {
+  const text = (voice.clip.text ?? '').toLowerCase().replace(/[’]/g, "'")
+  const frameAt = (index: number) => voice.from + (index / text.length) * voice.clip.seconds * fps
+  let cursor = 0
+  return words.map((word) => {
+    const key = bare(word.text)
+    const at = key ? text.indexOf(key, cursor) : -1
+    if (at < 0) return null
+    cursor = at + key.length
+    return { start: frameAt(at) }
+  })
+}
+
+/** Opacité d'un mot pas encore lu : sa place reste visible, la mise en page ne bouge pas. */
+const UNREAD = 0.16
+
+/**
+ * Texte écrit à l'écran et lu par la voix off : chaque mot s'allume au moment
+ * où la voix le dit, comme un sous-titre qui s'écrit sur le texte lui-même.
+ * La première image montre le texte entier (couverture du Reel, point de
+ * retour de la boucle), puis il pâlit avant que la voix ne commence. Sans voix
+ * (ou sans son texte), le texte reste tel quel.
+ */
+export function Spoken({ words, voice }: { words: Word[]; voice?: SceneVoice }) {
+  const frame = useCurrentFrame()
+  const { fps } = useVideoConfig()
+  const spans = voice?.clip.text ? wordSpans(words, voice, fps) : null
+  const clamp = { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' } as const
+  // Un mot absent du texte lu s'allume avec le précédent.
+  let start = voice?.from ?? 0
+  return (
+    <>
+      {words.map((word, index) => {
+        start = spans?.[index]?.start ?? start
+        const read = spans ? interpolate(frame, [start - 1, start + 4], [0, 1], { ...clamp, easing: Easing.out(Easing.cubic) }) : 1
+        const cover = spans ? interpolate(frame, [0, Math.max(1, (voice?.from ?? 1) - 1)], [1, UNREAD], clamp) : 1
+        return (
+          <span key={index}>
+            <span style={{ color: word.color, opacity: Math.max(cover, UNREAD + (1 - UNREAD) * read) }}>{word.text}</span>
+            {index < words.length - 1 ? ' ' : ''}
+          </span>
+        )
+      })}
+    </>
+  )
+}
+
+/** Mots d'un texte, d'une seule couleur. */
+export const wordsOf = (text: string, color?: string): Word[] => text.split(/\s+/).filter(Boolean).map((part) => ({ text: part, color }))
+
 /** Nombre publié, qui défile de zéro jusqu'à sa valeur à partir de `start`. */
 export function BigCount({ value, start, duration = 30 }: { value: number; start: number; duration?: number }) {
   const frame = useCurrentFrame()
@@ -75,37 +150,40 @@ export function BigCount({ value, start, duration = 30 }: { value: number; start
   return <>{Math.round(value * (1 - Math.pow(1 - t, 3))).toLocaleString('fr-FR')}</>
 }
 
-/**
- * Zone de contenu du Reel de votes : plus haute que `SAFE` (gabarit `vertical`
- * du site), elle ne laisse libres que l'en-tête des réseaux (200 px) et le
- * nom du compte, la légende repliée et les boutons (380 px en bas).
- */
-export const REEL_SAFE = { top: 200, bottom: 380, left: SAFE.left, right: SAFE.right }
+/** Zone de contenu du Reel : celle de `theme.ts`, pour toutes les compositions. */
+export const REEL_SAFE = SAFE
 
 /** Post en 4:5 : aucune interface ne recouvre l'image, marges égales. */
-export const POST_SAFE = { top: 64, bottom: 64, left: SAFE.left, right: SAFE.left }
+export const POST_SAFE = { top: 64, bottom: 64, left: 72, right: 72 }
 
-/** Fond plein et zone de contenu hors des zones couvertes par les réseaux. */
-export function Safe({ children, background, color }: { children: ReactNode; background: string; color: string }) {
-  const zone = useVideoConfig().height < HEIGHT ? POST_SAFE : REEL_SAFE
+/**
+ * Scène des Reels hors votes : le décor bleu nuit du Reel de votes, contenu
+ * sous l'en-tête commun (que la composition pose par-dessus ses scènes) et
+ * hors des zones couvertes par les réseaux.
+ */
+export function Safe({ children }: { children: ReactNode }) {
+  const { zone, stage } = useLayout()
   return (
-    <AbsoluteFill style={{ backgroundColor: background, color, fontFamily: FONT }}>
-      <div
-        style={{
-          position: 'absolute',
-          top: zone.top,
-          bottom: zone.bottom,
-          left: zone.left,
-          right: zone.right,
-          display: 'flex',
-          flexDirection: 'column',
-        }}
-      >
+    <Night>
+      <div style={{ position: 'absolute', top: stage.top, height: stage.height, left: zone.left, right: zone.right, display: 'flex', flexDirection: 'column' }}>
         {children}
       </div>
-    </AbsoluteFill>
+    </Night>
   )
 }
+
+/** Images de la boucle : la fin du Reel s'efface sur sa première image. */
+export const LOOP = 12
+
+/** Retour à la première image, en fondu sur les `LOOP` dernières images du Reel (ou sur `length`). */
+export function LoopIn({ children, length = LOOP }: { children: ReactNode; length?: number }) {
+  const frame = useCurrentFrame()
+  const enter = interpolate(frame, [0, length - 1], [0, 1], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp', easing: Easing.inOut(Easing.cubic) })
+  return <AbsoluteFill style={{ opacity: enter }}>{children}</AbsoluteFill>
+}
+
+/** Marques de début de chaque scène, pour l'en-tête. */
+export const marksOf = (lengths: number[]) => lengths.map((_, index) => lengths.slice(0, index).reduce((sum, length) => sum + length, 0))
 
 /**
  * Scène qui entre en poussant la précédente : elle glisse depuis le bas (ou la
@@ -169,14 +247,14 @@ export function useLayout() {
   const post = height < HEIGHT
   const zone = post ? POST_SAFE : REEL_SAFE
   const width = WIDTH - zone.left - zone.right
-  const heroWidth = post ? 820 : width + 92
+  const heroWidth = post ? 820 : width
   const heroHeight = (heroWidth * PLAN_VUE.hauteur) / PLAN_VUE.largeur
   return {
     post,
     zone,
     width,
     stage: { top: zone.top + TOP_BAR, height: height - zone.top - zone.bottom - TOP_BAR },
-    hero: { left: zone.left + (width - heroWidth) / 2, top: height - zone.bottom - heroHeight + (post ? 38 : 33), width: heroWidth, height: heroHeight },
+    hero: { left: zone.left + (width - heroWidth) / 2, top: height - zone.bottom - heroHeight + (post ? 38 : 0), width: heroWidth, height: heroHeight },
   }
 }
 
@@ -377,9 +455,10 @@ function siteSize(site: string, width: number) {
  * Carte finale commune aux Reels : ce que le compte publie, l'invitation à
  * s'abonner, l'adresse du site, sur le décor bleu nuit. `detail` allume
  * l'hémicycle aux couleurs des groupes du scrutin montré en ouverture ;
- * `bar` dessine l'en-tête quand le Reel n'en porte pas déjà un.
+ * `bar` dessine l'en-tête quand le Reel n'en porte pas déjà un ; sans
+ * `hemicycle`, la composition pose elle-même l'hémicycle (boucle du Reel de votes).
  */
-export function BrandOutro({ site, note, detail = null, bar = true }: { site: string; note: string | null; detail?: ScrutinDetailDto | null; bar?: boolean }) {
+export function BrandOutro({ site, note, detail = null, bar = true, hemicycle = true, voice }: { site: string; note: string | null; detail?: ScrutinDetailDto | null; bar?: boolean; hemicycle?: boolean; voice?: SceneVoice }) {
   const frame = useCurrentFrame()
   const { fps } = useVideoConfig()
   const { hero, width } = useLayout()
@@ -389,13 +468,15 @@ export function BrandOutro({ site, note, detail = null, bar = true }: { site: st
   const seats = interpolate(frame, [0, 10], [0, 1], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' })
   return (
     <Night>
-      <div style={{ position: 'absolute', left: hero.left, top: hero.top, width: hero.width, opacity: detail ? seats : seats * 0.5 }}>
-        <Hemicycle detail={detail} light={-200} flip={null} />
-      </div>
+      {hemicycle && (
+        <div style={{ position: 'absolute', left: hero.left, top: hero.top, width: hero.width, opacity: detail ? seats : seats * 0.5 }}>
+          <Hemicycle detail={detail} light={-200} flip={null} />
+        </div>
+      )}
       {bar && <TopBar marks={[0]} total={2} labels={[site]} />}
       <Stage>
         <div style={{ ...promise, marginTop: 64, fontFamily: FONT_DISPLAY, fontSize: 96, fontWeight: 800, lineHeight: 0.98, letterSpacing: -2.5 }}>
-          Chaque jour de séance, <span style={{ color: NIGHT.accent }}>tous les votes</span> de l’Assemblée.
+          <Spoken words={[...wordsOf('Chaque jour de séance,'), ...wordsOf('tous les votes', NIGHT.accent), ...wordsOf('de l’Assemblée.')]} voice={voice} />
         </div>
         <div
           style={{
@@ -427,25 +508,61 @@ export function BrandOutro({ site, note, detail = null, bar = true }: { site: st
   )
 }
 
-/** Accroche des Reels hors votes : intertitre et filet, grand titre, texte facultatif, sur fond plein. */
-export function TitleHook({ kicker, title, text, background, size }: { kicker: string; title: ReactNode; text?: ReactNode; background: string; size?: number }) {
+/**
+ * Accroche des Reels hors votes : intertitre et filet, grand titre, texte
+ * facultatif. Intertitre et titre sont là dès la première image, qui sert de
+ * couverture et que la boucle retrouve.
+ */
+export function TitleHook({ kicker, title, text, size }: { kicker: string; title: ReactNode; text?: ReactNode; size?: number }) {
   const frame = useCurrentFrame()
   const { fps } = useVideoConfig()
-  const head = useEnter(0, 24)
-  const heading = useEnter(8, 80)
-  const body = useEnter(22, 40)
+  const body = useEnter(14, 40)
   const rule = spring({ frame: frame - 4, fps, config: { damping: 200 } })
   const fontSize = size ?? (typeof title === 'string' && title.length > 30 ? 118 : 140)
   return (
-    <Safe background={background} color="#ffffff">
+    <Safe>
       <div style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: 56 }}>
-        <div style={{ ...head, display: 'flex', alignItems: 'center', gap: 24 }}>
-          <span style={{ fontSize: 34, fontWeight: 800, letterSpacing: 5, textTransform: 'uppercase' }}>{kicker}</span>
-          <span style={{ flex: 1, height: 3, background: '#ffffff', transform: `scaleX(${rule})`, transformOrigin: 'left' }} />
+        <div style={{ display: 'flex', alignItems: 'center', gap: 24 }}>
+          <span style={{ fontSize: 34, fontWeight: 800, letterSpacing: 5, textTransform: 'uppercase', color: NIGHT.accent, whiteSpace: 'nowrap' }}>{kicker}</span>
+          <span style={{ flex: 1, height: 3, background: NIGHT.accent, transform: `scaleX(${rule})`, transformOrigin: 'left' }} />
         </div>
-        <div style={{ ...heading, fontSize, fontWeight: 900, lineHeight: 0.98, letterSpacing: -4 }}>{title}</div>
-        {text && <div style={{ ...body, fontSize: 50, fontWeight: 600, lineHeight: 1.25, opacity: body.opacity * 0.9 }}>{text}</div>}
+        <div style={{ fontFamily: FONT_DISPLAY, fontSize, fontWeight: 800, lineHeight: 0.98, letterSpacing: -4 }}>{title}</div>
+        {text && <div style={{ ...body, fontSize: 50, fontWeight: 600, lineHeight: 1.25, color: NIGHT.inkSoft }}>{text}</div>}
       </div>
     </Safe>
+  )
+}
+
+/** Scène d'un Reel hors votes : son contenu, sa durée, l'axe par lequel elle entre, le repère de l'en-tête. */
+export type PushedScene = { node: ReactNode; length: number; label: string; axis?: 'x' | 'y' }
+
+/**
+ * Reel hors votes : chaque scène pousse la précédente (`Push`), sous l'en-tête
+ * commun au Reel de votes ; à la fin, la première image revient en fondu pour
+ * que la boucle ne se voie pas. Le carrousel (post) n'a pas de boucle.
+ */
+export function PushedReel({ scenes, overlap }: { scenes: PushedScene[]; overlap: number }) {
+  const { post } = useLayout()
+  const marks = marksOf(scenes.map(({ length }) => length))
+  const total = scenes.reduce((sum, { length }) => sum + length, 0)
+  const last = scenes.length - 1
+  return (
+    <AbsoluteFill style={{ backgroundColor: NIGHT.background, color: NIGHT.ink, fontFamily: FONT }}>
+      {scenes.map(({ node, length, axis }, index) => (
+        <Sequence key={marks[index]} from={marks[index]} durationInFrames={index === last ? length : length + overlap}>
+          <Push length={length} overlap={overlap} axis={axis} first={index === 0} last={index === last}>
+            {node}
+          </Push>
+        </Sequence>
+      ))}
+      {!post && (
+        <Sequence from={total - LOOP}>
+          <LoopIn>
+            <Freeze frame={0}>{scenes[0].node}</Freeze>
+          </LoopIn>
+        </Sequence>
+      )}
+      <TopBar marks={marks} total={total} labels={scenes.map(({ label }) => label)} />
+    </AbsoluteFill>
   )
 }

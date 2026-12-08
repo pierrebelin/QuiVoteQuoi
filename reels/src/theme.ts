@@ -12,11 +12,12 @@ export const POST_HEIGHT = 1350
 export const POST_MAX_IMAGES = 20
 
 /**
- * Zones couvertes par l'interface d'Instagram et de TikTok (nom du compte en
- * haut, légende et boutons en bas, icônes à droite) : celles du gabarit
- * `vertical` de `frontend/src/lib/voteImage.ts`.
+ * Zone de contenu du Reel, seule référence des compositions : elle laisse
+ * libres l'en-tête des réseaux en haut, le nom du compte, la légende et les
+ * boutons en bas. Marges latérales égales, pour un contenu centré sur l'image ;
+ * assez larges pour que la colonne d'icônes à droite ne couvre rien.
  */
-export const SAFE = { top: 250, bottom: 440, left: 72, right: 140 }
+export const SAFE = { top: 210, bottom: 400, left: 112, right: 112 }
 
 /** Palette claire de `voteImage.ts` (tokens de `index.css`). */
 export const COLORS = {
