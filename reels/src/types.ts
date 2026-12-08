@@ -103,8 +103,11 @@ export type ReelResponse = {
 /** Scènes du Reel de votes lues par la voix off ; les cartes des votes restent sans voix. */
 export type VoiceScene = 'hook' | 'count' | 'groups' | 'period' | 'outro'
 
-/** Voix d'une scène : fichier sous `public/` et durée lue dans le WAV. */
-export type VoiceClip = { file: string; seconds: number }
+/** Voix d'une scène : fichier sous `public/`, durée lue dans le WAV, texte lu (surlignage des mots à l'écran). */
+export type VoiceClip = { file: string; seconds: number; text?: string }
+
+/** Texte d'un thème, tel que `TextSummaryDto` de `GET /api/themes/{code}` le publie (champs lus). */
+export type ReelThemeTextDto = { key: string; label: string; scrutin_count: number; last_vote: string | null }
 
 /** Propriétés d'une composition, écrites par `scripts/prepare.mjs`. */
 export type ReelProps = {
@@ -115,6 +118,11 @@ export type ReelProps = {
   themeLabels: Record<string, string>
   /** Adresse publique du site, sans protocole (carte finale). */
   site: string
+  /**
+   * Reel « Thème » : ses textes votés le plus récemment, dans l'ordre de
+   * `GET /api/themes/{code}` (dernier vote d'abord) ; absent hors thème.
+   */
+  themeTexts?: ReelThemeTextDto[]
   /** Capture de la nouveauté, dans `public/` ; `null` hors nouveauté. */
   capture: string | null
   /** Piste `public/piste.mp3` présente. */

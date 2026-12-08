@@ -26,9 +26,12 @@ export const PUSH = 14
 export const VOICE_LEAD = 6
 const VOICE_TAIL = Math.round(0.5 * FPS)
 
-/** Durée d'une scène lue : la sienne, allongée tant que la voix ne tient pas dedans. */
-function fit(length: number, clip: VoiceClip | undefined) {
-  return clip ? Math.max(length, VOICE_LEAD + Math.ceil(clip.seconds * FPS) + VOICE_TAIL) : length
+/** Accroche lue : la question « Qui a voté pour ? » reste à l'écran après l'intitulé, qui s'écrit au rythme de la voix. */
+const QUESTION_HOLD = Math.round(1.5 * FPS)
+
+/** Durée d'une scène lue : la sienne, allongée tant que la voix (et `hold` après elle) ne tient pas dedans. */
+function fit(length: number, clip: VoiceClip | undefined, hold = 0) {
+  return clip ? Math.max(length, VOICE_LEAD + Math.ceil(clip.seconds * FPS) + VOICE_TAIL + hold) : length
 }
 
 /** Voix d'une scène, posée à l'image `from` du Reel. */
@@ -37,6 +40,8 @@ export type VoiceCue = { from: number; clip: VoiceClip }
 /** Reels hors votes : accroche, puis nombres du thème, cartes des programmes ou page de la nouveauté, fin commune. */
 export const TITLE_HOOK = Math.round(3.5 * FPS)
 export const NEWS_PHONE = 7 * FPS
+/** Reel « Thème » : ses derniers textes votés, sur une carte. */
+export const THEME_TEXTS = 5 * FPS
 
 /** Temps donné à l'ensemble des cartes (T7). */
 const CARDS_BUDGET_SECONDS = 90
@@ -75,15 +80,16 @@ export type Scenes = {
 }
 
 /** Scènes d'un Reel selon son sujet : votes, programmes, nouveauté ou thème. */
-export function scenesOf({ reel, post, voice }: ReelProps): Scenes {
+export function scenesOf({ reel, post, voice, themeTexts }: ReelProps): Scenes {
   // Le carrousel est muet : ses scènes gardent leur durée.
   if (isVotesReel(reel)) return votesScenesOf(reel, post === true, post ? {} : (voice ?? {}))
   // Même priorité que `compositionOf` : thème, puis nouveauté, puis programmes.
   const numbers = reel.theme ? NUMBERS : 0
+  const texts = reel.theme && (themeTexts?.length ?? 0) > 0 ? THEME_TEXTS : 0
   const siteNews = !reel.theme && reel.site_news ? NEWS_PHONE : 0
-  const fixed = [TITLE_HOOK, numbers, siteNews, VOTES_OUTRO].filter((length) => length > 0)
+  const fixed = [TITLE_HOOK, numbers, texts, siteNews, VOTES_OUTRO].filter((length) => length > 0)
   const cards = planCards(reel.theme || reel.site_news ? 0 : reel.programmes.length, maxCardsOf(post === true, fixed.length))
-  const lengths = [TITLE_HOOK, numbers, ...cards.groups.map(() => cards.each), siteNews, VOTES_OUTRO].filter((length) => length > 0)
+  const lengths = [TITLE_HOOK, numbers, texts, ...cards.groups.map(() => cards.each), siteNews, VOTES_OUTRO].filter((length) => length > 0)
   return { lengths, numbers, cards, mostFollowed: 0, siteNews, total: sum(lengths), cues: [] }
 }
 
@@ -117,7 +123,7 @@ export function isVotesReel(reel: ReelProps['reel']) {
  * l'ensemble, la fin (RM-03).
  */
 function votesScenesOf(reel: ReelProps['reel'], post: boolean, voice: NonNullable<ReelProps['voice']>): Scenes {
-  const opening = reel.most_followed ? [fit(HOOK, voice.hook), fit(COUNT, voice.count), fit(GROUPS, voice.groups)] : []
+  const opening = reel.most_followed ? [fit(HOOK, voice.hook, QUESTION_HOLD), fit(COUNT, voice.count), fit(GROUPS, voice.groups)] : []
   const period = fit(PERIOD, voice.period)
   const cards = planCards(reel.final_votes.length, maxCardsOf(post, opening.length + 2), VOTES_PER_CARD)
   const lengths = [...opening, period, ...cards.groups.map(() => cards.each), fit(VOTES_OUTRO, voice.outro)]

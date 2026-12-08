@@ -1,5 +1,5 @@
 import type { CSSProperties, ReactNode } from 'react'
-import { Easing, Sequence, spring, useCurrentFrame, useVideoConfig, interpolate } from 'remotion'
+import { Easing, Freeze, Sequence, spring, useCurrentFrame, useVideoConfig, interpolate } from 'remotion'
 import { leadingPosition, type LeadingPosition } from '../../../frontend/src/types/scrutins'
 import { Soundtrack, Voiceover } from '../components'
 import {
@@ -10,21 +10,28 @@ import {
   Fade,
   Hemicycle,
   Kicker,
+  LOOP,
+  LoopIn,
+  longDate,
   Night,
   OutcomeIcon,
   outcomeTone,
   PLAN_RATIO,
   POSITION_COLORS,
   POSITION_SOFT,
+  type SceneVoice,
+  shortDate,
+  Spoken,
   Stage,
   TopBar,
   useEnter,
   useFonts,
   useLayout,
+  wordsOf,
 } from '../motion'
 import { FONT_DISPLAY, NIGHT } from '../theme'
-import { scenesOf } from '../timeline'
-import type { ReelFinalVoteDto, ReelProps, ReelResponse, ScrutinDetailDto } from '../types'
+import { scenesOf, VOICE_LEAD } from '../timeline'
+import type { ReelFinalVoteDto, ReelProps, ReelResponse, ScrutinDetailDto, VoiceScene } from '../types'
 
 const MOST_FOLLOWED_CRITERION = 'Critère : le scrutin qui compte le plus de votants (pour, contre, abstention).'
 
@@ -94,29 +101,57 @@ const HOOK_KICKER: Record<ReelResponse['kind'], string> = {
   lundi: 'Le vote de la période',
 }
 
+/** Lignes de l'intitulé de l'accroche, au plus. */
+const HOOK_LINES = 6
+
+/**
+ * Taille de l'intitulé de l'accroche : il tient en entier sur `HOOK_LINES`
+ * lignes au plus, sans coupure (Bricolage 800 : environ 0,5 em par caractère,
+ * sur 856 px), entre 104 et 46 px.
+ */
+function hookSize(label: string) {
+  return Math.max(46, Math.min(104, Math.floor(10000 / label.length)))
+}
+
+/**
+ * Objet du vote sous l'intitulé du texte : « Vote sur l'ensemble du texte »
+ * plutôt que de répéter l'intitulé ; sinon l'objet publié (amendement, article).
+ */
+function voteObject(subject: string) {
+  return /^l['’]ensemble\b/i.test(subject.trim()) ? 'Vote sur l’ensemble du texte' : capitalize(subject)
+}
+
 /**
  * Le scrutin le plus suivi, posé en question : son intitulé, sans son sort, que
  * la scène suivante donne avec le décompte. Titre présent dès la première image,
- * qui sert de couverture et que la boucle retrouve.
+ * qui sert de couverture et que la boucle retrouve. Avec la voix off, ses mots
+ * s'allument au fil de la lecture, puis la question vient.
  */
-function Hook({ reel, detail }: { reel: ReelResponse; detail: ScrutinDetailDto }) {
+function Hook({ reel, detail, voice }: { reel: ReelResponse; detail: ScrutinDetailDto; voice?: SceneVoice }) {
   const { post } = useLayout()
   const mf = reel.most_followed!
   const label = detail.dossier_label
+  const { fps } = useVideoConfig()
   const subject = useEnter(8, 30)
-  const question = useEnter(16, 40)
+  // La question vient une fois l'intitulé lu : le texte s'écrit au rythme de la voix.
+  const question = useEnter(voice ? Math.round(voice.from + voice.clip.seconds * fps - 6) : 16, 40)
   return (
     <Stage>
-      <div style={{ marginTop: post ? 36 : 56, display: 'flex' }}>
+      <div style={{ marginTop: post ? 36 : 56, display: 'flex', alignItems: 'center', gap: 22, flexWrap: 'wrap' }}>
         <Kicker>{HOOK_KICKER[reel.kind]}</Kicker>
+        <span style={{ fontSize: 32, fontWeight: 600, color: NIGHT.inkSoft, whiteSpace: 'nowrap' }}>{capitalize(longDate(mf.date))}</span>
       </div>
       {label ? (
         <>
-          <div style={{ ...DISPLAY, marginTop: 28, fontSize: label.length > 60 ? 80 : 104, lineHeight: 0.98, letterSpacing: -2.5, ...clampLines(4) }}>{label}</div>
-          <div style={{ ...subject, marginTop: 16, fontSize: 32, fontWeight: 500, lineHeight: 1.25, color: NIGHT.inkSoft, ...clampLines(1) }}>{capitalize(mf.subject)}</div>
+          <div style={{ ...DISPLAY, marginTop: 28, fontSize: hookSize(label), lineHeight: 0.98, letterSpacing: hookSize(label) > 70 ? -2.5 : -1.2, ...clampLines(HOOK_LINES) }}>
+            <Spoken words={wordsOf(label)} voice={voice} />
+          </div>
+          <div style={{ ...subject, marginTop: 18, fontSize: 32, fontWeight: 500, lineHeight: 1.25, color: NIGHT.inkSoft, ...clampLines(2) }}>{voteObject(mf.subject)}</div>
         </>
       ) : (
-        <div style={{ ...DISPLAY, marginTop: 28, fontSize: 64, lineHeight: 1.06, letterSpacing: -1.5, ...clampLines(5) }}>{capitalize(mf.subject)}</div>
+        <div style={{ ...DISPLAY, marginTop: 28, fontSize: 64, lineHeight: 1.06, letterSpacing: -1.5, ...clampLines(5) }}>
+          <Spoken words={wordsOf(capitalize(mf.subject))} voice={voice} />
+        </div>
       )}
       <div style={{ ...question, ...DISPLAY, marginTop: 28, fontSize: 58, fontWeight: 700, lineHeight: 1.12, letterSpacing: -1 }}>
         Qui a voté <span style={{ color: NIGHT.for }}>pour</span>&nbsp;?
@@ -130,7 +165,7 @@ function Hook({ reel, detail }: { reel: ReelResponse; detail: ScrutinDetailDto }
 /* ---------------------------------------------------- hémicycle et décompte */
 
 /** Hauteurs de la scène du décompte autour de l'hémicycle : titre au-dessus, barre, tuiles et sort au-dessous. */
-const COUNT_HEAD = 136
+const COUNT_HEAD = 186
 const COUNT_FOOT = 475
 
 /** Place de l'hémicycle dans la scène du décompte : centré entre le titre et la barre, aussi large que possible. */
@@ -181,10 +216,12 @@ function CountScene({ reel, detail }: { reel: ReelResponse; detail: ScrutinDetai
   const band = spring({ frame: frame - 58, fps, config: { damping: 12, stiffness: 160 } })
   const tone = outcomeTone(detail.outcome_code)
   const word = capitalize(detail.outcome_code)
+  // Intitulé long : quatre lignes plus petites, pour qu'il tienne en entier au-dessus de l'hémicycle.
+  const countTitle = detail.dossier_label ?? capitalize(mf.subject)
   return (
     <Stage>
       <div style={{ ...title, flexShrink: 0, height: COUNT_HEAD - 34, marginTop: 34 }}>
-        <div style={{ ...DISPLAY, fontSize: 46, fontWeight: 700, lineHeight: 1.1, letterSpacing: -0.5, ...clampLines(2) }}>{detail.dossier_label ?? capitalize(mf.subject)}</div>
+        <div style={{ ...DISPLAY, fontSize: countTitle.length > 100 ? 34 : 44, fontWeight: 700, lineHeight: 1.1, letterSpacing: -0.5, ...clampLines(countTitle.length > 100 ? 4 : 3) }}>{countTitle}</div>
       </div>
       <div style={{ flex: 1 }} />
       <div style={{ opacity: tiles.opacity }}>
@@ -338,7 +375,7 @@ function squareGrid(count: number, width: number, maxHeight: number) {
 }
 
 /** Nombres publiés de la période : scrutins publics, adoptés, rejetés, autres sorts à part (RM-03). */
-function PeriodScene({ reel }: { reel: ReelResponse }) {
+function PeriodScene({ reel, voice }: { reel: ReelResponse; voice?: SceneVoice }) {
   const frame = useCurrentFrame()
   const { fps } = useVideoConfig()
   const { post, width } = useLayout()
@@ -363,7 +400,9 @@ function PeriodScene({ reel }: { reel: ReelResponse }) {
     <Stage>
       <div style={{ ...head, marginTop: post ? 36 : 56, display: 'flex', flexDirection: 'column', gap: 24, flexShrink: 0 }}>
         <Kicker>{PERIOD_KICKER[reel.kind]}</Kicker>
-        <span style={{ ...DISPLAY, fontSize: reel.period.label.length > 22 ? 60 : 86, lineHeight: 1, letterSpacing: -2 }}>{capitalize(reel.period.label)}</span>
+        <span style={{ ...DISPLAY, fontSize: reel.period.label.length > 22 ? 60 : 86, lineHeight: 1, letterSpacing: -2 }}>
+          <Spoken words={wordsOf(capitalize(reel.period.label))} voice={voice} />
+        </span>
       </div>
       <div style={{ ...big, flex: 1, minHeight: 0, display: 'flex', alignItems: 'center', gap: 36 }}>
         <span style={{ ...DISPLAY, fontSize: numberSize, lineHeight: 0.8, letterSpacing: -numberSize * 0.034 }}>
@@ -498,7 +537,9 @@ function FinalVote({ vote, detail, unit, lines, start }: { vote: ReelFinalVoteDt
     >
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
         <OutcomePill code={vote.outcome_code} size={36 * unit} />
-        <span style={{ fontSize: 30 * unit, fontWeight: 600, color: NIGHT.inkSoft }}>n° {vote.number}</span>
+        <span style={{ fontSize: 30 * unit, fontWeight: 600, color: NIGHT.inkSoft }}>
+          {shortDate(vote.date)} · n° {vote.number}
+        </span>
       </div>
       <div style={{ ...DISPLAY, flexShrink: 0, fontSize: 42 * unit, fontWeight: 700, lineHeight: 1.14, letterSpacing: -0.5, ...clampLines(lines) }}>{capitalize(vote.text_label)}</div>
       <ShareBar items={items} height={16} grow={grow} />
@@ -573,22 +614,32 @@ export function Votes(props: ReelProps) {
   const mf = reel.most_followed
   const main = mf ? detailOf(details, mf.uid) : null
   const cardLabel = (card: number) => (scenes.cards.groups.length > 1 ? `${card + 1} / ${scenes.cards.groups.length}` : reel.period.label)
+  // Voix de chaque scène lue, posée dans la scène (le carrousel est muet).
+  const voices = props.post ? {} : (props.voice ?? {})
+  const voiceOf = (scene: VoiceScene): SceneVoice | undefined => {
+    const clip = voices[scene]
+    return clip ? { clip, from: VOICE_LEAD } : undefined
+  }
 
+  const hook = mf && main ? <Hook reel={reel} detail={main} voice={voiceOf('hook')} /> : null
   const list: { label: string; node: ReactNode }[] = []
   if (mf && main) {
-    list.push({ label: reel.period.label, node: <Hook reel={reel} detail={main} /> })
-    list.push({ label: `Scrutin n° ${mf.number}`, node: <CountScene reel={reel} detail={main} /> })
-    list.push({ label: `Scrutin n° ${mf.number}`, node: <GroupsScene reel={reel} detail={main} /> })
+    list.push({ label: reel.period.label, node: hook })
+    list.push({ label: `Scrutin n° ${mf.number} · ${shortDate(mf.date)}`, node: <CountScene reel={reel} detail={main} /> })
+    list.push({ label: `Scrutin n° ${mf.number} · ${shortDate(mf.date)}`, node: <GroupsScene reel={reel} detail={main} /> })
   }
-  list.push({ label: 'Assemblée nationale', node: <PeriodScene reel={reel} /> })
+  list.push({ label: 'Assemblée nationale', node: <PeriodScene reel={reel} voice={voiceOf('period')} /> })
   scenes.cards.groups.forEach((indexes, card) => {
     list.push({ label: cardLabel(card), node: <FinalVotes votes={indexes.map((i) => reel.final_votes[i])} details={details} count={reel.final_votes.length} /> })
   })
-  list.push({ label: site, node: <BrandOutro site={site} note={reel.reconstructed_note} detail={main} bar={false} /> })
+  // Boucle : la carte finale s'efface sur la première image du Reel, qui revient sans couture.
+  const loop = !props.post && hook !== null
+  list.push({ label: site, node: <BrandOutro site={site} note={reel.reconstructed_note} detail={main} bar={false} hemicycle={!loop} voice={voiceOf('outro')} /> })
 
   const marks = scenes.lengths.map((_, index) => scenes.lengths.slice(0, index).reduce((sum, length) => sum + length, 0))
   // Le filigrane prend le relais de l'hémicycle du scrutin, qui s'efface à la fin du décompte.
   const watermarkFrom = main ? marks[2] : 0
+  const last = list.length - 1
   return (
     <Night>
       <Soundtrack audio={props.audio} cues={scenes.cues} />
@@ -598,16 +649,34 @@ export function Votes(props: ReelProps) {
           <OpeningHemicycle detail={main} hook={scenes.lengths[0]} count={scenes.lengths[1]} />
         </Sequence>
       )}
-      <Sequence from={watermarkFrom} durationInFrames={marks[list.length - 1] - watermarkFrom}>
+      <Sequence from={watermarkFrom} durationInFrames={marks[last] - watermarkFrom}>
         <Watermark />
       </Sequence>
       {list.map(({ node }, index) => (
         <Sequence key={marks[index]} from={marks[index]} durationInFrames={scenes.lengths[index]}>
-          <Fade length={scenes.lengths[index]} first={index === 0} last={index === list.length - 1}>
+          {/* En boucle, la carte finale s'efface avant que la première image ne revienne : les deux textes ne se mêlent pas. */}
+          <Fade length={scenes.lengths[index] - (index === last && loop ? LOOP / 2 : 0)} first={index === 0} last={index === last && !loop}>
             {node}
           </Fade>
         </Sequence>
       ))}
+      {loop && main && (
+        // L'hémicycle de la carte finale, posé sur elle (son décor est opaque), est celui de la première image, figé : il reste en place quand la boucle repart.
+        <Sequence from={marks[last]}>
+          <LoopIn length={FADE + 2}>
+            <Freeze frame={0}>
+              <OpeningHemicycle detail={main} hook={scenes.lengths[0]} count={scenes.lengths[1]} />
+            </Freeze>
+          </LoopIn>
+        </Sequence>
+      )}
+      {loop && (
+        <Sequence from={scenes.total - LOOP / 2}>
+          <LoopIn length={LOOP / 2}>
+            <Freeze frame={0}>{hook}</Freeze>
+          </LoopIn>
+        </Sequence>
+      )}
       <TopBar marks={marks} total={scenes.total} labels={list.map(({ label }) => label)} />
     </Night>
   )

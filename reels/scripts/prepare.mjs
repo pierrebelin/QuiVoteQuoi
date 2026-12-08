@@ -256,6 +256,14 @@ async function captureNews(path) {
   return CAPTURE_FILE
 }
 
+/** Textes montrés par le Reel « Thème » : les plus récemment votés, dans l'ordre de l'API. */
+const THEME_TEXTS = 3
+
+async function themeTexts(code) {
+  const { items } = await api(`/api/themes/${encodeURIComponent(code)}?limit=${THEME_TEXTS}&offset=0`)
+  return items.map(({ key, label, scrutin_count, last_vote }) => ({ key, label, scrutin_count, last_vote }))
+}
+
 /** Propriétés communes au Reel et au carrousel, lues une fois sur l'API. */
 async function propsOf(reel) {
   const composition = compositionOf(reel)
@@ -267,6 +275,7 @@ async function propsOf(reel) {
     reel,
     details: composition === 'Votes' ? await scrutinDetails(reel) : {},
     themeLabels,
+    themeTexts: reel.theme ? await themeTexts(reel.theme.code) : undefined,
     site: new URL(base).host,
     capture: reel.site_news ? await captureNews(reel.site_news.path) : null,
     audio: existsSync(join(REELS, 'public', 'piste.mp3')),
