@@ -272,8 +272,8 @@ export default function WeekPage() {
           Tous les votes de la législature
           {legislature.data && ` · ${votesWord(legislature.data.total)}`}
         </FooterLink>
-        <FooterLink to={REELS_METHOD_PATH} caption="En vidéo sur Instagram et TikTok">
-          Méthode des Reels · chaque jour à 18 h
+        <FooterLink to={REELS_METHOD_PATH} caption="En carrousel sur Instagram">
+          Le scrutin de la veille · chaque jour à 18 h
         </FooterLink>
       </div>
       <CoverageNote note={data.coverage_note} />

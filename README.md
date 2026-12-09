@@ -47,12 +47,9 @@ Conséquences directes :
 - Le scoring **ordonne** l'affichage (pertinence, ampleur), il ne **filtre** jamais.
 - Tout critère de classement est **public et consultable** sur le site.
 - Toute lacune connue (source indisponible, vote à main levée) est **affichée comme telle**, jamais silencieuse.
-- Les publications sur les réseaux sont des vitrines de l'outil, pas un second canal éditorial. Un Reel par jour paraît à 18 h, à l'identique sur Instagram et TikTok :
-  - **du mardi au samedi**, le Reel de la veille reprend ses nombres de votes et **tous** ses votes sur l'ensemble d'un texte, puis le scrutin qui a réuni **le plus de votants** (égalité départagée par le numéro de scrutin) ; un jour sans scrutin public ne produit aucun Reel, et le Reel du mardi couvre aussi le dimanche quand il a eu des votes ;
-  - **le dimanche**, le Reel de la semaine reprend les nombres du lundi au samedi, les votes de chaque jour et **tous** les votes sur l'ensemble, avec un lien vers la page Semaine qui porte la liste exhaustive ;
-  - **le lundi**, un seul sujet, dans cet ordre : les changements de programme publiés la semaine passée, sinon une nouveauté du site, sinon le thème suivant d'une rotation fixe.
+- Les publications sur les réseaux sont des vitrines de l'outil, pas un second canal éditorial. Une publication par jour paraît sur Instagram à 18 h : le **carrousel du scrutin de la veille** qui a réuni **le plus de votants** (pour, contre, abstention ; égalité départagée par le plus petit numéro de scrutin), en cinq images, puis les mêmes cinq images en stories. Un jour sans scrutin public la veille ne produit aucune publication.
 
-  Un Reel de votes n'est préparé que sur des votes complets ; sinon, aucun Reel et une alerte. Chaque chiffre vient de l'API du site, aucun n'est produit par un modèle de langage (§8), et les règles de forme du §6 s'y appliquent. La chaîne prépare le Reel en début d'après-midi et le **programme** pour 18 h : il paraît seul à l'heure, et l'éditeur garde jusque-là la main pour le relire, le corriger ou le retenir. Le planning, les critères et la rotation sont publiés sur le site, page `/reels/methode`.
+  Chaque chiffre, chaque libellé et chaque position de groupe vient de l'API du site, avec les intitulés officiels de l'Assemblée ; aucun n'est rédigé à la main ni produit par un modèle de langage (§8), la source (Assemblée nationale, numéro du scrutin) figure sur chaque image et le lien officiel dans la légende, et les règles de forme du §6 s'y appliquent. La chaîne prépare la publication en début d'après-midi et la **programme** pour 18 h : elle paraît seule à l'heure, et l'éditeur garde jusque-là la main pour la relire, la corriger ou la retenir. La règle est publiée sur le site, page `/reels/methode`.
 
 ## 3. Modèle politique — les trois pièges
 

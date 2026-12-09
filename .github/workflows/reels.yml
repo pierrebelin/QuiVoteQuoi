@@ -1,9 +1,11 @@
 name: Reels
 
-# Reel du jour (todo/reels/REELS-PLAN-F4.md) : lit le Reel sur l'API du site,
-# rend la vidéo, l'héberge dans une Release `reel-<date>` et dépose dans Buffer
-# les posts du jour (Reel Instagram et TikTok, carrousel Instagram), programmés
-# pour 18 h : Buffer les publie seul ; une alerte `reels` sinon.
+# Publication Instagram du jour : le carrousel du scrutin de la veille (heure de
+# Paris) qui a réuni le plus de votants, rendu par reels/scripts/carrousel.mjs
+# dans un Chrome sans écran, hébergé dans une Release `reel-<date>`, puis déposé
+# dans Buffer : un carrousel de 5 images programmé pour 18 h et ses 5 diapos en
+# stories quelques minutes après ; une alerte `reels` en cas d'échec. Un jour
+# sans scrutin la veille ne publie rien. Plus de Reel vidéo depuis le 09/12/2026.
 # Déclencheur principal : le VPS, à 12 h 30 et 14 h 30 heure de Paris
 # (deploy/systemd/hemicycle-reels-dispatch.timer), car GitHub retarde de
 # plusieurs heures ou saute ses crons. Les six passages programmés ci-dessous,
@@ -11,9 +13,6 @@ name: Reels
 # Le script ne continue qu'après 12 h à Paris et si les posts du jour manquent.
 # Les passages programmés ne tournent que si la variable de dépôt REELS_ACTIF
 # vaut `true`.
-# Voix off du Reel de votes : Piper et la voix Siwis, figée par commit et
-# empreinte. Une installation ou un téléchargement qui échoue laisse partir le
-# Reel sans voix (reels/scripts/narrate.mjs).
 
 on:
   schedule:
@@ -21,11 +20,11 @@ on:
   workflow_dispatch:
     inputs:
       date:
-        description: "Jour de préparation (AAAA-MM-JJ), aujourd'hui à Paris par défaut"
+        description: "Jour de publication (AAAA-MM-JJ), aujourd'hui à Paris par défaut ; le scrutin est celui de la veille"
         required: false
         type: string
       dry_run:
-        description: 'Exécution à blanc : vidéo et images en artefact, ni Release, ni retrait, ni post'
+        description: 'Exécution à blanc : images en artefact, ni Release, ni retrait, ni post'
         required: false
         type: boolean
         default: true
@@ -40,10 +39,10 @@ permissions:
 
 jobs:
   reel:
-    name: Reel du jour
+    name: Carrousel du jour
     if: github.event_name == 'workflow_dispatch' || vars.REELS_ACTIF == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: reels
@@ -53,78 +52,30 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: npm
-          cache-dependency-path: reels/package-lock.json
 
-      - name: Installer les dépendances
-        run: npm ci
+      # Chrome est déjà installé sur l'image ubuntu-latest : le générateur le pilote
+      # en CDP (WebSocket natif de Node 22), sans dépendance npm.
+      - name: Navigateur du rendu
+        run: /usr/bin/google-chrome --version
 
-      - name: Navigateur de Remotion en cache
-        uses: actions/cache@v4
-        with:
-          path: reels/node_modules/.remotion
-          key: remotion-browser-${{ runner.os }}-${{ hashFiles('reels/package-lock.json') }}
-
-      - name: Navigateur de la capture en cache
-        uses: actions/cache@v4
-        with:
-          path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ hashFiles('reels/package-lock.json') }}
-
-      - name: Préparer le navigateur de rendu
-        run: npx remotion browser ensure
-
-      - name: Installer Piper (voix off)
-        continue-on-error: true
-        run: |
-          pipx install piper-tts==1.8.0
-          echo "PIPER_MODEL=$HOME/.cache/piper/fr_FR-siwis-medium.onnx" >> "$GITHUB_ENV"
-
-      - name: Voix Siwis en cache
-        id: voice
-        uses: actions/cache@v4
-        with:
-          path: ~/.cache/piper
-          key: piper-fr_FR-siwis-medium-670c4b326e8d
-
-      - name: Télécharger la voix Siwis
-        if: steps.voice.outputs.cache-hit != 'true'
-        continue-on-error: true
-        working-directory: .
-        run: |
-          base=https://huggingface.co/rhasspy/piper-voices/resolve/670c4b326e8dfbdbbe6c14a9c5f56d4bb93dcd05/fr/fr_FR/siwis/medium
-          tmp=$(mktemp -d)
-          curl -sSLf -o "$tmp/fr_FR-siwis-medium.onnx" "$base/fr_FR-siwis-medium.onnx"
-          curl -sSLf -o "$tmp/fr_FR-siwis-medium.onnx.json" "$base/fr_FR-siwis-medium.onnx.json"
-          (cd "$tmp" && sha256sum -c - <<'EOF'
-          b1d946fd68d0347155fa59bce0a018924abbef3c1561181db45ca463d83963ef  fr_FR-siwis-medium.onnx
-          3b3efdbcdcae930c40d8255527170ec5c87bf05e510b67f53d75fd028df40f43  fr_FR-siwis-medium.onnx.json
-          EOF
-          )
-          mkdir -p ~/.cache/piper
-          mv "$tmp"/fr_FR-siwis-medium.onnx* ~/.cache/piper/
-
-      - name: Préparer le Reel
+      - name: Préparer le carrousel
         env:
           PUBLIC_BASE_URL: ${{ secrets.PUBLIC_BASE_URL }}
           BUFFER_API_KEY: ${{ secrets.BUFFER_API_KEY }}
           BUFFER_INSTAGRAM_CHANNEL_ID: ${{ secrets.BUFFER_INSTAGRAM_CHANNEL_ID }}
-          BUFFER_TIKTOK_CHANNEL_ID: ${{ secrets.BUFFER_TIKTOK_CHANNEL_ID }}
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           REEL_DATE: ${{ inputs.date }}
           DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
           MANUAL: ${{ github.event_name == 'workflow_dispatch' }}
+          EDGE_PATH: /usr/bin/google-chrome
         run: node scripts/prepare.mjs
 
-      - name: Vidéo et légende en artefact
+      - name: Images et légende en artefact
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: reel-${{ inputs.date || github.run_id }}
-          path: |
-            reels/out/*.mp4
-            reels/out/caption-*.txt
-            reels/out/post-*/post-*.png
+          name: carrousel-${{ inputs.date || github.run_id }}
+          path: reels/out/carrousel-*/
           if-no-files-found: ignore
           retention-days: 14

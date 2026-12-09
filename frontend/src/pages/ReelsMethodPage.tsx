@@ -1,61 +1,46 @@
-import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router'
-import { ErrorPanel, Loading, PageHeader } from '../components/ui'
-import { fetchJson } from '../lib/fetchJson'
-import type { ReelsMethodResponse } from '../types/reel'
+import { PageHeader } from '../components/ui'
 
 /**
- * Méthode publique des Reels de votes (RM-15, RM-16) : planning, critères et
- * rotation des thèmes sont lus de l'API, qui les tire des règles qu'elle applique.
+ * Méthode publique de la publication Instagram du jour (README §2) : le carrousel du
+ * scrutin de la veille qui a réuni le plus de votants, et ses stories. La règle est
+ * celle qu'applique la chaîne `reels/scripts/prepare.mjs` ; elle n'a pas de paramètre
+ * à lire sur l'API.
  */
+const RULES = [
+  {
+    title: 'Le scrutin retenu',
+    text: "Chaque jour, le scrutin public de la veille qui a réuni le plus de votants (pour, contre, abstention). En cas d'égalité, le plus petit numéro de scrutin l'emporte.",
+  },
+  {
+    title: 'Les jours sans vote',
+    text: "Un jour sans scrutin public la veille ne produit aucune publication : rien n'est choisi pour le remplacer.",
+  },
+  {
+    title: 'Ce qui est montré',
+    text: "Cinq images : le texte et son intitulé officiel, le résultat et son décompte, la répartition des votes dans l'hémicycle, la position de chaque groupe, puis le lien vers le vote de chaque député sur le site. Les mêmes images paraissent ensuite en stories.",
+  },
+  {
+    title: "D'où viennent les chiffres",
+    text: "Tous les chiffres et libellés viennent des données de l'Assemblée nationale, telles que le site les publie ; aucun n'est rédigé à la main. La source et le numéro du scrutin figurent sur chaque image, le lien officiel dans la légende.",
+  },
+]
+
 export default function ReelsMethodPage() {
-  const { data, error, isPending } = useQuery<ReelsMethodResponse>({
-    queryKey: ['reels-methode'],
-    queryFn: () => fetchJson<ReelsMethodResponse>('/api/reels/methode'),
-  })
-
-  if (isPending) return <Loading>Chargement de la méthode…</Loading>
-  if (error) return <ErrorPanel error={error} />
-
   return (
     <div className="space-y-9">
       <PageHeader
-        title="Comment sont préparés les Reels de votes ?"
-        lede={`Un Reel est préparé chaque jour, prêt à ${data.due_time}. Cette page décrit le planning, les critères et la rotation des thèmes appliqués.`}
+        title="Comment est choisi le scrutin publié chaque jour ?"
+        lede="Un carrousel paraît chaque jour sur Instagram à 18 h, suivi des mêmes images en stories. Cette page décrit la règle appliquée."
       />
 
-      <section className="border-t border-line pt-5">
-        <h3 className="heading-5 text-ink">Le planning de la semaine</h3>
-        <ul className="mt-3 divide-y divide-line border-y border-line text-[15px] text-ink-soft lg:max-w-3xl">
-          {data.days.map((day) => (
-            <li key={day.weekday} className="py-2.5">
-              <span className="font-semibold capitalize text-ink">{day.weekday}</span> : {day.period_label}
-            </li>
-          ))}
-        </ul>
-      </section>
-
       <div className="grid gap-x-14 gap-y-9 lg:grid-cols-2">
-        <section className="border-t border-line pt-5">
-          <h3 className="heading-5 text-ink">Le vote le plus suivi</h3>
-          <p className="mt-2 text-[15px] leading-[1.55] text-ink-soft">{data.most_followed_rule}</p>
-        </section>
-        <section className="border-t border-line pt-5">
-          <h3 className="heading-5 text-ink">Quand un Reel est publiable</h3>
-          <p className="mt-2 text-[15px] leading-[1.55] text-ink-soft">{data.completeness_rule}</p>
-        </section>
-        <section className="border-t border-line pt-5">
-          <h3 className="heading-5 text-ink">La priorité du lundi</h3>
-          <p className="mt-2 text-[15px] leading-[1.55] text-ink-soft">{data.monday_priority}</p>
-        </section>
-        <section className="border-t border-line pt-5">
-          <h3 className="heading-5 text-ink">La rotation des thèmes</h3>
-          <ol className="mt-2 list-decimal space-y-0.5 pl-5 text-[15px] text-ink-soft">
-            {data.theme_rotation.map((family) => (
-              <li key={family.code}>{family.label}</li>
-            ))}
-          </ol>
-        </section>
+        {RULES.map((rule) => (
+          <section key={rule.title} className="border-t border-line pt-5">
+            <h3 className="heading-5 text-ink">{rule.title}</h3>
+            <p className="mt-2 text-[15px] leading-[1.55] text-ink-soft">{rule.text}</p>
+          </section>
+        ))}
       </div>
 
       <p className="text-[15px] text-ink-soft">
