@@ -2,7 +2,9 @@ use async_trait::async_trait;
 use chrono::NaiveDate;
 
 use crate::domain::dataset::DatasetShape;
+use crate::domain::reel::NumberingSpan;
 use crate::domain::scrutin::{Scrutin, ScrutinUid, VoteTally};
+use crate::domain::sitting_record::ScrutinSittingKey;
 
 pub use super::RepositoryError;
 
@@ -55,6 +57,10 @@ pub struct ScrutinSummary {
     pub tally: VoteTally,
     pub dossier_uid: Option<String>,
     pub dossier_label: Option<String>,
+    /// Dossier que le fichier du scrutin nommait, quand le rattachement
+    /// retenu s'en ecarte.
+    pub source_dossier_uid: Option<String>,
+    pub source_dossier_label: Option<String>,
     /// Declenche la mention de methode (RM-03).
     pub has_reconstructed_tallies: bool,
 }
@@ -79,6 +85,24 @@ pub trait ScrutinRepository: Send + Sync {
     /// Scrutins que la source rattache a ce dossier (CU-04).
     async fn by_dossier(&self, dossier_uid: &str) -> Result<Vec<ScrutinSummary>, RepositoryError>;
 
+    /// Clés de rattachement des scrutins à référence de séance (RM-11).
+    async fn sitting_keys(&self) -> Result<Vec<ScrutinSittingKey>, RepositoryError>;
+
     /// Read model de la page « Comprendre » : volumétrie et répartitions.
     async fn dataset_shape(&self) -> Result<DatasetShape, RepositoryError>;
+
+    /// Scrutins de la periode, bornes incluses, date puis numero, sans plafond (RM-01).
+    async fn between(
+        &self,
+        from: NaiveDate,
+        to: NaiveDate,
+    ) -> Result<Vec<ScrutinSummary>, RepositoryError>;
+
+    /// Nombre de scrutins de la periode, bornes incluses.
+    async fn count_between(&self, from: NaiveDate, to: NaiveDate) -> Result<i64, RepositoryError>;
+
+    /// Date du dernier scrutin publie; `None` sur une base vide.
+    async fn latest_scrutin_date(&self) -> Result<Option<NaiveDate>, RepositoryError>;
+
+    async fn numbering_span(&self, legislature: u16) -> Result<NumberingSpan, RepositoryError>;
 }

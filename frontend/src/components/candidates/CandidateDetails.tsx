@@ -5,12 +5,13 @@ import { formatDate } from '../../types/scrutins'
 import { Icon } from '../icons'
 import { SectionTitle } from '../ui'
 import { CandidateLogo, CandidatePortrait } from './CandidateIdentity'
+import { ProgramLink } from './ProgramExcerpt'
 
-const LINK = 'text-accent underline underline-offset-2'
+const LINK = 'link'
 
 /** Déclaration publique, organisations sourcées, site et programme : ce que
  * README.md §8.2 exige de publier pour chaque candidature. */
-function CandidateSources({ candidate }: { candidate: CandidateDto }) {
+export function CandidateSources({ candidate }: { candidate: CandidateDto }) {
   return (
     <div className="space-y-1.5 text-[13px] leading-relaxed text-ink-soft">
       <p>
@@ -64,7 +65,7 @@ function CandidateSources({ candidate }: { candidate: CandidateDto }) {
 
 /** Groupes associés par une source, avec le lien vers leurs votes (au thème
  * ouvert, le cas échéant). Un groupe n'apparaît que si une source le relie. */
-function GroupLinks({
+export function GroupLinks({
   groups,
   failed,
   theme,
@@ -122,32 +123,38 @@ export function CandidateDetails({
   groups,
   groupsFailed,
   theme,
+  programHref,
 }: {
   candidate: CandidateDto
   groups: CandidateParliamentaryGroupDto[] | null
   groupsFailed: boolean
   theme: string
+  /** Lien vers l'onglet Par candidature, ouvert sur cette candidature. */
+  programHref: string
 }) {
   return (
-    <details className="group bg-surface">
-      <summary className="flex min-h-14 cursor-pointer list-none items-center gap-3 px-3.5 py-2 transition-colors marker:hidden hover:bg-surface-soft focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent [&::-webkit-details-marker]:hidden">
-        <CandidatePortrait candidate={candidate} className="size-10" />
+    // À plat, un filet entre deux candidatures ; ouverte, elle devient une
+    // carte grise (un objet), comme les lignes ouvertes de l'onglet Par sujet.
+    <details className="group border-t border-line open:my-1.5 open:rounded-[20px] open:border-t-0 open:bg-surface open:px-4 open:pb-1">
+      <summary className="flex min-h-16 cursor-pointer list-none items-center gap-3 py-2.5 marker:hidden focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent [&::-webkit-details-marker]:hidden">
+        <CandidatePortrait candidate={candidate} className="size-11" />
         <span className="min-w-0 flex-1">
-          <span className="block text-[15px] leading-tight font-semibold text-ink">
+          <span className="block text-base leading-tight font-[620] text-ink">
             {candidate.display_name}
           </span>
-          <span className="hidden text-[12.5px] leading-tight text-ink-soft md:block">
+          <span className="hidden text-[13px] leading-tight text-ink-faint md:block">
             Déclaration, sources et groupes associés
           </span>
         </span>
-        <CandidateLogo candidate={candidate} className="hidden h-8 w-12 rounded p-0.5 sm:flex" />
+        <CandidateLogo candidate={candidate} className="hidden h-8 w-12 p-0.5 sm:flex" />
         <Icon
           name="chevron"
-          className="size-[18px] text-ink-soft transition-transform group-open:rotate-90"
+          className="size-[18px] text-ink-faint transition-transform group-open:rotate-90"
         />
       </summary>
-      <div className="space-y-4 border-t border-line px-4 py-4">
+      <div className="space-y-4 pt-1 pb-4">
         <CandidateSources candidate={candidate} />
+        <ProgramLink to={programHref} />
         <section>
           <SectionTitle>Votes des groupes associés</SectionTitle>
           <GroupLinks groups={groups} failed={groupsFailed} theme={theme} />

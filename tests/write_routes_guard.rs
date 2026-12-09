@@ -29,10 +29,13 @@ use quivotequoi::infrastructure::national_assembly::actor_client::AmoActorClient
 use quivotequoi::infrastructure::national_assembly::amendment_client::AmendmentClient;
 use quivotequoi::infrastructure::national_assembly::client::NationalAssemblyClient;
 use quivotequoi::infrastructure::national_assembly::scrutin_client::ScrutinClient;
+use quivotequoi::infrastructure::national_assembly::sitting_record_client::SittingRecordClient;
+use quivotequoi::infrastructure::persistence::pg_vote_explanation_repository::PgVoteExplanationRepository;
 use quivotequoi::infrastructure::national_assembly::text_version_client::TextVersionClient;
 use quivotequoi::infrastructure::persistence::pg_actor_repository::PgActorRepository;
 use quivotequoi::infrastructure::persistence::pg_amendment_repository::PgAmendmentRepository;
 use quivotequoi::infrastructure::persistence::pg_brief_line_repository::PgBriefLineRepository;
+use quivotequoi::infrastructure::persistence::pg_budget_repository::PgBudgetRepository;
 use quivotequoi::infrastructure::persistence::pg_candidate_repository::PgCandidateRepository;
 use quivotequoi::infrastructure::persistence::pg_dossier_repository::PgDossierRepository;
 use quivotequoi::infrastructure::persistence::pg_final_vote_repository::PgFinalVoteRepository;
@@ -45,14 +48,13 @@ use quivotequoi::AppState;
 
 const SECRET: &str = "0123456789abcdef0123456789abcdef";
 
-/// Les neuf routes d'ecriture de l'API. Toute route ajoutee ici sans garde
+/// Les huit routes d'ecriture de l'API. Toute route ajoutee ici sans garde
 /// fait echouer `every_write_route_requires_a_token`.
-const WRITE_ROUTES: [&str; 9] = [
+const WRITE_ROUTES: [&str; 8] = [
     "/api/refresh",
     "/api/registry/refresh",
     "/api/scrutins/refresh",
     "/api/amendements/refresh",
-    "/api/dossiers/DLR5L15N47160/curate",
     "/api/dossiers/DLR5L15N47160/save",
     "/api/themes/extract",
     "/api/themes/propose",
@@ -76,6 +78,7 @@ fn state() -> AppState {
         assembly_source: Arc::new(NationalAssemblyClient::new()),
         candidate_repository: Arc::new(PgCandidateRepository::new(db.clone())),
         dossier_repository: Arc::new(PgDossierRepository::new(db.clone())),
+        decision_vote_repository: Arc::new(PgDossierRepository::new(db.clone())),
         dossier_group_actions_repository: Arc::new(
             quivotequoi::infrastructure::persistence::pg_dossier_group_actions_repository::PgDossierGroupActionsRepository::new(db.clone()),
         ),
@@ -98,12 +101,22 @@ fn state() -> AppState {
         final_vote_repository: Arc::new(PgFinalVoteRepository::new(db.clone())),
         group_repository: Arc::new(PgGroupRepository::new(db.clone())),
         theme_repository: Arc::new(PgThemeRepository::new(db.clone())),
+        site_news_catalog: Arc::new(
+            quivotequoi::infrastructure::content::json_site_news_catalog::JsonSiteNewsCatalog::embedded()
+                .expect("content/nouveautes.json is valid"),
+        ),
         theme_classifier: Arc::new(UnavailableThemeClassifier),
         text_version_source: Arc::new(TextVersionClient::new()),
         text_version_repository: Arc::new(PgTextVersionRepository::new(db.clone())),
         legal_text_source: Arc::new(UnavailableLegalTextSource),
         brief_generator: Arc::new(UnavailableBriefGenerator),
-        brief_line_repository: Arc::new(PgBriefLineRepository::new(db)),
+        brief_line_repository: Arc::new(PgBriefLineRepository::new(db.clone())),
+        budget_repository: Arc::new(PgBudgetRepository::new(db.clone())),
+        sitting_record_source: Arc::new(SittingRecordClient::new()),
+        vote_explanation_repository: Arc::new(PgVoteExplanationRepository::new(db.clone())),
+        deputy_profiles: Arc::new(
+            quivotequoi::infrastructure::persistence::pg_actor_repository::PgActorRepository::new(db),
+        ),
     }
 }
 

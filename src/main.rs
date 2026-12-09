@@ -9,10 +9,11 @@ use quivotequoi::application::ports::amendment_source::AmendmentSource;
 use quivotequoi::application::ports::assembly_source::AssemblySource;
 use quivotequoi::application::ports::brief_generator::BriefGenerator;
 use quivotequoi::application::ports::brief_line_repository::BriefLineRepository;
+use quivotequoi::application::ports::budget_repository::BudgetRepository;
 use quivotequoi::application::ports::candidate_repository::CandidateRepository;
-use quivotequoi::application::ports::dossier_group_actions_repository::{
-    DossierGroupActionsRepository, DossierSummaryRepository,
-};
+use quivotequoi::application::ports::dossier_group_actions_repository::DossierGroupActionsRepository;
+use quivotequoi::application::ports::dossier_summary_repository::DossierSummaryRepository;
+use quivotequoi::application::ports::decision_vote_repository::DecisionVoteRepository;
 use quivotequoi::application::ports::dossier_repository::DossierRepository;
 use quivotequoi::application::ports::dossier_summary_generator::DossierSummaryGenerator;
 use quivotequoi::application::ports::final_vote_repository::FinalVoteRepository;
@@ -21,6 +22,10 @@ use quivotequoi::application::ports::health_probe::HealthProbe;
 use quivotequoi::application::ports::legal_text_source::LegalTextSource;
 use quivotequoi::application::ports::scrutin_repository::ScrutinRepository;
 use quivotequoi::application::ports::scrutin_source::ScrutinSource;
+use quivotequoi::application::ports::sitting_record_source::SittingRecordSource;
+use quivotequoi::application::ports::vote_explanation_repository::VoteExplanationRepository;
+use quivotequoi::infrastructure::national_assembly::sitting_record_client::SittingRecordClient;
+use quivotequoi::infrastructure::persistence::pg_vote_explanation_repository::PgVoteExplanationRepository;
 use quivotequoi::application::ports::text_version_repository::TextVersionRepository;
 use quivotequoi::application::ports::text_version_source::TextVersionSource;
 use quivotequoi::application::ports::theme_classifier::ThemeClassifier;
@@ -49,6 +54,7 @@ use quivotequoi::infrastructure::national_assembly::text_version_client::TextVer
 use quivotequoi::infrastructure::persistence::pg_actor_repository::PgActorRepository;
 use quivotequoi::infrastructure::persistence::pg_amendment_repository::PgAmendmentRepository;
 use quivotequoi::infrastructure::persistence::pg_brief_line_repository::PgBriefLineRepository;
+use quivotequoi::infrastructure::persistence::pg_budget_repository::PgBudgetRepository;
 use quivotequoi::infrastructure::persistence::pg_candidate_repository::PgCandidateRepository;
 use quivotequoi::infrastructure::persistence::pg_dossier_group_actions_repository::PgDossierGroupActionsRepository;
 use quivotequoi::infrastructure::persistence::pg_dossier_repository::PgDossierRepository;
@@ -77,6 +83,8 @@ async fn main() {
         Arc::new(PgCandidateRepository::new(db.clone()));
     let dossier_repository: Arc<dyn DossierRepository> =
         Arc::new(PgDossierRepository::new(db.clone()));
+    let decision_vote_repository: Arc<dyn DecisionVoteRepository> =
+        Arc::new(PgDossierRepository::new(db.clone()));
     let dossier_group_actions_repository: Arc<dyn DossierGroupActionsRepository> =
         Arc::new(PgDossierGroupActionsRepository::new(db.clone()));
     let dossier_summary_repository: Arc<dyn DossierSummaryRepository> =
@@ -97,11 +105,22 @@ async fn main() {
         Arc::new(PgFinalVoteRepository::new(db.clone()));
     let group_repository: Arc<dyn GroupRepository> = Arc::new(PgGroupRepository::new(db.clone()));
     let theme_repository: Arc<dyn ThemeRepository> = Arc::new(PgThemeRepository::new(db.clone()));
-    let text_version_source: Arc<dyn TextVersionSource> = Arc::new(TextVersionClient::new());
+    let site_news_catalog: Arc<dyn quivotequoi::application::ports::site_news_catalog::SiteNewsCatalog> =
+        Arc::new(
+            quivotequoi::infrastructure::content::json_site_news_catalog::JsonSiteNewsCatalog::embedded()
+                .expect("content/nouveautes.json is valid"),
+        );
+    let text_version_source: Arc<dyn TextVersionSource> =Arc::new(TextVersionClient::new());
     let text_version_repository: Arc<dyn TextVersionRepository> =
         Arc::new(PgTextVersionRepository::new(db.clone()));
     let brief_line_repository: Arc<dyn BriefLineRepository> =
         Arc::new(PgBriefLineRepository::new(db.clone()));
+    let budget_repository: Arc<dyn BudgetRepository> =
+        Arc::new(PgBudgetRepository::new(db.clone()));
+    let sitting_record_source: Arc<dyn SittingRecordSource> =
+        Arc::new(SittingRecordClient::new());
+    let vote_explanation_repository: Arc<dyn VoteExplanationRepository> =
+        Arc::new(PgVoteExplanationRepository::new(db.clone()));
     let health_probe: Arc<dyn HealthProbe> = Arc::new(PgHealthProbe::new(db.clone()));
 
     let llm_provider = match LlmProvider::from_env() {
@@ -261,6 +280,7 @@ async fn main() {
         assembly_source,
         candidate_repository,
         dossier_repository,
+        decision_vote_repository,
         dossier_group_actions_repository,
         dossier_summary_repository,
         dossier_summary_generator,
@@ -275,12 +295,19 @@ async fn main() {
         final_vote_repository,
         group_repository,
         theme_repository,
+        site_news_catalog,
         theme_classifier,
         text_version_source,
         text_version_repository,
         legal_text_source,
         brief_generator,
         brief_line_repository,
+        budget_repository,
+        sitting_record_source,
+        vote_explanation_repository,
+        deputy_profiles: Arc::new(
+            quivotequoi::infrastructure::persistence::pg_actor_repository::PgActorRepository::new(db.clone()),
+        ),
     };
 
     let app = api::routes::create_router(state, admin_guard);

@@ -15,6 +15,9 @@ pub struct CandidateRecord {
     pub declaration_source_label: String,
     pub official_site_url: Option<String>,
     pub program_url: Option<String>,
+    /// Au moins un extrait de programme enregistré, tous thèmes confondus :
+    /// sans extrait, la candidature n'a rien à comparer.
+    pub has_program_excerpts: bool,
     pub organizations: Vec<PoliticalOrganizationRecord>,
 }
 
@@ -55,10 +58,44 @@ pub struct ChangedSourceRecord {
     pub changed_at: DateTime<Utc>,
     /// Candidatures qui s'appuient sur cette source, pour orienter la revue.
     pub candidate_names: Vec<String>,
+    /// Ce qui a changé, quand la lecture précédente avait gardé son texte.
+    pub excerpt: Option<ChangeExcerpt>,
+}
+
+/// Fragments de texte ajoutés et retirés lors d'un changement de source.
+/// Les listes sont tronquées ; les totaux comptent tous les fragments.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ChangeExcerpt {
+    pub added: Vec<String>,
+    pub removed: Vec<String>,
+    pub added_total: u32,
+    pub removed_total: u32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ProposalChangeKind {
+    Added,
+    Removed,
+}
+
+#[derive(Debug, Clone)]
+pub struct ProposalChange {
+    pub candidate_id: CandidateId,
+    pub candidate_name: String,
+    pub family_code: FamilyCode,
+    pub change: ProposalChangeKind,
+    pub published_on: NaiveDate,
 }
 
 #[async_trait]
 pub trait CandidateRepository: Send + Sync {
+    /// Extraits ajoutés ou retirés par une publication entre `from` et `to` inclus.
+    async fn proposal_changes_between(
+        &self,
+        from: NaiveDate,
+        to: NaiveDate,
+    ) -> Result<Vec<ProposalChange>, RepositoryError>;
+
     /// Sources modifiées depuis `since`, à relire avant toute publication.
     async fn changed_sources(
         &self,

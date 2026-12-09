@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { positionLabels } from '../types/scrutins'
 import { PLAN_SIEGES, PLAN_VUE, RAYON_SIEGE } from './planHemicycle'
 import {
@@ -29,7 +29,7 @@ function Infobulle({ place }: { place: Place }) {
 
   return (
     <div
-      className={`pointer-events-none absolute z-10 w-max max-w-[15rem] -translate-x-1/2 rounded-xl border border-line bg-surface px-3 py-2 shadow-card-hover ${
+      className={`pointer-events-none absolute z-10 w-max max-w-[15rem] -translate-x-1/2 rounded border border-line bg-surface px-3 py-2 shadow-card-hover ${
         dessus ? '-translate-y-[calc(100%+0.75rem)]' : 'translate-y-3'
       }`}
       style={{
@@ -66,12 +66,36 @@ function Infobulle({ place }: { place: Place }) {
           {/* La source ne publie pas qui occupe un siège resté muet : on ne peut
               donc pas nommer le député, seulement constater l'absence. */}
           <p className="mt-0.5 text-xs leading-tight text-ink-soft">
-            Aucune position enregistrée sur ce scrutin
+            Aucune position enregistrée sur ce vote
           </p>
         </>
       )}
     </div>
   )
+}
+
+/**
+ * Le creux de l'hémicycle, posé sur le plan (parent `relative`, aux proportions
+ * du plan). Il fait 29 % de la largeur : le bloc y tient, au pied de l'arc.
+ */
+export function CentreHemicycle({ children }: { children: ReactNode }) {
+  return (
+    <div className="absolute bottom-[-6px] left-1/2 flex w-[29%] -translate-x-1/2 flex-col items-center text-center">
+      {children}
+    </div>
+  )
+}
+
+/** Durée du remplissage, du premier siège à gauche au dernier à droite. */
+const REMPLISSAGE_MS = 1000
+
+/**
+ * Retard d'apparition d'un siège : proportionnel à son angle depuis le bas
+ * gauche de l'hémicycle, pour un remplissage de gauche à droite.
+ */
+function retardRemplissage({ x, y }: { x: number; y: number }): number {
+  const angle = Math.atan2(PLAN_VUE.hauteur - y, x - PLAN_VUE.largeur / 2)
+  return Math.round((1 - angle / Math.PI) * REMPLISSAGE_MS)
 }
 
 /**
@@ -97,9 +121,12 @@ function Infobulle({ place }: { place: Place }) {
 export default function Hemicycle({
   votes,
   labelledBy,
+  centre,
 }: {
   votes: SiegeVote[]
   labelledBy?: string
+  /** Inscrit dans le creux de l'hémicycle, au pied de l'arc (l'issue du vote, à l'accueil). */
+  centre?: ReactNode
 }) {
   const [survol, setSurvol] = useState<number | null>(null)
 
@@ -161,7 +188,7 @@ export default function Hemicycle({
     <div className="relative">
       <svg
         viewBox={`0 0 ${PLAN_VUE.largeur} ${PLAN_VUE.hauteur}`}
-        className="block w-full"
+        className="seats-in block w-full"
         role="img"
         aria-labelledby={labelledBy}
         onPointerMove={viser}
@@ -175,6 +202,7 @@ export default function Hemicycle({
                 cx={place.x}
                 cy={place.y}
                 r={RAYON_SIEGE}
+                style={{ animationDelay: `${retardRemplissage(place)}ms` }}
               />
             ))}
           </g>
@@ -190,6 +218,8 @@ export default function Hemicycle({
           />
         )}
       </svg>
+
+      {centre && <CentreHemicycle>{centre}</CentreHemicycle>}
 
       {vise && <Infobulle place={vise} />}
 

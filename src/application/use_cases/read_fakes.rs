@@ -10,15 +10,22 @@ use crate::application::ports::amendment_repository::{
     AmendmentGroupOption, AmendmentPage, AmendmentPageRequest, AmendmentRepository,
     AmendmentSummary, DossierAmendmentCoverage, SignatoryRow,
 };
-use crate::application::ports::RepositoryError;
-use crate::domain::actor::{
-    Actor, ActorDirectory, ActorRegistry, ActorRole, ActorUid, GroupUid, ParliamentaryGroup,
+use crate::application::ports::dossier_repository::{
+    DossierCriteria, DossierPage, DossierRepository,
 };
 use crate::application::ports::scrutin_repository::{
     ScrutinFilter, ScrutinPage, ScrutinRepository, ScrutinSummary,
 };
+use crate::application::ports::RepositoryError;
+use crate::domain::actor::{
+    Actor, ActorDirectory, ActorRegistry, ActorRole, ActorUid, GroupUid, ParliamentaryGroup,
+};
 use crate::domain::amendment::Amendment;
 use crate::domain::dataset::DatasetShape;
+use crate::domain::dossier::{
+    DossierOutcome, DossierUid, LegislativeDossier, LegislativeStage, NewLegislativeDossier, Score,
+    StoredDossierState,
+};
 use crate::domain::scrutin::{Scrutin, ScrutinUid, VoteTally};
 
 /// Ligne de liste d'un scrutin `uid` portant l'objet `subject`.
@@ -35,6 +42,8 @@ pub fn scrutin_row(uid: &str, subject: &str) -> ScrutinSummary {
         tally: VoteTally::default(),
         dossier_uid: None,
         dossier_label: None,
+        source_dossier_uid: None,
+        source_dossier_label: None,
         has_reconstructed_tallies: false,
     }
 }
@@ -63,8 +72,54 @@ impl ScrutinRepository for FakeScrutins {
     async fn by_dossier(&self, _d: &str) -> Result<Vec<ScrutinSummary>, RepositoryError> {
         unreachable!()
     }
+    async fn sitting_keys(
+        &self,
+    ) -> Result<Vec<crate::domain::sitting_record::ScrutinSittingKey>, RepositoryError> {
+        unreachable!()
+    }
     async fn dataset_shape(&self) -> Result<DatasetShape, RepositoryError> {
         Ok(self.shape.clone())
+    }
+    async fn between(
+        &self,
+        from: chrono::NaiveDate,
+        to: chrono::NaiveDate,
+    ) -> Result<Vec<ScrutinSummary>, RepositoryError> {
+        Ok(self
+            .rows
+            .iter()
+            .filter(|row| from <= row.date && row.date <= to)
+            .cloned()
+            .collect())
+    }
+    async fn count_between(
+        &self,
+        from: chrono::NaiveDate,
+        to: chrono::NaiveDate,
+    ) -> Result<i64, RepositoryError> {
+        Ok(self
+            .rows
+            .iter()
+            .filter(|row| from <= row.date && row.date <= to)
+            .count() as i64)
+    }
+    async fn latest_scrutin_date(&self) -> Result<Option<chrono::NaiveDate>, RepositoryError> {
+        Ok(self.rows.iter().map(|row| row.date).max())
+    }
+    async fn numbering_span(
+        &self,
+        legislature: u16,
+    ) -> Result<crate::domain::reel::NumberingSpan, RepositoryError> {
+        let numbers: Vec<i64> = self
+            .rows
+            .iter()
+            .filter(|row| row.legislature == legislature)
+            .filter_map(|row| row.number.parse().ok())
+            .collect();
+        Ok(crate::domain::reel::NumberingSpan {
+            count: numbers.len() as i64,
+            highest: numbers.into_iter().max().unwrap_or(0),
+        })
     }
 }
 
@@ -173,5 +228,107 @@ impl ActorRepository for FakeActors {
             .unwrap()],
             vec![],
         ))
+    }
+}
+
+/// Dossier `uid` sans actes ni documents, au sort et a l'etape donnes : ce que
+/// la liste des scrutins en lit.
+pub fn listed_dossier(
+    uid: &str,
+    outcome: DossierOutcome,
+    stage: Option<LegislativeStage>,
+) -> LegislativeDossier {
+    LegislativeDossier::new(NewLegislativeDossier {
+        uid: DossierUid::new(uid.into()).unwrap(),
+        title: "Projet de loi de finances pour 2027".into(),
+        procedure: "Projet de loi de finances de l'ann\u{00e9}e".into(),
+        legislature: 17,
+        url: None,
+        summary: None,
+        deposit_date: None,
+        last_activity_date: chrono::NaiveDate::from_ymd_opt(2026, 11, 4).unwrap(),
+        last_activity_label: "R\u{00e9}union de commission".into(),
+        acts: vec![],
+        documents: vec![],
+        score: Score::new(0, 0, 0, 0).unwrap(),
+        current_stage: stage,
+        initiators: vec![],
+        committee: None,
+        outcome,
+    })
+}
+
+/// Dossiers semes, lus par uid. `lookups` compte les lectures : la liste des
+/// scrutins doit lire ses dossiers en une fois.
+#[derive(Default)]
+pub struct FakeDossiers {
+    pub dossiers: Vec<LegislativeDossier>,
+    pub lookups: std::sync::Mutex<Vec<Vec<String>>>,
+}
+
+#[async_trait]
+impl DossierRepository for FakeDossiers {
+    async fn save_all(&self, _d: &[LegislativeDossier]) -> Result<usize, RepositoryError> {
+        unreachable!()
+    }
+    async fn load_states(
+        &self,
+    ) -> Result<std::collections::HashMap<String, StoredDossierState>, RepositoryError> {
+        unreachable!()
+    }
+    async fn find_recent(
+        &self,
+        _since: chrono::NaiveDate,
+    ) -> Result<Vec<LegislativeDossier>, RepositoryError> {
+        unreachable!()
+    }
+    async fn find_page(
+        &self,
+        _c: &DossierCriteria,
+        _order: crate::application::ports::dossier_repository::DossierOrder,
+        _l: i64,
+        _o: i64,
+    ) -> Result<DossierPage, RepositoryError> {
+        unreachable!()
+    }
+    async fn find_by_uid(
+        &self,
+        uid: &DossierUid,
+    ) -> Result<Option<LegislativeDossier>, RepositoryError> {
+        Ok(self.dossiers.iter().find(|d| d.uid() == uid).cloned())
+    }
+    async fn find_by_uids(
+        &self,
+        uids: &[DossierUid],
+    ) -> Result<Vec<LegislativeDossier>, RepositoryError> {
+        let asked: Vec<String> = uids.iter().map(|u| u.as_str().to_string()).collect();
+        let found = self
+            .dossiers
+            .iter()
+            .filter(|d| asked.iter().any(|uid| uid == d.uid().as_str()))
+            .cloned()
+            .collect();
+        self.lookups.lock().unwrap().push(asked);
+        Ok(found)
+    }
+    /// Comme le depot : un acte en `-DEC` ou `PROM-PUB` date dans la periode.
+    async fn find_with_decisions_between(
+        &self,
+        from: chrono::NaiveDate,
+        to: chrono::NaiveDate,
+    ) -> Result<Vec<LegislativeDossier>, RepositoryError> {
+        Ok(self
+            .dossiers
+            .iter()
+            .filter(|d| {
+                d.acts().iter().any(|act| {
+                    let code = act.code.as_deref().unwrap_or_default();
+                    act.date >= from
+                        && act.date <= to
+                        && (code.ends_with("-DEC") || code == "PROM-PUB")
+                })
+            })
+            .cloned()
+            .collect())
     }
 }

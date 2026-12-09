@@ -8,6 +8,14 @@
  */
 @import "@fontsource-variable/inter/wght.css";
 
+/*
+ * Bricolage Grotesque, auto-hébergée de la même façon, pour les titres et les
+ * grands nombres. La feuille `opsz` porte l'axe de taille optique en plus de
+ * la graisse : à 46 px le dessin se resserre, à 20 px il s'ouvre, ce que la
+ * feuille `wght` seule figerait sur une taille moyenne.
+ */
+@import "@fontsource-variable/bricolage-grotesque/opsz.css";
+
 /**
  * Tokens sémantiques du thème clair.
  *
@@ -21,29 +29,50 @@
  */
 @theme {
   --font-sans: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-heading: 'Bricolage Grotesque Variable', 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
 
-  /* Fonds */
-  --color-canvas: #fafafa;
-  --color-surface: #ffffff;
-  --color-surface-soft: #f4f4f5;
+  /*
+   * Rayon unique : cartes, champs, boutons, tiroirs, vignettes. Les pastilles
+   * restent pleines (`rounded-full`). Une seule valeur évite les coins qui ne
+   * s'emboîtent pas d'une carte à l'élément qu'elle contient.
+   */
+  --radius: 20px;
+
+  /*
+   * Fonds (refonte A « Net ») : une page blanche, le contenu posé à plat et
+   * séparé par des filets ; les objets (un vote, un texte) en cartes grises
+   * sans ombre. `surface` est donc le gris des cartes et des bandes, plus le
+   * blanc d'avant ; ce qui doit rester blanc (en-tête, barre basse, tiroirs)
+   * nomme `canvas`. `surface-soft` se détache encore d'une carte grise.
+   */
+  --color-canvas: #ffffff;
+  --color-surface: #f4f5f7;
+  --color-surface-soft: #e9ecef;
 
   /* Traits */
-  --color-line: #e8e8ea;
-  --color-line-strong: #d1d1d6;
+  --color-line: #e4e7ea;
+  --color-line-strong: #c9cfd5;
 
-  /* Texte */
-  --color-ink: #18181b;
-  --color-ink-soft: #52525b;
-  --color-ink-faint: #8e8e97;
+  /* Texte : encre froide. `ink-faint` tient 5,1:1 sur le gris des cartes. */
+  --color-ink: #0f1419;
+  --color-ink-soft: #434e59;
+  --color-ink-faint: #626c77;
 
-  /* Lien / mise en avant */
-  --color-accent: #2563eb;
-  --color-accent-strong: #1d4ed8;
-  --color-accent-soft: #eff4ff;
+  /*
+   * Accent cyan profond (5,4:1 sur blanc). Il colore les boutons pleins, les
+   * états actifs et le soulignement des liens, jamais le texte d'un lien : le
+   * lien reste à l'encre (utilitaire `link`).
+   */
+  --color-accent: #0e7490;
+  --color-accent-strong: #155e75;
+  --color-accent-soft: #e3f3f6;
+  /* Texte posé sur `accent-soft` (entrée active de la navigation) : 7:1. */
+  --color-accent-ink: #0b5c72;
 
-  /* Étape législative, information neutre */
-  --color-info: #4f46e5;
-  --color-info-soft: #eef1fe;
+  /* Étape législative, information neutre : sans teinte propre, pour ne pas
+     faire concurrence à l'accent. */
+  --color-info: #434e59;
+  --color-info-soft: #e9ecef;
 
   /*
    * Positions de vote. Les teintes des barres sont volontairement moins
@@ -65,7 +94,7 @@
    * que le trait des cartes : présent, donc compté, mais sans rien affirmer sur
    * son occupant.
    */
-  --color-seat-empty: #ededef;
+  --color-seat-empty: #dde0e4;
 
   /*
    * Trait des pastilles et pavés aux couleurs officielles des groupes. Les
@@ -78,10 +107,17 @@
   --color-chip-edge: rgb(0 0 0 / 0.1);
   --color-badge-edge: transparent;
 
-  /* Cartes et ligne de liste : le relief vient d'une ombre d'un pixel, pas
-     d'un dégradé ni d'une bordure épaisse. */
-  --shadow-card: 0 1px 2px 0 rgb(24 24 27 / 0.04), 0 1px 3px 0 rgb(24 24 27 / 0.03);
-  --shadow-card-hover: 0 2px 4px 0 rgb(24 24 27 / 0.06), 0 4px 12px -2px rgb(24 24 27 / 0.06);
+  /* Cartes : sans ombre, le blanc se détache seul du fond chaud. Les rôles
+     restent nommés pour que les vues n'aient pas à changer si un relief
+     revient. */
+  --shadow-card: 0 0 #0000;
+  --shadow-card-hover: 0 0 #0000;
+  /* Seul relief du système : la barre basse flottante et les menus posés
+     au-dessus du contenu. */
+  --shadow-float: 0 10px 30px -10px rgb(15 20 25 / 0.22);
+  /* Entrée active d'une bascule segmentée : un fond `canvas` et ce filet
+     d'ombre, posés sur la piste grise. */
+  --shadow-seg: 0 1px 2px rgb(15 20 25 / 0.12);
 
   /* Tiroirs du mobile (BottomSheet) : le fond se fond, le panneau monte. */
   --animate-fade-in: fade-in 0.2s ease-out;
@@ -102,18 +138,194 @@
 }
 
 /*
+ * Hémicycle (identité C1, chantier 4) : les sièges apparaissent de gauche à
+ * droite, chacun avec le retard que `Hemicycle.tsx` pose selon son angle. Le
+ * cercle de survol, hors des groupes, n'est pas animé.
+ */
+@keyframes seat-in {
+  from {
+    opacity: 0;
+    transform: scale(0.15);
+  }
+}
+
+.seats-in g > circle {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: seat-in 0.42s cubic-bezier(0.2, 0.9, 0.25, 1.25) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .seats-in g > circle {
+    animation: none;
+  }
+}
+
+/*
+ * Effets d'arrivée, dans le prolongement de l'hémicycle. Tous sont réservés
+ * aux visiteurs qui n'ont pas demandé moins d'animations : sans eux, chaque
+ * élément est à son état final dès le premier rendu.
+ *
+ * - `.bar-grow` : une barre de répartition se remplit de gauche à droite, au
+ *   rythme des nombres qui défilent.
+ * - `.tiles-in` : les logos des groupes arrivent l'un après l'autre, dans
+ *   l'ordre de lecture ; `--tile` (posé par `VoteCard.tsx`) est leur rang.
+ * - `details` : le contenu déplié glisse en place au lieu d'apparaître d'un
+ *   bloc.
+ */
+@keyframes bar-grow {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+@keyframes tile-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.85);
+  }
+}
+
+@keyframes unfold {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .bar-grow {
+    transform-origin: left center;
+    animation: bar-grow 0.9s cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
+  .tiles-in > li {
+    animation: tile-in 0.36s cubic-bezier(0.2, 0.9, 0.25, 1.2) both;
+    animation-delay: calc(250ms + min(var(--tile, 0), 16) * 35ms);
+  }
+
+  details[open] > summary ~ * {
+    animation: unfold 0.22s ease-out;
+  }
+}
+
+/*
+ * Accueil.
+ *
+ * - `.rise-in` : les enfants directs (surtitre, titre, chapô, boutons,
+ *   repères) montent en place l'un après l'autre, avant le remplissage de
+ *   l'hémicycle.
+ * - `[data-reveal]` : section estompée par `useReveal` tant qu'elle est sous
+ *   l'écran ; ses `.reveal-item` suivent en cascade, `--i` étant leur rang.
+ * - `.live-dot` : point des données à jour, une onde lente autour.
+ */
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+
+@keyframes live-wave {
+  from {
+    opacity: 0.55;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(2.6);
+  }
+}
+
+.live-dot {
+  position: relative;
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 9999px;
+  background: var(--color-accent);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .rise-in > * {
+    animation: rise-in 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+  .rise-in > :nth-child(2) {
+    animation-delay: 80ms;
+  }
+  .rise-in > :nth-child(3) {
+    animation-delay: 160ms;
+  }
+  .rise-in > :nth-child(4) {
+    animation-delay: 240ms;
+  }
+  .rise-in > :nth-child(n + 5) {
+    animation-delay: 320ms;
+  }
+
+  [data-reveal],
+  [data-reveal] .reveal-item {
+    transition:
+      opacity 0.6s cubic-bezier(0.22, 1, 0.36, 1),
+      transform 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  [data-reveal] .reveal-item {
+    transition-delay: calc(120ms + var(--i, 0) * 70ms);
+  }
+  [data-reveal='hidden'] {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+  [data-reveal='hidden'] .reveal-item {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+
+  .live-dot::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: inherit;
+    animation: live-wave 2.4s ease-out infinite;
+  }
+}
+
+/*
  * Hauteur que la barre de navigation basse retire au bas de l'écran : zéro dès
  * `md`, où la barre haute reprend la main. Ce qui doit rester visible au-dessus
  * d'elle (pied de page, barre d'action collante) s'en sert comme décalage.
  */
 :root {
-  --mobile-nav-h: calc(3.5rem + 1px + env(safe-area-inset-bottom, 0px));
+  /* Barre flottante : 8 px au-dessus, 62 px de pilule (bordure comprise),
+     14 px de marge sous elle. */
+  --mobile-nav-h: calc(5.25rem + env(safe-area-inset-bottom, 0px));
 
   /* Rayons bleu nuit et rouge du logo de l'en-tête (Logo.tsx), dessinés pour un
      fond clair. Hors `@theme` : aucune classe ne les nomme, Tailwind ne les
      émettrait pas. */
   --color-logo-blue: #16233f;
   --color-logo-red: #9e3038;
+
+  /* Parts des anneaux du budget (BudgetDonut.tsx), dans l'ordre des parts ; la
+     sixième, grise, regroupe les autres. Contrôlées pour le daltonisme entre
+     parts voisines ; trois sont sous 3:1 contre la surface, d'où la légende
+     chiffrée toujours affichée. Aucune n'est une couleur de groupe. */
+  --chart-1: #2a78d6;
+  --chart-2: #eb6834;
+  --chart-3: #1baf7a;
+  --chart-4: #eda100;
+  --chart-5: #e87ba4;
+  --chart-6: #c9cfd5;
+}
+
+html[data-theme='dark'] {
+  --chart-1: #3987e5;
+  --chart-2: #d95926;
+  --chart-3: #199e70;
+  --chart-4: #c98500;
+  --chart-5: #d55181;
+  --chart-6: #3a4550;
 }
 
 @media (min-width: 48rem) {
@@ -135,25 +347,30 @@
  * contre rouge se lit comme un feu tricolore, donc comme un jugement.
  */
 html[data-theme='dark'] {
-  --color-canvas: #0b0b0f;
-  --color-surface: #151519;
-  --color-surface-soft: #1e1e24;
+  /* Le gris froid du clair, éteint : une page presque noire, des cartes un
+     cran plus claires, comme le gris des cartes sur le blanc. */
+  --color-canvas: #0e1216;
+  --color-surface: #181d23;
+  --color-surface-soft: #222931;
 
-  --color-line: #27272e;
-  --color-line-strong: #3b3b45;
+  --color-line: #262e37;
+  --color-line-strong: #3a4550;
 
-  --color-ink: #f4f4f5;
-  --color-ink-soft: #a1a1aa;
-  /* #71717a ne donnait que 3,8:1 sur la surface des cartes et 4,1:1 sur le
-     canevas : sous le seuil AA (4,5:1) pour du texte de 12 px. */
-  --color-ink-faint: #8b8b95;
+  --color-ink: #eef1f4;
+  --color-ink-soft: #b4bec8;
+  /* 5,6:1 sur les cartes, 4,9:1 sur la surface douce : au-dessus du seuil AA
+     (4,5:1) pour du texte de 12 px. */
+  --color-ink-faint: #8f9aa6;
 
-  --color-accent: #60a5fa;
-  --color-accent-strong: #93c5fd;
-  --color-accent-soft: rgb(37 99 235 / 0.16);
+  /* Cyan éclairci : 7,4:1 sur les cartes. Les boutons pleins y posent le
+     texte en `text-surface` (sombre), 7,2:1. */
+  --color-accent: #3fb6d0;
+  --color-accent-strong: #6ccbdf;
+  --color-accent-soft: rgb(14 116 144 / 0.26);
+  --color-accent-ink: #8fd8e8;
 
-  --color-info: #a5b4fc;
-  --color-info-soft: rgb(79 70 229 / 0.18);
+  --color-info: #b4bec8;
+  --color-info-soft: #222931;
 
   --color-yes: #34d399;
   --color-yes-soft: rgb(4 120 87 / 0.2);
@@ -169,7 +386,10 @@ html[data-theme='dark'] {
   --color-abstain-soft: rgb(154 91 6 / 0.24);
   --color-abstain-bar: #c98f2d;
 
-  --color-seat-empty: #23232a;
+  --color-seat-empty: #2a3139;
+
+  --shadow-float: 0 10px 30px -10px rgb(0 0 0 / 0.6);
+  --shadow-seg: 0 1px 2px rgb(0 0 0 / 0.5);
 
   --color-chip-edge: rgb(255 255 255 / 0.3);
   --color-badge-edge: rgb(255 255 255 / 0.3);
@@ -179,10 +399,6 @@ html[data-theme='dark'] {
   --color-logo-blue: #4568b3;
   --color-logo-red: #c44550;
 
-  /* Sur fond sombre, une ombre noire ne se voit pas : le relief vient d'un
-     trait clair au-dessus de la carte plutôt que d'une ombre portée. */
-  --shadow-card: 0 1px 0 0 rgb(255 255 255 / 0.03) inset;
-  --shadow-card-hover: 0 1px 0 0 rgb(255 255 255 / 0.06) inset;
 }
 
 html {
@@ -208,6 +424,108 @@ body {
 }
 
 /*
+ * Titres : Bricolage Grotesque (500), interlignage serré. Cinq
+ * niveaux, du titre d'accueil (`heading-1`) au titre de carte (`heading-5`) ;
+ * en dessous de 20 px, les titres de section restent en Inter. L'approche
+ * resserrée grandit avec la taille, comme le dessin optique de la police.
+ */
+@utility heading-1 {
+  font-family: var(--font-heading);
+  font-weight: 500;
+  font-size: 46px;
+  line-height: 46px;
+  letter-spacing: -0.02em;
+}
+
+@utility heading-2 {
+  font-family: var(--font-heading);
+  font-weight: 500;
+  font-size: 32px;
+  line-height: 34px;
+  letter-spacing: -0.02em;
+}
+
+@utility heading-3 {
+  font-family: var(--font-heading);
+  font-weight: 500;
+  font-size: 27px;
+  line-height: 30px;
+  letter-spacing: -0.02em;
+}
+
+@utility heading-4 {
+  font-family: var(--font-heading);
+  font-weight: 500;
+  font-size: 21px;
+  line-height: 26px;
+  letter-spacing: -0.01em;
+}
+
+/* Titre de carte (refonte A) : en Inter appuyée, plus en Bricolage. La police
+   de titre reste aux titres de page et aux chiffres. */
+@utility heading-5 {
+  font-family: var(--font-sans);
+  font-weight: 620;
+  font-size: 17px;
+  line-height: 22px;
+  letter-spacing: -0.01em;
+}
+
+/* Grand nombre (décompte d'un vote, total) : même police, plus appuyée pour
+   tenir face au texte. La taille reste celle de la vue. */
+@utility figure {
+  font-family: var(--font-heading);
+  font-weight: 560;
+  line-height: 1;
+  letter-spacing: -0.04em;
+}
+
+/*
+ * Lien de texte : à l'encre, souligné de 2 px en cyan. Seul le soulignement
+ * porte l'accent ; au survol il passe à l'encre, sans déplacer le texte.
+ */
+@utility link {
+  color: var(--color-ink);
+  text-decoration-line: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 3px;
+  text-decoration-color: var(--color-accent);
+  transition: text-decoration-color 0.15s;
+
+  &:hover {
+    text-decoration-color: currentColor;
+  }
+}
+
+/*
+ * Bande (refonte A) : fond gris de la page, bord à bord, pour rythmer une page
+ * longue. Le contenu reste dans les marges de la page ; seul le fond les
+ * dépasse (ombre étalée, rognée en hauteur), sans élargir la page ni créer de
+ * défilement horizontal.
+ */
+@utility band {
+  background: var(--color-surface);
+  box-shadow: 0 0 0 100vmax var(--color-surface);
+  clip-path: inset(0 -100vmax);
+}
+
+/*
+ * Bande qui termine la page (`data-page-end`, dernier élément du contenu) : elle
+ * descend jusqu'au pied de page. La marge basse de <main> et la marge haute du
+ * pied tombent, quelles que soient leurs valeurs, au lieu d'être compensées par
+ * une marge négative recopiée à la main. À partir de 768 px seulement : seule
+ * largeur où une telle bande est affichée aujourd'hui (VotesStep).
+ */
+@media (width >= 48rem) {
+  main:has([data-page-end]) {
+    padding-bottom: 0;
+  }
+  main:has([data-page-end]) + footer {
+    margin-top: 0;
+  }
+}
+
+/*
  * Vignette d'une famille de thèmes (FamilyIllustration). La teinte propre à la
  * famille est mêlée à la surface plutôt que posée telle quelle : le fond reste
  * pâle en clair, sombre en sombre, sans second jeu de couleurs. Le trait
@@ -220,6 +538,7 @@ body {
   color: color-mix(in oklab, var(--family-hue) 80%, var(--color-ink));
 }
 
+<<<<<<< HEAD
 /*
  * Texte intégral d'une version officielle (OfficialFullText). Le HTML arrive
  * sans la feuille de style de l'Assemblée : le site redonne la lecture d'un
@@ -268,4 +587,9 @@ body {
 }
 html[data-theme='dark'] .official-text img {
   filter: invert(1);
+=======
+/* Même teinte, sans la vignette : l'icône seule, dans une étiquette de sujet. */
+.family-glyph {
+  color: color-mix(in oklab, var(--family-hue) 80%, var(--color-ink));
+>>>>>>> origin/main
 }

@@ -7,8 +7,9 @@ use crate::infrastructure::config;
 use crate::AppState;
 
 use super::handlers::{
-    amendment_handlers, candidate_handlers, dossier_handlers, final_vote_handlers, group_handlers,
-    guide_handlers, health_handlers, scrutin_handlers, theme_handlers,
+    amendment_handlers, budget_handlers, candidate_handlers, deputy_handlers, dossier_handlers, final_vote_handlers, group_handlers,
+    guide_handlers, health_handlers, reel_handlers, scrutin_handlers, theme_handlers,
+    week_handlers,
 };
 
 pub fn create_router(state: AppState, guard: AdminGuard) -> Router {
@@ -32,6 +33,8 @@ fn read_routes() -> Router<AppState> {
             "/api/candidats-2027/sources-modifiees",
             get(candidate_handlers::list_changed_sources),
         )
+        // Fiche d'un député (ACTEURS CU-02).
+        .route("/api/deputes/{uid}", get(deputy_handlers::get_deputy))
         // Liste principale : tous les dossiers, paginés (README.md §2).
         .route("/api/dossiers", get(dossier_handlers::browse_dossiers))
         // Activité récente, utilisée par la sélection éditoriale.
@@ -53,7 +56,6 @@ fn read_routes() -> Router<AppState> {
             "/api/dossiers/{uid}/en-bref",
             get(dossier_handlers::get_dossier_brief),
         )
-        .route("/api/suggestions", get(dossier_handlers::get_suggestions))
         .route(
             "/api/dossiers/{uid}/scrutins",
             get(scrutin_handlers::get_dossier_scrutins),
@@ -64,6 +66,12 @@ fn read_routes() -> Router<AppState> {
             "/api/dossiers/{uid}/amendements",
             get(amendment_handlers::get_dossier_amendments),
         )
+        // Semaine de votes: par defaut, puis celle d'une date (RM-03, RM-07).
+        .route("/api/semaine", get(week_handlers::get_current_week))
+        .route("/api/semaine/{date}", get(week_handlers::get_week))
+        // Reel de votes prepare un jour donne (CU-01, CU-02).
+        .route("/api/reels/methode", get(reel_handlers::get_method))
+        .route("/api/reels/{date}", get(reel_handlers::get_reel))
         .route("/api/scrutins", get(scrutin_handlers::list_scrutins))
         // Votes sur l'ensemble d'un texte, groupe par groupe (CU-07).
         .route(
@@ -71,8 +79,13 @@ fn read_routes() -> Router<AppState> {
             get(final_vote_handlers::list_final_votes),
         )
         .route(
+<<<<<<< HEAD
             "/api/votes-finaux/{scrutin_uid}/texte",
             get(final_vote_handlers::get_official_text),
+=======
+            "/api/votes-finaux/methode",
+            get(final_vote_handlers::get_final_votes_method),
+>>>>>>> origin/main
         )
         // Groupes parlementaires: liste et fiche. Un groupe repond a son
         // identifiant comme a son sigle, ancien ou courant (README.md §8.1).
@@ -85,6 +98,10 @@ fn read_routes() -> Router<AppState> {
             "/api/scrutins/{uid}",
             get(scrutin_handlers::get_scrutin_detail),
         )
+        // Budget de l'Etat: credits de paiement votes en loi de finances
+        // initiale. Sans annee, l'exercice le plus recent.
+        .route("/api/budget", get(budget_handlers::get_latest_budget))
+        .route("/api/budget/{year}", get(budget_handlers::get_budget))
         // Guide de lecture: chiffres de la page « Comprendre ».
         .route("/api/dataset", get(guide_handlers::get_dataset))
         // Fraicheur des sources: pied de page, bandeau et workflow de controle.
@@ -100,7 +117,7 @@ fn read_routes() -> Router<AppState> {
         .route("/api/texts/{key}", get(theme_handlers::get_text_detail))
 }
 
-/// Administration. Ingestion depuis l'Assemblee nationale, curation,
+/// Administration. Ingestion depuis l'Assemblee nationale et
 /// thematisation LLM : aucune n'est appelee par un parcours de consultation,
 /// toutes coutent du temps machine ou de la cle Anthropic. Jeton du jour
 /// obligatoire (`api::security`).
@@ -109,10 +126,6 @@ fn write_routes(guard: AdminGuard) -> Router<AppState> {
         .route(
             "/api/dossiers/{uid}/save",
             post(dossier_handlers::save_dossier),
-        )
-        .route(
-            "/api/dossiers/{uid}/curate",
-            post(dossier_handlers::curate_dossier),
         )
         .route(
             "/api/scrutins/refresh",

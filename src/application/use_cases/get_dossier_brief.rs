@@ -202,7 +202,7 @@ mod tests {
         FakeBriefGenerator, InMemoryBriefLineRepository, InMemoryTextVersionRepository,
     };
     use crate::domain::dossier::{
-        CurationStatus, DossierOutcome, LegislativeDossier, NewLegislativeDossier, Score,
+        DossierOutcome, LegislativeDossier, NewLegislativeDossier, Score,
     };
     use crate::domain::law_text::{ArticleFingerprint, NewVersionArticle, VersionArticle};
     use crate::domain::text_brief::BriefStatus;
@@ -240,7 +240,6 @@ mod tests {
             current_stage: None,
             initiators: vec![],
             committee: None,
-            curation_status: CurationStatus::New,
             outcome: DossierOutcome::NoRecordedConclusion,
         })
     }
@@ -275,6 +274,7 @@ mod tests {
         async fn find_page(
             &self,
             _criteria: &DossierCriteria,
+            _order: crate::application::ports::dossier_repository::DossierOrder,
             _limit: i64,
             _offset: i64,
         ) -> Result<DossierPage, RepositoryError> {
@@ -291,18 +291,17 @@ mod tests {
                 .then(|| sample_dossier(uid.as_str())))
         }
 
-        async fn find_suggestions(
+        async fn find_by_uids(
             &self,
-            _count: usize,
+            _uids: &[crate::domain::dossier::DossierUid],
         ) -> Result<Vec<LegislativeDossier>, RepositoryError> {
             unreachable!()
         }
-
-        async fn update_curation_status(
+        async fn find_with_decisions_between(
             &self,
-            _uid: &DossierUid,
-            _status: CurationStatus,
-        ) -> Result<bool, RepositoryError> {
+            _from: chrono::NaiveDate,
+            _to: chrono::NaiveDate,
+        ) -> Result<Vec<LegislativeDossier>, RepositoryError> {
             unreachable!()
         }
     }

@@ -47,7 +47,9 @@ Conséquences directes :
 - Le scoring **ordonne** l'affichage (pertinence, ampleur), il ne **filtre** jamais.
 - Tout critère de classement est **public et consultable** sur le site.
 - Toute lacune connue (source indisponible, vote à main levée) est **affichée comme telle**, jamais silencieuse.
-- Les publications sur les réseaux (Instagram seul pour l'instant) sont des vitrines de l'outil, pas un second canal éditorial. Le post quotidien retient le scrutin de la veille qui a réuni **le plus de votants** (égalité départagée par le numéro de scrutin) ; ce critère est publié sur le site. Un carrousel hebdomadaire reprend **tous** les votes de la semaine, dans l'ordre chronologique, ce qui rétablit l'exhaustivité que le quotidien ne couvre pas. Les règles de forme du §6 s'y appliquent, chaque post est relu à la main avant publication, et aucune publication n'est automatique.
+- Les publications sur les réseaux sont des vitrines de l'outil, pas un second canal éditorial. Une publication par jour paraît sur Instagram à 18 h : le **carrousel du scrutin de la veille** qui a réuni **le plus de votants** (pour, contre, abstention ; égalité départagée par le plus petit numéro de scrutin), en cinq images, puis les mêmes cinq images en stories. Un jour sans scrutin public la veille ne produit aucune publication.
+
+  Chaque chiffre, chaque libellé et chaque position de groupe vient de l'API du site, avec les intitulés officiels de l'Assemblée ; aucun n'est rédigé à la main ni produit par un modèle de langage (§8), la source (Assemblée nationale, numéro du scrutin) figure sur chaque image et le lien officiel dans la légende, et les règles de forme du §6 s'y appliquent. La chaîne prépare la publication en début d'après-midi et la **programme** pour 18 h : elle paraît seule à l'heure, et l'éditeur garde jusque-là la main pour la relire, la corriger ou la retenir. La règle est publiée sur le site, page `/reels/methode`.
 
 ## 3. Modèle politique — les trois pièges
 
@@ -226,6 +228,7 @@ La page « Programmes et votes associés — 2027 » recense les candidatures do
 - Un extrait est retrouvé mot pour mot dans sa source, sans reformuler ni compléter : seules la casse, les accents, la ponctuation et les espaces peuvent différer. `scripts/seed-candidates-2027.mjs` refuse toute source hors du site officiel, `scripts/check-candidate-sources.mjs` revérifie la présence des extraits.
 - **Un PDF connu dispense de reparcourir le site.** Pour une candidature qui cite un PDF, on ne lit que ce PDF et, pour repérer une nouvelle version, une seule page de son site. Certains sites bannissent les visiteurs trop assidus.
 - Un extrait porte toujours son lien source et sa date lorsqu'elle est publiée.
+- Les sources de programme (lien du programme, sources des extraits, page qui annoncerait un nouveau PDF) sont relues chaque jour ; la déclaration de candidature et les pages d'organisation ne le sont pas. Une source modifiée ouvre une issue de revue par candidature, avec les fragments ajoutés et retirés, ou complète celle déjà ouverte pour cette candidature. Le texte gardé pour ce calcul n'est jamais publié sur le site.
 - Parti, soutien de campagne et groupe parlementaire sont des objets distincts. Un groupe n'est associé à une candidature que lorsqu'une source le dit ; son vote reste celui du groupe, à la date du scrutin.
 - La comparaison est côte à côte : aucun score, étiquette « aligné / non aligné », résumé libre ni position personnelle déduite n'est produit.
 - Tant qu'aucune déclaration vérifiable n'est enregistrée, la page affiche explicitement cet état au lieu de données de démonstration.
@@ -260,7 +263,7 @@ Colonne vertébrale. XML / JSON. Jeux clés :
 - **Acteurs et organes** : députés, groupes, **mandats et appartenances datées** (→ §3.2).
 - Dossiers législatifs (titres, dépôts, commissions, rapporteurs, dates).
 - **Amendements** : auteur, cosignataires, **exposé sommaire**, sort. Ingérés depuis l'archive de la législature. Ce sont les seules raisons de vote que la source publie sous forme structurée — il n'existe aucun champ « raison du vote » dans le jeu des scrutins.
-- Comptes rendus de séance (positions attribuées). Non ingérés à ce jour.
+- Comptes rendus de séance : explications de vote sur l'ensemble d'un texte, reproduites mot pour mot (SPEC-explications-vote).
 
 ### Vie publique — `vie-publique.fr`
 

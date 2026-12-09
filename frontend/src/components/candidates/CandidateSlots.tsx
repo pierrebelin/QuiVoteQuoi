@@ -41,13 +41,13 @@ export function CandidateSlots({
         {slots.map((candidate, index) => (
           <li key={index} className="min-w-0">
             {candidate ? (
-              <div className="flex items-stretch rounded-xl bg-surface shadow-card ring-[1.5px] ring-ink ring-inset">
+              <div className="flex items-stretch rounded-2xl bg-surface">
                 <button
                   type="button"
                   aria-haspopup="dialog"
                   aria-label={`Candidature ${index + 1} : ${candidate.display_name}. Changer`}
                   onClick={() => setOpenSlot(index)}
-                  className={`grid min-h-[52px] min-w-0 flex-1 grid-cols-[34px_minmax(0,1fr)_16px] items-center gap-2 rounded-xl py-1.5 pr-2 pl-2 text-left transition-colors hover:bg-surface-soft ${FOCUS}`}
+                  className={`grid min-h-[52px] min-w-0 flex-1 grid-cols-[34px_minmax(0,1fr)_16px] items-center gap-2 rounded-2xl py-1.5 pr-2 pl-2 text-left transition-colors hover:bg-surface-soft ${FOCUS}`}
                 >
                   <CandidatePortrait candidate={candidate} className="size-[34px]" />
                   <span className="text-[13.5px] leading-[1.15] font-semibold [overflow-wrap:anywhere] text-ink">
@@ -60,7 +60,7 @@ export function CandidateSlots({
                   onClick={() => onClear(index)}
                   aria-label={`Vider la case : ${candidate.display_name}`}
                   title="Vider la case"
-                  className={`hidden size-11 shrink-0 items-center justify-center self-center rounded-xl text-ink-soft transition-colors hover:bg-surface-soft hover:text-ink md:flex ${FOCUS}`}
+                  className={`hidden size-11 shrink-0 items-center justify-center self-center rounded-xl text-ink-faint transition-colors hover:text-ink md:flex ${FOCUS}`}
                 >
                   <Icon name="close" className="size-4" />
                 </button>
@@ -71,7 +71,7 @@ export function CandidateSlots({
                 aria-haspopup="dialog"
                 aria-label={`Candidature ${index + 1} : choisir une candidature`}
                 onClick={() => setOpenSlot(index)}
-                className={`flex min-h-[52px] w-full items-center gap-2 rounded-xl border-[1.5px] border-dashed border-line-strong bg-surface px-3 py-1.5 text-left text-[13.5px] leading-[1.15] font-semibold text-accent transition-colors hover:bg-surface-soft ${FOCUS}`}
+                className={`flex min-h-[52px] w-full items-center gap-2 rounded-2xl border-[1.5px] border-dashed border-line-strong bg-canvas px-3 py-1.5 text-left text-[13.5px] leading-[1.15] font-semibold text-accent transition-colors hover:bg-surface ${FOCUS}`}
               >
                 <Icon name="add" className="size-4" />
                 Choisir une candidature
@@ -105,11 +105,13 @@ export function CandidateSlots({
 }
 
 /**
- * Contenu du tiroir : recherche insensible aux accents, puis toutes les
- * candidatures. Celles qui occupent déjà une autre case sont désactivées, et le
- * disent. Monté à l'ouverture seulement : la recherche repart vide à chaque fois.
+ * Contenu du tiroir : recherche insensible aux accents, puis les candidatures
+ * comparables. Celles qui occupent déjà une autre case sont désactivées, et le
+ * disent. Celles sans aucun extrait de programme sont mises de côté en bas, non
+ * choisissables : leur colonne serait vide. Monté à l'ouverture seulement : la
+ * recherche repart vide à chaque fois.
  */
-function CandidatePicker({
+export function CandidatePicker({
   candidates,
   current,
   taken,
@@ -120,7 +122,8 @@ function CandidatePicker({
   current: CandidateDto | null
   taken: Set<string>
   onPick: (candidateId: string) => void
-  onClear: () => void
+  /** Absent : pas de bouton « Vider cette case ». */
+  onClear?: () => void
 }) {
   const [search, setSearch] = useState('')
   const query = normalizeText(search.trim())
@@ -131,10 +134,12 @@ function CandidatePicker({
           normalizeText(organizationLabel(candidate)).includes(query),
       )
     : candidates
+  const comparable = shown.filter((candidate) => candidate.has_program_excerpts)
+  const withoutProgram = shown.filter((candidate) => !candidate.has_program_excerpts)
 
   return (
     <>
-      <label className="mx-3.5 mb-2 flex h-11 shrink-0 items-center gap-2 rounded-xl bg-surface-soft px-3 text-ink-faint">
+      <label className="mx-3.5 mb-2 flex h-11 shrink-0 items-center gap-2 rounded-xl bg-surface px-3 text-ink-faint">
         <Icon name="search" />
         <input
           type="search"
@@ -148,7 +153,7 @@ function CandidatePicker({
       </label>
 
       <ul className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-1.5 pb-2">
-        {shown.map((candidate) => {
+        {comparable.map((candidate) => {
           const isCurrent = candidate.id === current?.id
           const isTaken = taken.has(candidate.id)
           return (
@@ -158,8 +163,8 @@ function CandidatePicker({
                 disabled={isTaken}
                 aria-pressed={isCurrent}
                 onClick={() => onPick(candidate.id)}
-                className={`grid min-h-[54px] w-full grid-cols-[40px_minmax(0,1fr)_26px] items-center gap-2.5 rounded-xl px-2 py-1.5 text-left transition-colors hover:bg-surface-soft disabled:cursor-not-allowed disabled:opacity-45 disabled:hover:bg-transparent ${FOCUS} ${
-                  isCurrent ? 'bg-surface-soft' : ''
+                className={`grid min-h-[54px] w-full grid-cols-[40px_minmax(0,1fr)_26px] items-center gap-2.5 rounded-xl px-2 py-1.5 text-left transition-colors hover:bg-surface disabled:cursor-not-allowed disabled:opacity-45 disabled:hover:bg-transparent ${FOCUS} ${
+                  isCurrent ? 'bg-surface' : ''
                 }`}
               >
                 <CandidatePortrait candidate={candidate} className="size-10" />
@@ -183,6 +188,32 @@ function CandidatePicker({
             </li>
           )
         })}
+        {withoutProgram.length > 0 && (
+          <li className="mt-2 border-t border-line pt-3">
+            <p className="px-2 text-[13px] leading-[18px] font-semibold text-ink">Pas encore de programme</p>
+            <p className="mt-0.5 mb-1 px-2 text-[12.5px] leading-[17px] text-ink-soft">
+              Aucun extrait de programme publié pour l'instant : comparaison impossible.
+            </p>
+            <ul aria-label="Candidatures sans programme">
+              {withoutProgram.map((candidate) => (
+                <li
+                  key={candidate.id}
+                  className="grid min-h-[54px] grid-cols-[40px_minmax(0,1fr)] items-center gap-2.5 px-2 py-1.5 opacity-55"
+                >
+                  <CandidatePortrait candidate={candidate} className="size-10 grayscale" />
+                  <span className="min-w-0">
+                    <span className="block text-[14.5px] leading-tight font-semibold text-ink">
+                      {candidate.display_name}
+                    </span>
+                    <span className="block truncate text-[12.5px] leading-tight text-ink-soft">
+                      {organizationLabel(candidate)}
+                    </span>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </li>
+        )}
         {shown.length === 0 && (
           <li className="px-3 py-6 text-center text-sm text-ink-soft">
             Aucune candidature ne correspond à cette recherche.
@@ -190,12 +221,12 @@ function CandidatePicker({
         )}
       </ul>
 
-      {current && (
+      {current && onClear && (
         <div className="shrink-0 border-t border-line px-3.5 py-2.5">
           <button
             type="button"
             onClick={onClear}
-            className={`flex min-h-11 w-full items-center justify-center rounded-xl border border-line-strong bg-surface px-4 text-sm font-semibold text-ink transition-colors hover:bg-surface-soft ${FOCUS}`}
+            className={`flex min-h-11 w-full items-center justify-center rounded-xl bg-surface px-4 text-sm font-semibold text-ink transition-colors hover:bg-surface-soft ${FOCUS}`}
           >
             Vider cette case
           </button>

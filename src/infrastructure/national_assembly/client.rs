@@ -7,11 +7,12 @@ use sha2::{Digest, Sha256};
 
 use crate::application::ports::assembly_source::{AssemblySource, SourceError};
 use crate::domain::dossier::{
-    Committee, CurationStatus, DossierUid, Initiative, Initiator, LegislativeAct,
-    LegislativeDocument, LegislativeDossier, NewLegislativeDossier,
+    Committee, DossierUid, Initiative, Initiator, LegislativeAct, LegislativeDocument,
+    LegislativeDossier, NewLegislativeDossier,
 };
 use crate::domain::legislature::CURRENT_LEGISLATURE;
 use crate::domain::scoring::compute_score;
+use crate::domain::scrutin::ScrutinUid;
 // Le lecteur peut ouvrir la version précise dont la notice est publiée par
 // l'Assemblée : le format du lien est celui de `TextVersion::official_url`.
 use crate::domain::text_version::official_document_url;
@@ -83,6 +84,9 @@ impl NationalAssemblyClient {
                         date: d,
                         label: a.label,
                         code: a.code,
+                        decision_vote: a.decision_vote.and_then(|uid| ScrutinUid::new(uid).ok()),
+                        conclusion_label: a.conclusion_label,
+                        conclusion_code: a.conclusion_code,
                     })
             })
             .collect();
@@ -145,7 +149,6 @@ impl NationalAssemblyClient {
                 current_stage,
                 initiators,
                 committee,
-                curation_status: CurationStatus::New,
                 outcome,
             }),
             initiator_refs,

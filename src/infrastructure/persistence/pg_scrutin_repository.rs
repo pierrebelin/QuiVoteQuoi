@@ -95,7 +95,7 @@ impl ScrutinRepository for PgScrutinRepository {
                     outcome_code, outcome_label, requester, subject,
                     voters, expressed, required, announcement,
                     votes_for, votes_against, abstentions, not_voting, voluntary_not_voting,
-                    dossier_uid, dossier_label
+                    dossier_uid, dossier_label, source_dossier_uid, source_dossier_label
                  )
                  SELECT * FROM UNNEST(
                     $1::text[], $2::text[], $3::smallint[], $4::date[], $5::text[], $6::text[], $7::text[],
@@ -103,7 +103,7 @@ impl ScrutinRepository for PgScrutinRepository {
                     $11::text[], $12::text[], $13::text[], $14::text[],
                     $15::smallint[], $16::smallint[], $17::smallint[], $18::text[],
                     $19::smallint[], $20::smallint[], $21::smallint[], $22::smallint[], $23::smallint[],
-                    $24::text[], $25::text[]
+                    $24::text[], $25::text[], $26::text[], $27::text[]
                  )
                  ON CONFLICT (uid) DO UPDATE SET
                     number = EXCLUDED.number,
@@ -130,6 +130,8 @@ impl ScrutinRepository for PgScrutinRepository {
                     voluntary_not_voting = EXCLUDED.voluntary_not_voting,
                     dossier_uid = EXCLUDED.dossier_uid,
                     dossier_label = EXCLUDED.dossier_label,
+                    source_dossier_uid = EXCLUDED.source_dossier_uid,
+                    source_dossier_label = EXCLUDED.source_dossier_label,
                     updated_at = NOW()",
             )
             .bind(&uids)
@@ -162,6 +164,18 @@ impl ScrutinRepository for PgScrutinRepository {
             )
             .bind(batch.iter().map(|s| s.dossier().map(|d| d.uid.as_str())).collect::<Vec<_>>())
             .bind(batch.iter().map(|s| s.dossier().map(|d| d.label.as_str())).collect::<Vec<_>>())
+            .bind(
+                batch
+                    .iter()
+                    .map(|s| s.source_dossier().map(|d| d.uid.as_str()))
+                    .collect::<Vec<_>>(),
+            )
+            .bind(
+                batch
+                    .iter()
+                    .map(|s| s.source_dossier().map(|d| d.label.as_str()))
+                    .collect::<Vec<_>>(),
+            )
             .execute(&mut *tx)
             .await
             .map_err(db)?;
@@ -316,7 +330,7 @@ impl ScrutinRepository for PgScrutinRepository {
                     outcome_code, outcome_label, requester, subject,
                     voters, expressed, required, announcement,
                     votes_for, votes_against, abstentions, not_voting, voluntary_not_voting,
-                    dossier_uid, dossier_label
+                    dossier_uid, dossier_label, source_dossier_uid, source_dossier_label
              FROM scrutins WHERE uid = $1",
         )
         .persistent(false)
@@ -435,22 +449,14 @@ impl ScrutinRepository for PgScrutinRepository {
             group_tallies,
             nominal_votes,
             corrections,
-            dossier: match (
-                row.get::<Option<String>, _>("dossier_uid"),
-                row.get::<Option<String>, _>("dossier_label"),
-            ) {
-                (Some(uid), label) => Some(DossierReference {
-                    uid: DossierUid::new(uid).map_err(|e| {
-                        RepositoryError::Database(format!(
-                            "stored scrutin has an unusable dossier uid: {e}"
-                        ))
-                    })?,
-                    label: label.unwrap_or_default(),
-                }),
-                (None, _) => None,
-            },
+            dossier: dossier_reference(&row, "dossier_uid", "dossier_label")?,
         })
-        .map_err(|e| RepositoryError::Database(e.to_string()))?;
+        .map_err(|e| RepositoryError::Database(e.to_string()))?
+        .with_source_dossier(dossier_reference(
+            &row,
+            "source_dossier_uid",
+            "source_dossier_label",
+        )?);
 
         Ok(Some(scrutin))
     }
@@ -468,6 +474,111 @@ impl ScrutinRepository for PgScrutinRepository {
             .await
             .map_err(db)?;
         Ok(rows.iter().map(summary_from_row).collect())
+    }
+
+    async fn between(
+        &self,
+        from: chrono::NaiveDate,
+        to: chrono::NaiveDate,
+    ) -> Result<Vec<ScrutinSummary>, RepositoryError> {
+        let mut query: QueryBuilder<Postgres> = QueryBuilder::new(SUMMARY_SELECT);
+        query.push(" WHERE s.scrutin_date BETWEEN ");
+        query.push_bind(from);
+        query.push(" AND ");
+        query.push_bind(to);
+        query.push(" ORDER BY s.scrutin_date, length(s.number), s.number");
+
+        let rows = query
+            .build()
+            .persistent(false)
+            .fetch_all(&self.pool)
+            .await
+            .map_err(db)?;
+        Ok(rows.iter().map(summary_from_row).collect())
+    }
+
+    async fn count_between(
+        &self,
+        from: chrono::NaiveDate,
+        to: chrono::NaiveDate,
+    ) -> Result<i64, RepositoryError> {
+        sqlx::query_scalar("SELECT count(*) FROM scrutins WHERE scrutin_date BETWEEN $1 AND $2")
+            .bind(from)
+            .bind(to)
+            .persistent(false)
+            .fetch_one(&self.pool)
+            .await
+            .map_err(db)
+    }
+
+    async fn latest_scrutin_date(&self) -> Result<Option<chrono::NaiveDate>, RepositoryError> {
+        sqlx::query_scalar("SELECT max(scrutin_date) FROM scrutins")
+            .persistent(false)
+            .fetch_one(&self.pool)
+            .await
+            .map_err(db)
+    }
+
+    async fn numbering_span(
+        &self,
+        legislature: u16,
+    ) -> Result<crate::domain::reel::NumberingSpan, RepositoryError> {
+        let (count, highest): (i64, Option<i64>) = sqlx::query_as(
+            "SELECT count(*), max(number::bigint)
+             FROM scrutins
+             WHERE legislature = $1 AND number ~ '^[0-9]+$'",
+        )
+        .bind(i16::try_from(legislature).map_err(|e| RepositoryError::Database(e.to_string()))?)
+        .persistent(false)
+        .fetch_one(&self.pool)
+        .await
+        .map_err(db)?;
+        Ok(crate::domain::reel::NumberingSpan {
+            count,
+            highest: highest.unwrap_or(0),
+        })
+    }
+
+    async fn sitting_keys(
+        &self,
+    ) -> Result<Vec<crate::domain::sitting_record::ScrutinSittingKey>, RepositoryError> {
+        use crate::domain::sitting_record::{AnnouncedResult, ScrutinSittingKey, SittingRef};
+
+        let rows = sqlx::query(
+            "SELECT uid, sitting_ref, subject, voters, expressed, votes_for, votes_against
+             FROM scrutins ORDER BY uid",
+        )
+        .persistent(false)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(db)?;
+
+        let mut keys = Vec::new();
+        for row in &rows {
+            let uid = row.get::<String, _>("uid");
+            let Some(sitting_ref) = row
+                .get::<Option<String>, _>("sitting_ref")
+                .and_then(|raw| SittingRef::new(raw).ok())
+            else {
+                continue;
+            };
+            let Ok(uid) = ScrutinUid::new(uid) else {
+                tracing::warn!("Scrutin with a blank uid skipped for sitting keys");
+                continue;
+            };
+            keys.push(ScrutinSittingKey::new(
+                uid,
+                sitting_ref,
+                AnnouncedResult {
+                    voters: u32::from(row.get::<i16, _>("voters") as u16),
+                    expressed: u32::from(row.get::<i16, _>("expressed") as u16),
+                    votes_for: u32::from(row.get::<i16, _>("votes_for") as u16),
+                    votes_against: u32::from(row.get::<i16, _>("votes_against") as u16),
+                },
+                &row.get::<String, _>("subject"),
+            ));
+        }
+        Ok(keys)
     }
 
     async fn dataset_shape(&self) -> Result<DatasetShape, RepositoryError> {
@@ -516,10 +627,28 @@ impl ScrutinRepository for PgScrutinRepository {
     }
 }
 
+fn dossier_reference(
+    row: &sqlx::postgres::PgRow,
+    uid_column: &str,
+    label_column: &str,
+) -> Result<Option<DossierReference>, RepositoryError> {
+    let Some(uid) = row.get::<Option<String>, _>(uid_column) else {
+        return Ok(None);
+    };
+    Ok(Some(DossierReference {
+        uid: DossierUid::new(uid).map_err(|e| {
+            RepositoryError::Database(format!("stored scrutin has an unusable dossier uid: {e}"))
+        })?,
+        label: row
+            .get::<Option<String>, _>(label_column)
+            .unwrap_or_default(),
+    }))
+}
+
 const SUMMARY_SELECT: &str = "SELECT s.uid, s.number, s.legislature, s.scrutin_date, s.subject,
         s.ballot_type_label, s.outcome_code, s.outcome_label,
         s.votes_for, s.votes_against, s.abstentions, s.not_voting, s.voluntary_not_voting,
-        s.dossier_uid, s.dossier_label,
+        s.dossier_uid, s.dossier_label, s.source_dossier_uid, s.source_dossier_label,
         EXISTS (
             SELECT 1 FROM scrutin_group_tallies t
             WHERE t.scrutin_uid = s.uid AND t.origin = 'reconstructed'
@@ -596,6 +725,8 @@ fn summary_from_row(row: &sqlx::postgres::PgRow) -> ScrutinSummary {
         tally: tally_from_row(row),
         dossier_uid: row.get("dossier_uid"),
         dossier_label: row.get("dossier_label"),
+        source_dossier_uid: row.get("source_dossier_uid"),
+        source_dossier_label: row.get("source_dossier_label"),
         has_reconstructed_tallies: row.get("has_reconstructed"),
     }
 }

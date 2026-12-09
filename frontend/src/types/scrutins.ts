@@ -1,3 +1,4 @@
+import type { DossierStatusDto, LawProgress } from './dossiers'
 import type { AssignedFamilyDto } from './themes'
 
 /**
@@ -17,6 +18,25 @@ export function tallySize(tally: TallyDto) {
   return tally.votes_for + tally.votes_against + tally.abstentions + tally.not_voting
 }
 
+export type LeadingPosition = 'for' | 'against' | 'abstention'
+
+/**
+ * Position qui a réuni le plus de députés d'un décompte, lue sur ses comptes bruts.
+ * `null` quand personne ne s'est prononcé ou que deux positions sont à égalité :
+ * aucune position n'est alors choisie au hasard.
+ */
+export function leadingPosition(tally: TallyDto): LeadingPosition | null {
+  const { votes_for, votes_against, abstentions } = tally
+  const counts: [LeadingPosition, number][] = [
+    ['for', votes_for],
+    ['against', votes_against],
+    ['abstention', abstentions],
+  ]
+  const top = Math.max(votes_for, votes_against, abstentions)
+  const leaders = counts.filter(([, n]) => n === top)
+  return top > 0 && leaders.length === 1 ? leaders[0][0] : null
+}
+
 export interface ScrutinSummaryDto {
   uid: string
   number: string
@@ -31,6 +51,17 @@ export interface ScrutinSummaryDto {
   tally: TallyDto
   dossier_uid: string | null
   dossier_label: string | null
+  /**
+   * Dossier que le fichier de l'Assemblée nomme pour ce vote, quand le
+   * rattachement ci-dessus s'en écarte. Absent quand les deux concordent.
+   */
+  source_dossier_uid: string | null
+  source_dossier_label: string | null
+  /**
+   * Où en est le dossier rattaché : mêmes sort et étape que la liste des
+   * dossiers. Absent sans dossier, ou quand le dossier n'est pas en base.
+   */
+  dossier_status: DossierStatusDto | null
   has_reconstructed_tallies: boolean
   official_url: string
   /** Amendements rapprochés, dans l'ordre de citation ; vide si le scrutin n'est pas rapproché. */
@@ -144,6 +175,9 @@ export interface ScrutinDetailDto {
   corrections: CorrectionDto[]
   dossier_uid: string | null
   dossier_label: string | null
+  /** Dossier nommé par le fichier de l'Assemblée quand il diffère du rattachement. */
+  source_dossier_uid: string | null
+  source_dossier_label: string | null
   official_url: string
   unknown_actors: number
   cited: CitedNumberDto[]
@@ -153,6 +187,73 @@ export interface ScrutinDetailDto {
   families: AssignedFamilyDto[]
   /** Mention de lecture d'un vote sur l'ensemble (« lecture définitive »), sinon `null`. */
   reading: string | null
+  /** Explications de vote ; `null` hors vote sur l'ensemble. */
+  explanations: Explanations | null
+  /** Où en est la loi du dossier du scrutin ; `null` sans dossier en base. */
+  law_progress: LawProgress | null
+}
+
+export type ExplanationsState =
+  | 'report_not_published'
+  | 'not_attached'
+  | 'no_explanation'
+  | 'explained'
+
+export type GroupBasis = 'scrutin' | 'membership' | 'undetermined'
+
+export interface Explanation {
+  rank: number
+  speaker_uid: string
+  speaker_name: string | null
+  /** `null` : groupe non établi, jamais deviné. */
+  group_uid: string | null
+  group_basis: GroupBasis
+  /** `null` : position non publiée. */
+  speaker_position: VoteDto['position'] | null
+  group_tally: TallyDto | null
+  /** `null` : pas d'aperçu, le texte tient en entier. */
+  preview: string | null
+  preview_truncated: boolean
+  text: string
+  official_url: string
+}
+
+export interface GroupWithoutSpeaker {
+  group_uid: string
+  abbrev: string | null
+  label: string | null
+}
+
+export interface Explanations {
+  state: ExplanationsState
+  source_url: string | null
+  report_version: string | null
+  items: Explanation[]
+  groups_without_speaker: GroupWithoutSpeaker[]
+}
+
+export const explanationsStateLabels: Record<Exclude<ExplanationsState, 'explained'>, string> = {
+  report_not_published: "Le compte rendu de cette séance n'est pas encore publié.",
+  not_attached: "Ce vote n'est pas rattaché à un passage du compte rendu.",
+  no_explanation: "Aucune explication de vote n'a été prononcée avant ce vote.",
+}
+
+/** La source publie « avant_JO » pour la version provisoire du compte rendu. */
+const PROVISIONAL_REPORT = 'avant_JO'
+
+/**
+ * Libellé de l'état sans explication. Un compte rendu provisoire est publié
+ * par morceaux : un vote qu'on n'y retrouve pas est d'abord un vote que le
+ * compte rendu n'atteint pas encore, pas un défaut de rattachement.
+ */
+export function explanationsStateLabel(
+  state: Exclude<ExplanationsState, 'explained'>,
+  reportVersion: string | null,
+): string {
+  if (state === 'not_attached' && reportVersion === PROVISIONAL_REPORT) {
+    return "Le compte rendu de cette séance est publié par morceaux et ne va pas encore jusqu'à ce vote. Les explications éventuelles s'afficheront quand l'Assemblée publiera la suite."
+  }
+  return explanationsStateLabels[state]
 }
 
 export const positionLabels: Record<VoteDto['position'], string> = {

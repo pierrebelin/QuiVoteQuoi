@@ -27,12 +27,17 @@ path = "src/bin/sync_official_text_versions.rs"
 name = "capture-official-text-versions"
 path = "src/bin/capture_official_text_versions.rs"
 
+[[bin]]
+name = "import-budget"
+path = "src/bin/import_budget.rs"
+
 [dependencies]
 axum = "0.8"
 tokio = { version = "1", features = ["full"] }
 sqlx = { version = "0.8", features = ["runtime-tokio", "tls-rustls", "postgres", "migrate", "chrono"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+quick-xml = "0.37"
 tower-http = { version = "0.6", features = ["cors"] }
 dotenvy = "0.15"
 tracing = "0.1"
@@ -60,9 +65,14 @@ thiserror = "2"
 # ni pkg-config a l'installation, comme le reste du projet.
 hmac = "0.12"
 sha2 = "0.10"
+<<<<<<< HEAD
 # Nettoyage du HTML officiel avant sa lecture intégrale : liste blanche de
 # balises, d'attributs et de propriétés CSS (src/api/official_text_html.rs).
 ammonia = "4"
+=======
+chrono-tz = "0.10.4"
+calamine = "0.26"
+>>>>>>> origin/main
 
 [dev-dependencies]
 # `oneshot` sur le routeur : les tests d'integration de l'API appellent les

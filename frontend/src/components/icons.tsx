@@ -22,6 +22,7 @@ const PATHS = {
     </>
   ),
   votes: <path d="M4 20V10M10 20V4M16 20v-7M21 20H3" />,
+  list: <path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01" />,
   candidats: (
     <>
       <circle cx="9" cy="8" r="3.5" />
@@ -37,10 +38,10 @@ const PATHS = {
       <path d="M12 17h.01" />
     </>
   ),
-  apropos: (
+  budget: (
     <>
       <circle cx="12" cy="12" r="9" />
-      <path d="M12 11v6M12 7.5h.01" />
+      <path d="M15.2 8.6a4 4 0 1 0 0 6.8M7.6 11h5.6M7.6 13.4h5" />
     </>
   ),
   plus: (

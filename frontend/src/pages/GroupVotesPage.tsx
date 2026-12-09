@@ -25,9 +25,10 @@ import type {
   FinalVoteListResponse,
   GroupDto,
   StanceDto,
+  StanceExplanationDto,
 } from '../types/finalVotes'
 import type { FamiliesResponse } from '../types/themes'
-import { formatDate } from '../types/scrutins'
+import { formatDate, positionLabels } from '../types/scrutins'
 
 const PAGE_SIZE = 20
 
@@ -43,6 +44,13 @@ const POSITION_CLASSES: Record<string, string> = {
   for: 'text-yes',
   against: 'text-no',
   abstention: 'text-abstain',
+}
+
+/** Même table pour la pastille d'état : pastille ronde de la position, puis le mot. */
+const POSITION_TONES: Record<string, 'yes' | 'no' | 'abstain'> = {
+  for: 'yes',
+  against: 'no',
+  abstention: 'abstain',
 }
 
 
@@ -61,7 +69,7 @@ function stanceGridCols(count: number) {
 /** Barre des trois parts. Elle rend visible ce que le pourcentage résume. */
 function ShareBar({ share }: { share: NonNullable<StanceDto['share']> }) {
   return (
-    <div className="flex h-1.5 w-full overflow-hidden rounded-full bg-surface-soft">
+    <div className="bar-grow flex h-1.5 w-full overflow-hidden rounded-full bg-surface-soft">
       <div className="bg-yes-bar" style={{ width: `${share.for_percent}%` }} />
       <div className="bg-no-bar" style={{ width: `${share.against_percent}%` }} />
       <div className="bg-abstain-bar" style={{ width: `${share.abstention_percent}%` }} />
@@ -78,20 +86,20 @@ function ShareBar({ share }: { share: NonNullable<StanceDto['share']> }) {
 function NoSelectionHelp({ maxGroups }: { maxGroups: number }) {
   return (
     <>
-      <p className="max-w-3xl text-sm leading-relaxed text-ink-soft">
+      <p className="max-w-2xl text-sm leading-relaxed text-ink-soft md:text-[15px]">
         Choisir pour vous les groupes à comparer reviendrait à désigner la
         comparaison qui mérite d'être faite. Sélectionnez ci-dessus les
         groupes que vous voulez lire côte à côte — {maxGroups} au maximum —
         pour afficher les votes sur l'ensemble.
       </p>
-      <p className="mt-2 max-w-3xl text-sm leading-relaxed text-ink-soft">
+      <p className="mt-2 max-w-2xl text-sm leading-relaxed text-ink-soft md:text-[15px]">
         Les sigles ne vous parlent pas ? La{' '}
-        <Link to="/groupes" className="text-accent underline">
+        <Link to="/groupes" className="link">
           liste des groupes
         </Link>{' '}
         donne pour chacun son intitulé complet, son effectif et ses dates
         d'existence. Un groupe parlementaire n'est pas un parti :{' '}
-        <Link to="/comprendre#q-groupe" className="text-accent underline">
+        <Link to="/comprendre#q-groupe" className="link">
           pourquoi cette distinction
         </Link>
         .
@@ -106,7 +114,51 @@ function GroupMark({ abbrev, color, className }: { abbrev: string; color: string
   return <PoliticalLogo logo={logo} fallback={abbrev} color={color} className={className} />
 }
 
-function StanceCard({ stance }: { stance: StanceDto }) {
+/**
+ * Début de l'explication de vote du groupe, repris tel quel du compte rendu
+ * (README.md §6) : trois lignes, puis la fiche du scrutin pour la suite. Le
+ * vote de l'orateur vient de son vote nominatif, jamais de celui du groupe.
+ */
+function StanceExplanation({
+  explanation,
+  scrutinUid,
+}: {
+  explanation: StanceExplanationDto
+  scrutinUid: string
+}) {
+  const position = explanation.speaker_position
+  return (
+    <div className="mt-3">
+      <p className="text-[13px] text-ink-faint">
+        {explanation.speaker_name ?? 'Orateur du groupe'}
+        {', '}
+        {position ? (
+          <span className={`font-medium ${POSITION_CLASSES[position] ?? 'text-ink-soft'}`}>
+            a voté {positionLabels[position].toLowerCase()}
+          </span>
+        ) : (
+          'position non publiée'
+        )}
+      </p>
+      {explanation.preview && (
+        <p className="mt-1 line-clamp-3 text-sm leading-[1.45] text-ink-soft">
+          {/* L'aperçu coupé porte déjà ses points de suspension. */}«{' '}
+          {explanation.preview_truncated ? explanation.preview : `${explanation.preview} »`}
+        </p>
+      )}
+      <p className="mt-1.5 text-sm">
+        <Link
+          to={`/scrutins/${scrutinUid}#explication-${explanation.rank}`}
+          className="relative font-semibold link after:absolute after:-inset-x-1 after:-inset-y-3 after:content-['']"
+        >
+          Lire l’explication en entier
+        </Link>
+      </p>
+    </div>
+  )
+}
+
+function StanceCard({ stance, vote }: { stance: StanceDto; vote: FinalVoteDto }) {
   const { share, tally } = stance
   // Le pourcentage porte la position réellement majoritaire chez les votants,
   // pas la position publiée : sur le scrutin 8431, la source annonce « contre »
@@ -116,24 +168,30 @@ function StanceCard({ stance }: { stance: StanceDto }) {
     stance.majority !== null && share?.leading !== null && stance.majority !== share?.leading
 
   return (
-    <div className="min-w-0 rounded-lg border border-line bg-canvas px-3 py-2.5">
-      <div className="flex items-center gap-1.5">
-        <GroupMark abbrev={stance.abbrev} color={stance.color} className="h-6 w-10 rounded-md p-0.5" />
-        <span className="text-sm font-semibold">{stance.abbrev}</span>
+    <div className="min-w-0 border-t border-line pt-3.5 pb-1">
+      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+        <GroupMark abbrev={stance.abbrev} color={stance.color} className="h-6 w-10 p-0.5" />
+        <span className="text-[15px] font-semibold">{stance.abbrev}</span>
         {leading ? (
-          <span
-            className={`ml-auto text-sm font-semibold ${POSITION_CLASSES[share?.leading ?? ''] ?? 'text-ink-soft'}`}
-          >
-            {leading}
+          <span className="ml-auto inline-flex items-center gap-2">
+            {POSITION_TONES[share?.leading ?? ''] ? (
+              <Pill tone={POSITION_TONES[share?.leading ?? '']}>{leading}</Pill>
+            ) : (
+              <span className="text-[13px] font-semibold text-ink-soft">{leading}</span>
+            )}
             {share?.leading_percent !== null && (
-              <span> {share?.leading_percent} %</span>
+              <span
+                className={`figure text-[22px] ${POSITION_CLASSES[share?.leading ?? ''] ?? 'text-ink-soft'}`}
+              >
+                {share?.leading_percent} %
+              </span>
             )}
           </span>
         ) : (
           // Égalité stricte entre deux positions : aucune ne l'emporte, et en
           // désigner une au hasard serait une invention.
           share !== null && (
-            <span className="ml-auto text-sm text-ink-soft">
+            <span className="ml-auto text-[13px] font-semibold text-ink-soft">
               {share.tied_labels.join(' et ')} à égalité
             </span>
           )
@@ -141,15 +199,15 @@ function StanceCard({ stance }: { stance: StanceDto }) {
       </div>
 
       {share === null ? (
-        <p className="mt-1.5 text-xs text-ink-faint">
+        <p className="mt-2 text-[13px] text-ink-faint">
           Aucun membre du groupe ne s'est prononcé sur ce vote.
         </p>
       ) : (
         <>
-          <div className="mt-2">
+          <div className="mt-2.5">
             <ShareBar share={share} />
           </div>
-          <p className="mt-1.5 text-xs text-ink-soft">
+          <p className="mt-2 text-[13px] text-ink-soft">
             <span className="font-semibold text-yes">{tally.votes_for}</span> pour ·{' '}
             <span className="font-semibold text-no">{tally.votes_against}</span> contre ·{' '}
             <span className="font-semibold text-abstain">{tally.abstentions}</span> abst.
@@ -162,16 +220,27 @@ function StanceCard({ stance }: { stance: StanceDto }) {
       )}
 
       {divergent && stance.majority_label && (
-        <p className="mt-1 text-xs text-ink-faint">
+        <p className="mt-1 text-[13px] text-ink-faint">
           Position majoritaire publiée par l'Assemblée : {stance.majority_label}.
         </p>
       )}
 
       {tally.not_voting > 0 && (
-        <p className="mt-0.5 text-xs text-ink-faint">
+        <p className="mt-0.5 text-[13px] text-ink-faint">
           {tally.not_voting} non-votant{tally.not_voting > 1 ? 's' : ''}
         </p>
       )}
+
+      {/* Seul un compte rendu qui porte des explications pour ce vote permet
+          de dire qu'un groupe n'en a pas donné. */}
+      {vote.explanations_state === 'explained' &&
+        (stance.explanation ? (
+          <StanceExplanation explanation={stance.explanation} scrutinUid={vote.scrutin_uid} />
+        ) : (
+          <p className="mt-2.5 text-[13px] text-ink-faint">
+            Pas d’explication de vote.
+          </p>
+        ))}
     </div>
   )
 }
@@ -182,13 +251,13 @@ function StanceCard({ stance }: { stance: StanceDto }) {
  */
 function MissingStance({ group }: { group: GroupDto }) {
   return (
-    <div className="min-w-0 rounded-lg border border-dashed border-line px-3 py-2.5">
-      <div className="flex items-center gap-1.5">
-        <GroupMark abbrev={group.abbrev} color={group.color} className="h-6 w-10 rounded-md p-0.5 opacity-60" />
-        <span className="text-sm font-semibold text-ink-soft">{group.abbrev}</span>
+    <div className="min-w-0 border-t border-dashed border-line-strong pt-3.5 pb-1">
+      <div className="flex items-center gap-2.5">
+        <GroupMark abbrev={group.abbrev} color={group.color} className="h-6 w-10 p-0.5 opacity-60" />
+        <span className="text-[15px] font-semibold text-ink-soft">{group.abbrev}</span>
       </div>
-      <p className="mt-1.5 text-xs text-ink-faint">
-        Aucune ligne pour ce groupe sur ce scrutin.
+      <p className="mt-2 text-[13px] text-ink-faint">
+        Aucune ligne pour ce groupe sur ce vote.
       </p>
     </div>
   )
@@ -196,14 +265,17 @@ function MissingStance({ group }: { group: GroupDto }) {
 
 function VoteRow({ vote, selected }: { vote: FinalVoteDto; selected: GroupDto[] }) {
   return (
-    <Card className="px-4 py-3.5">
-      {/* Sur petit écran la date passe sous le titre : gardée sur la même
-          ligne, elle réduisait le titre à trois mots par ligne. */}
-      <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-        <Pill tone={vote.adopted ? 'yes' : 'no'}>
-          {vote.adopted ? 'adopté' : 'rejeté'}
-        </Pill>
-        <h3 className="min-w-0 flex-1 basis-full text-[15px] font-semibold leading-snug sm:basis-auto">
+    <Card className="px-4 py-4 md:px-7 md:py-6">
+      {/* L'état et la date sur une ligne, le titre dessous (refonte A) : le
+          titre garde toute la largeur, à 375 comme à 1280 px. L'ordre de lecture
+          reste état, titre, date. */}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <span className="order-1">
+          <Pill tone={vote.adopted ? 'yes' : 'no'}>
+            {vote.adopted ? 'adopté' : 'rejeté'}
+          </Pill>
+        </span>
+        <h3 className="order-3 min-w-0 basis-full heading-5 text-balance text-ink md:text-[19px] md:leading-6">
           <Link
             to={`/textes/${encodeURIComponent(vote.text_key)}`}
             className="transition-colors hover:text-accent"
@@ -211,37 +283,42 @@ function VoteRow({ vote, selected }: { vote: FinalVoteDto; selected: GroupDto[] 
             {vote.text_label}
           </Link>
         </h3>
-        <span className="shrink-0 text-xs text-ink-faint">
+        <span className="order-2 ml-auto shrink-0 text-[13px] text-ink-faint">
           {formatDate(vote.date)} · n° {vote.number}
         </span>
       </div>
 
-      <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-faint">
-        <span>{vote.ballot_type_label}</span>
-        {vote.reading && <span>· {vote.reading}</span>}
-        <FamilyBadges families={vote.families} />
+      <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[13px] text-ink-faint">
+        <span>
+          {vote.ballot_type_label}
+          {vote.reading && ` · ${vote.reading}`}
+        </span>
+        <FamilyBadges families={vote.families} onCard />
         {vote.dossier_uid && (
           <Link
             to={`/dossiers/${vote.dossier_uid}`}
-            className="text-accent underline"
+            className="relative text-[15px] font-semibold link after:absolute after:-inset-x-1 after:-inset-y-3 after:content-['']"
           >
-            Dossier
+            Texte
           </Link>
         )}
-        <Link to={`/scrutins/${vote.scrutin_uid}`} className="text-accent underline">
-          Détail du scrutin
+        <Link
+          to={`/scrutins/${vote.scrutin_uid}`}
+          className="relative text-[15px] font-semibold link after:absolute after:-inset-x-1 after:-inset-y-3 after:content-['']"
+        >
+          Détail du vote
         </Link>
       </div>
 
       {vote.official_text ? (
-        <div className="mt-2 rounded-md bg-surface-soft px-3 py-2 text-xs text-ink-soft">
+        <div className="mt-3 border-t border-line pt-3 text-[13px] leading-relaxed text-ink-soft">
           <p>
             Version liée au vote :{' '}
             <a
               href={vote.official_text.official_url}
               target="_blank"
               rel="noreferrer"
-              className="font-medium text-accent underline"
+              className="font-semibold link"
             >
               {vote.official_text.version_label}
             </a>{' '}
@@ -254,7 +331,7 @@ function VoteRow({ vote, selected }: { vote: FinalVoteDto; selected: GroupDto[] 
               href={vote.official_text.mapping_source_url}
               target="_blank"
               rel="noreferrer"
-              className="text-accent underline"
+              className="link"
             >
               voir la source du rattachement
             </a>
@@ -264,17 +341,17 @@ function VoteRow({ vote, selected }: { vote: FinalVoteDto; selected: GroupDto[] 
           )}
         </div>
       ) : (
-        <p className="mt-2 text-xs text-ink-faint">
+        <p className="mt-3 text-[13px] text-ink-faint">
           La version exacte du texte lié à ce vote n’est pas encore référencée.
         </p>
       )}
 
       {selected.length > 0 && (
-        <div className={`mt-2 grid gap-2 ${stanceGridCols(selected.length)}`}>
+        <div className={`mt-3 grid gap-x-8 ${stanceGridCols(selected.length)}`}>
           {selected.map((group) => {
             const stance = vote.stances.find((s) => s.group_uid === group.uid)
             return stance ? (
-              <StanceCard key={group.uid} stance={stance} />
+              <StanceCard key={group.uid} stance={stance} vote={vote} />
             ) : (
               <MissingStance key={group.uid} group={group} />
             )
@@ -282,9 +359,16 @@ function VoteRow({ vote, selected }: { vote: FinalVoteDto; selected: GroupDto[] 
         </div>
       )}
 
-      <p className="mt-2 text-xs text-ink-faint">
-        Assemblée entière : {vote.synthesis.votes_for} pour ·{' '}
-        {vote.synthesis.votes_against} contre · {vote.synthesis.abstentions} abst.
+      {selected.length > 0 && vote.explanations_state === 'no_explanation' && (
+        <p className="mt-3 text-[13px] text-ink-faint">
+          Aucune explication de vote dans le compte rendu de la séance.
+        </p>
+      )}
+
+      <p className="mt-4 border-t border-line pt-3.5 text-[13px] text-ink-faint">
+        Assemblée entière : <b className="font-semibold text-yes">{vote.synthesis.votes_for}</b> pour ·{' '}
+        <b className="font-semibold text-no">{vote.synthesis.votes_against}</b> contre ·{' '}
+        <b className="font-semibold text-abstain">{vote.synthesis.abstentions}</b> abst.
       </p>
     </Card>
   )
@@ -335,7 +419,7 @@ function GroupPicker({
                   aria-haspopup="dialog"
                   aria-label="Ajouter un groupe"
                   onClick={() => setOpen(true)}
-                  className={`flex min-h-[60px] w-full flex-col items-center justify-center gap-0.5 rounded-xl border-[1.5px] border-dashed border-line-strong px-0.5 py-1 text-xs leading-tight font-medium text-ink-soft transition-colors hover:bg-surface-soft ${FOCUS}`}
+                  className={`flex min-h-[72px] w-full flex-col items-center justify-center gap-1 rounded-[14px] border-[1.5px] border-dashed border-line-strong px-0.5 py-1 text-[13px] leading-tight font-semibold text-ink-soft transition-colors hover:bg-surface-soft ${FOCUS}`}
                 >
                   <Icon name="add" className="size-[18px]" />
                   Ajouter
@@ -345,19 +429,16 @@ function GroupPicker({
                   type="button"
                   aria-label={`Retirer ${abbrev}${group ? ` (${group.label})` : ''}`}
                   onClick={() => onToggle(abbrev)}
-                  className={`relative flex min-h-[60px] w-full flex-col items-center justify-center gap-1 rounded-xl bg-ink px-0.5 py-1 text-xs leading-tight font-semibold text-surface transition-opacity hover:opacity-90 ${FOCUS}`}
+                  className={`relative flex min-h-[72px] w-full flex-col items-center justify-center gap-1.5 rounded-[14px] bg-surface px-0.5 py-1 text-[13px] leading-tight font-semibold text-ink transition-colors hover:bg-surface-soft ${FOCUS}`}
                 >
                   <GroupMark
                     abbrev={abbrev}
                     color={group?.color ?? null}
-                    className="h-[22px] w-9 rounded-md p-0.5"
+                    className="h-6 w-10 p-0.5"
                   />
                   <span className="max-w-full truncate">{abbrev}</span>
-                  <span
-                    aria-hidden
-                    className="absolute top-[3px] right-[3px] flex size-4 items-center justify-center rounded-full bg-surface text-ink"
-                  >
-                    <Icon name="close" className="size-[11px]" strokeWidth={3.4} />
+                  <span aria-hidden className="absolute top-1.5 right-1.5 flex text-ink-faint">
+                    <Icon name="close" className="size-3.5" strokeWidth={2.4} />
                   </span>
                 </button>
               )}
@@ -396,7 +477,7 @@ function GroupPicker({
                 <GroupMark
                   abbrev={group.abbrev}
                   color={group.color}
-                  className="h-6 w-10 rounded-md p-0.5"
+                  className="h-6 w-10 p-0.5"
                 />
                 <span className="min-w-0 py-1 leading-tight">
                   {group.abbrev}
@@ -511,11 +592,11 @@ export default function GroupVotesPage() {
   )
 
   const selectionNotes = data && hasSelection && (
-    <div className="space-y-1">
+    <div className="space-y-1 md:columns-2 md:gap-x-12 md:space-y-0 md:[&>p]:mb-3 md:[&>p]:break-inside-avoid">
       <p>
         {data.scope_note}{' '}
-        <Link to="/scrutins" className="text-accent underline">
-          Voir tous les scrutins
+        <Link to="/scrutins" className="link">
+          Voir tous les votes
         </Link>
       </p>
       <p>
@@ -532,9 +613,9 @@ export default function GroupVotesPage() {
         <p>
           La thématisation est en cours : {data.total_with_family} des{' '}
           {data.total_unfiltered} votes sur l'ensemble portent une
-          famille. Filtrer par thème laisse donc de côté les textes pas
+          famille. Filtrer par sujet laisse donc de côté les textes pas
           encore rattachés.{' '}
-          <Link to="/themes/methode" className="text-accent underline">
+          <Link to="/themes/methode" className="link">
             Méthode
           </Link>
         </p>
@@ -550,10 +631,10 @@ export default function GroupVotesPage() {
         lede="Choisissez les groupes à mettre côte à côte : chaque vote sur l'ensemble d'un texte affiche leur position, en pourcentage et en voix."
       />
 
-      <p className="mb-2 text-xs text-ink-faint">
+      <p className="mb-2">
         <Link
           to="/votes-par-groupe/methode"
-          className="inline-flex min-h-11 items-center text-accent underline"
+          className="inline-flex min-h-11 items-center text-[15px] font-semibold link"
         >
           Comment sont retenus les votes sur l’ensemble ?
         </Link>
@@ -570,25 +651,29 @@ export default function GroupVotesPage() {
                 onToggle={toggleGroup}
               />
             ) : isLoading ? (
-              <Card className="px-4 py-3">
-                <Loading>Chargement des groupes disponibles…</Loading>
-              </Card>
+              <Loading>Chargement des groupes disponibles…</Loading>
             ) : null}
           </div>
-          <label className="flex items-center gap-2 text-sm font-medium text-ink-soft md:w-72 md:shrink-0">
-            Thème
-            <select
-              value={theme}
-              onChange={(e) => update({ theme: e.target.value })}
-              className="h-11 min-w-0 flex-1 rounded-xl border border-line-strong bg-surface px-3 text-base font-normal text-ink focus:border-accent focus:ring-2 focus:ring-accent/15 focus:outline-none md:text-sm"
-            >
-              <option value="">Tous</option>
-              {(families.data?.families ?? []).map((family) => (
-                <option key={family.code} value={family.code}>
-                  {family.label}
-                </option>
-              ))}
-            </select>
+          <label className="flex items-center gap-3 text-[13px] font-semibold text-ink-soft md:w-80 md:shrink-0">
+            Sujet
+            <span className="relative flex min-w-0 flex-1">
+              <select
+                value={theme}
+                onChange={(e) => update({ theme: e.target.value })}
+                className="h-12 min-w-0 flex-1 appearance-none rounded-xl bg-surface py-0 pr-10 pl-3.5 text-base font-semibold text-ink focus:ring-2 focus:ring-accent/40 focus:outline-none md:text-[15px]"
+              >
+                <option value="">Tous</option>
+                {(families.data?.families ?? []).map((family) => (
+                  <option key={family.code} value={family.code}>
+                    {family.label}
+                  </option>
+                ))}
+              </select>
+              <Icon
+                name="down"
+                className="pointer-events-none absolute top-1/2 right-3.5 size-[18px] -translate-y-1/2 text-ink-faint"
+              />
+            </span>
           </label>
         </div>
 
@@ -598,7 +683,7 @@ export default function GroupVotesPage() {
              demande qui ils recouvrent, pas trois pages plus tôt. */
           <Link
             to="/groupes"
-            className="inline-flex min-h-11 items-center text-xs font-medium text-accent hover:underline"
+            className="inline-flex min-h-11 items-center text-[15px] font-semibold link"
           >
             Qui est qui : effectifs et composition des {groups.length} groupes →
           </Link>
@@ -610,22 +695,24 @@ export default function GroupVotesPage() {
           l'écran. Le contenu est intégral, c'est le poids visuel qui baisse.
         */}
         {data && hasSelection && (
-          <Note desktopOnly>{selectionNotes}</Note>
+          <Note desktopOnly flat className="mt-2 border-t border-line pt-6">
+            {selectionNotes}
+          </Note>
         )}
       </div>
 
       {!hasSelection && data && (
-        <Card className="px-4 py-3">
-          <p className="flex items-center justify-between gap-1 text-sm font-semibold md:block">
+        <div className="border-y border-line py-4 md:py-6">
+          <p className="flex items-center justify-between gap-1 text-[17px] leading-snug font-[620] md:block">
             Aucun groupe n'est sélectionné au départ.
             <InfoTip label="Pourquoi aucun groupe n'est sélectionné" className="md:hidden">
               <NoSelectionHelp maxGroups={maxGroups} />
             </InfoTip>
           </p>
-          <div className="mt-1 hidden md:block">
+          <div className="mt-2 hidden md:block">
             <NoSelectionHelp maxGroups={maxGroups} />
           </div>
-        </Card>
+        </div>
       )}
 
       {reloading && <Loading>Chargement des votes…</Loading>}
@@ -633,8 +720,11 @@ export default function GroupVotesPage() {
 
       {data && hasSelection && !reloading && (
         <>
-          <p className="mb-2 text-xs text-ink-faint">
-            {data.total.toLocaleString('fr-FR')} vote{data.total > 1 ? 's' : ''} sur
+          <p className="mb-3 text-sm text-ink-soft md:mb-4">
+            <span className="figure text-xl text-ink">
+              {data.total.toLocaleString('fr-FR')}
+            </span>{' '}
+            vote{data.total > 1 ? 's' : ''} sur
             l'ensemble
             {data.total > 0 && ` — affichés ${data.offset + 1} à ${data.offset + shown}`}
           </p>
@@ -646,7 +736,7 @@ export default function GroupVotesPage() {
               </p>
             </Card>
           ) : (
-            <div className="space-y-2.5">
+            <div className="space-y-3">
               {data.items.map((vote) => (
                 <VoteRow key={vote.scrutin_uid} vote={vote} selected={selected} />
               ))}

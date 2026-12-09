@@ -3,6 +3,12 @@ use chrono::NaiveDate;
 use sqlx::PgPool;
 
 use super::db;
+use crate::application::ports::deputy_profile_repository::DeputyProfileRepository;
+use crate::domain::deputy::{
+    Body, BodyUid, Constituency, DeputyFunction, DeputyMandate, DeputyProfile, GroupPresidency,
+    MandateUid, NewDeputyMandate, Profession, Substitute,
+};
+use std::collections::HashMap;
 use crate::application::ports::actor_repository::{
     ActorRepository, RegistrySummary, RepositoryError,
 };
@@ -128,6 +134,180 @@ impl ActorRepository for PgActorRepository {
             .map_err(db)?;
         }
 
+        // Mandats, fonctions et professions: l'instantane publie, rien de plus.
+        // Une ligne absente de la source est supprimee (RM-08).
+        let mandate_uids: Vec<&str> = registry.mandates.iter().map(|m| m.uid().as_str()).collect();
+        sqlx::query("DELETE FROM deputy_mandates WHERE source_uid <> ALL($1)")
+            .bind(&mandate_uids)
+            .execute(&mut *tx)
+            .await
+            .map_err(db)?;
+        let function_uids: Vec<&str> = registry.functions.iter().map(|f| f.source_uid()).collect();
+        sqlx::query("DELETE FROM deputy_functions WHERE source_uid <> ALL($1)")
+            .bind(&function_uids)
+            .execute(&mut *tx)
+            .await
+            .map_err(db)?;
+        let profession_uids: Vec<&str> = registry
+            .professions
+            .iter()
+            .map(|p| p.actor_uid.as_str())
+            .collect();
+        sqlx::query("DELETE FROM deputy_professions WHERE actor_uid <> ALL($1)")
+            .bind(&profession_uids)
+            .execute(&mut *tx)
+            .await
+            .map_err(db)?;
+
+        for chunk in registry.mandates.chunks(BATCH_SIZE) {
+            let source_uids: Vec<&str> = chunk.iter().map(|m| m.uid().as_str()).collect();
+            let actor_uids: Vec<&str> = chunk.iter().map(|m| m.actor_uid().as_str()).collect();
+            let legislatures: Vec<i16> = chunk.iter().map(|m| m.legislature() as i16).collect();
+            let department_codes: Vec<Option<&str>> = chunk
+                .iter()
+                .map(|m| m.constituency().map(|c| c.department_code()))
+                .collect();
+            let department_names: Vec<Option<&str>> = chunk
+                .iter()
+                .map(|m| m.constituency().and_then(|c| c.department_name()))
+                .collect();
+            let numbers: Vec<Option<String>> = chunk
+                .iter()
+                .map(|m| m.constituency().and_then(|c| c.number()).map(|n| n.to_string()))
+                .collect();
+            let took_office: Vec<Option<NaiveDate>> =
+                chunk.iter().map(|m| m.took_office()).collect();
+            let ended: Vec<Option<NaiveDate>> = chunk.iter().map(|m| m.ended()).collect();
+            let entry_causes: Vec<Option<&str>> = chunk.iter().map(|m| m.entry_cause()).collect();
+            let end_causes: Vec<Option<&str>> = chunk.iter().map(|m| m.end_cause()).collect();
+            let resumed: Vec<Option<&str>> = chunk
+                .iter()
+                .map(|m| m.resumed_mandate().map(|r| r.as_str()))
+                .collect();
+            let substitutes: Vec<Option<&str>> = chunk
+                .iter()
+                .map(|m| m.substitute().map(|s| s.actor_uid().as_str()))
+                .collect();
+            let substitute_starts: Vec<Option<NaiveDate>> = chunk
+                .iter()
+                .map(|m| m.substitute().and_then(|s| s.start()))
+                .collect();
+            let substitute_ends: Vec<Option<NaiveDate>> = chunk
+                .iter()
+                .map(|m| m.substitute().and_then(|s| s.end()))
+                .collect();
+
+            sqlx::query(
+                "INSERT INTO deputy_mandates
+                    (source_uid, actor_uid, legislature, department_code, department_name,
+                     constituency_number, took_office, ended, entry_cause, end_cause,
+                     resumed_mandate_uid, substitute_uid, substitute_start, substitute_end)
+                 SELECT * FROM UNNEST($1::text[], $2::text[], $3::smallint[], $4::text[], $5::text[],
+                     $6::text[], $7::date[], $8::date[], $9::text[], $10::text[],
+                     $11::text[], $12::text[], $13::date[], $14::date[])
+                 ON CONFLICT (source_uid) DO UPDATE SET
+                    actor_uid = EXCLUDED.actor_uid,
+                    legislature = EXCLUDED.legislature,
+                    department_code = EXCLUDED.department_code,
+                    department_name = EXCLUDED.department_name,
+                    constituency_number = EXCLUDED.constituency_number,
+                    took_office = EXCLUDED.took_office,
+                    ended = EXCLUDED.ended,
+                    entry_cause = EXCLUDED.entry_cause,
+                    end_cause = EXCLUDED.end_cause,
+                    resumed_mandate_uid = EXCLUDED.resumed_mandate_uid,
+                    substitute_uid = EXCLUDED.substitute_uid,
+                    substitute_start = EXCLUDED.substitute_start,
+                    substitute_end = EXCLUDED.substitute_end,
+                    updated_at = NOW()",
+            )
+            .bind(&source_uids)
+            .bind(&actor_uids)
+            .bind(&legislatures)
+            .bind(&department_codes)
+            .bind(&department_names)
+            .bind(&numbers)
+            .bind(&took_office)
+            .bind(&ended)
+            .bind(&entry_causes)
+            .bind(&end_causes)
+            .bind(&resumed)
+            .bind(&substitutes)
+            .bind(&substitute_starts)
+            .bind(&substitute_ends)
+            .execute(&mut *tx)
+            .await
+            .map_err(db)?;
+        }
+
+        for chunk in registry.functions.chunks(BATCH_SIZE) {
+            let source_uids: Vec<&str> = chunk.iter().map(|f| f.source_uid()).collect();
+            let actor_uids: Vec<&str> = chunk.iter().map(|f| f.actor_uid().as_str()).collect();
+            let body_uids: Vec<&str> = chunk.iter().map(|f| f.body().uid().as_str()).collect();
+            let body_kinds: Vec<&str> = chunk.iter().map(|f| f.body().kind()).collect();
+            let body_labels: Vec<&str> = chunk.iter().map(|f| f.body().label()).collect();
+            let qualities: Vec<&str> = chunk.iter().map(|f| f.quality().as_str()).collect();
+            let labels: Vec<&str> = chunk.iter().map(|f| f.label()).collect();
+            let starts: Vec<NaiveDate> = chunk.iter().map(|f| f.period().start()).collect();
+            let ends: Vec<Option<NaiveDate>> = chunk.iter().map(|f| f.period().end()).collect();
+
+            sqlx::query(
+                "INSERT INTO deputy_functions
+                    (source_uid, actor_uid, body_uid, body_kind, body_label, quality, label, start_date, end_date)
+                 SELECT * FROM UNNEST($1::text[], $2::text[], $3::text[], $4::text[], $5::text[],
+                     $6::text[], $7::text[], $8::date[], $9::date[])
+                 ON CONFLICT (source_uid) DO UPDATE SET
+                    actor_uid = EXCLUDED.actor_uid,
+                    body_uid = EXCLUDED.body_uid,
+                    body_kind = EXCLUDED.body_kind,
+                    body_label = EXCLUDED.body_label,
+                    quality = EXCLUDED.quality,
+                    label = EXCLUDED.label,
+                    start_date = EXCLUDED.start_date,
+                    end_date = EXCLUDED.end_date,
+                    updated_at = NOW()",
+            )
+            .bind(&source_uids)
+            .bind(&actor_uids)
+            .bind(&body_uids)
+            .bind(&body_kinds)
+            .bind(&body_labels)
+            .bind(&qualities)
+            .bind(&labels)
+            .bind(&starts)
+            .bind(&ends)
+            .execute(&mut *tx)
+            .await
+            .map_err(db)?;
+        }
+
+        for chunk in registry.professions.chunks(BATCH_SIZE) {
+            let actor_uids: Vec<&str> = chunk.iter().map(|p| p.actor_uid.as_str()).collect();
+            let labels: Vec<Option<&str>> = chunk.iter().map(|p| p.profession.label()).collect();
+            let categories: Vec<Option<&str>> =
+                chunk.iter().map(|p| p.profession.category()).collect();
+            let families: Vec<Option<&str>> = chunk.iter().map(|p| p.profession.family()).collect();
+
+            sqlx::query(
+                "INSERT INTO deputy_professions (actor_uid, label, socio_category, socio_family)
+                 SELECT actor_uid, COALESCE(label, ''), socio_category, socio_family
+                 FROM UNNEST($1::text[], $2::text[], $3::text[], $4::text[])
+                    AS t(actor_uid, label, socio_category, socio_family)
+                 ON CONFLICT (actor_uid) DO UPDATE SET
+                    label = EXCLUDED.label,
+                    socio_category = EXCLUDED.socio_category,
+                    socio_family = EXCLUDED.socio_family,
+                    updated_at = NOW()",
+            )
+            .bind(&actor_uids)
+            .bind(&labels)
+            .bind(&categories)
+            .bind(&families)
+            .execute(&mut *tx)
+            .await
+            .map_err(db)?;
+        }
+
         tx.commit().await.map_err(db)?;
 
         Ok(RegistrySummary {
@@ -190,6 +370,231 @@ impl ActorRepository for PgActorRepository {
                 .filter_map(MembershipRow::into_membership)
                 .collect(),
         ))
+    }
+}
+
+#[async_trait]
+impl DeputyProfileRepository for PgActorRepository {
+    async fn load_profile(
+        &self,
+        uid: &ActorUid,
+        legislature: u16,
+    ) -> Result<Option<DeputyProfile>, RepositoryError> {
+        let actor_row = sqlx::query_as::<_, ActorRow>(
+            "SELECT uid, civility, first_name, last_name, role FROM actors WHERE uid = $1",
+        )
+        .bind(uid.as_str())
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(db)?;
+        let Some(actor) = actor_row.and_then(ActorRow::into_actor) else {
+            return Ok(None);
+        };
+
+        // Un libelle vide est la trace d'une profession publiee sans libelle.
+        let profession_row = sqlx::query_as::<_, ProfessionRow>(
+            "SELECT NULLIF(label, '') AS label, socio_category, socio_family
+             FROM deputy_professions WHERE actor_uid = $1",
+        )
+        .bind(uid.as_str())
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(db)?;
+
+        let mandate_rows = sqlx::query_as::<_, MandateRow>(
+            "SELECT m.source_uid, m.actor_uid, m.legislature, m.department_code, m.department_name,
+                    m.constituency_number, m.took_office, m.ended, m.entry_cause, m.end_cause,
+                    m.resumed_mandate_uid, m.substitute_uid, m.substitute_start, m.substitute_end,
+                    s.first_name AS substitute_first_name, s.last_name AS substitute_last_name
+             FROM deputy_mandates m
+             LEFT JOIN actors s ON s.uid = m.substitute_uid
+             WHERE m.actor_uid = $1",
+        )
+        .bind(uid.as_str())
+        .fetch_all(&self.pool)
+        .await
+        .map_err(db)?;
+
+        let function_rows = sqlx::query_as::<_, FunctionRow>(
+            "SELECT source_uid, actor_uid, body_uid, body_kind, body_label, quality, label,
+                    start_date, end_date
+             FROM deputy_functions WHERE actor_uid = $1
+             ORDER BY start_date DESC, source_uid",
+        )
+        .bind(uid.as_str())
+        .fetch_all(&self.pool)
+        .await
+        .map_err(db)?;
+
+        let presidency_rows = sqlx::query_as::<_, PresidencyRow>(
+            "SELECT g.uid AS group_uid, g.label AS group_label, ms.start_date, ms.end_date
+             FROM group_memberships ms
+             JOIN parliamentary_groups g ON g.uid = ms.group_uid
+             WHERE ms.actor_uid = $1 AND ms.legislature = $2 AND ms.quality ILIKE 'Pr_sident%'
+             ORDER BY ms.start_date DESC, ms.source_uid",
+        )
+        .bind(uid.as_str())
+        .bind(legislature as i16)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(db)?;
+
+        let rows = mandate_rows.len() + function_rows.len() + presidency_rows.len();
+        let mut substitute_names = HashMap::new();
+        let mut mandates = Vec::new();
+        for row in mandate_rows {
+            if let Some((mandate, name)) = row.into_mandate() {
+                if let (Some(substitute), Some(name)) = (mandate.substitute(), name) {
+                    substitute_names.insert(substitute.actor_uid().clone(), name);
+                }
+                mandates.push(mandate);
+            }
+        }
+        let functions: Vec<DeputyFunction> = function_rows
+            .into_iter()
+            .filter_map(FunctionRow::into_function)
+            .collect();
+        let group_presidencies: Vec<GroupPresidency> = presidency_rows
+            .into_iter()
+            .filter_map(PresidencyRow::into_presidency)
+            .collect();
+        let dropped = rows - (mandates.len() + functions.len() + group_presidencies.len());
+        if dropped > 0 {
+            tracing::warn!(actor = %uid, dropped, "invalid deputy record rows skipped");
+        }
+
+        Ok(DeputyProfile::from_records(
+            actor,
+            legislature,
+            profession_row.map(ProfessionRow::into_profession),
+            mandates,
+            functions,
+            group_presidencies,
+            substitute_names,
+        ))
+    }
+}
+
+#[derive(sqlx::FromRow)]
+struct ProfessionRow {
+    label: Option<String>,
+    socio_category: Option<String>,
+    socio_family: Option<String>,
+}
+
+impl ProfessionRow {
+    fn into_profession(self) -> Profession {
+        Profession::new(self.label, self.socio_category, self.socio_family)
+    }
+}
+
+#[derive(sqlx::FromRow)]
+struct MandateRow {
+    source_uid: String,
+    actor_uid: String,
+    legislature: i16,
+    department_code: Option<String>,
+    department_name: Option<String>,
+    constituency_number: Option<String>,
+    took_office: Option<NaiveDate>,
+    ended: Option<NaiveDate>,
+    entry_cause: Option<String>,
+    end_cause: Option<String>,
+    resumed_mandate_uid: Option<String>,
+    substitute_uid: Option<String>,
+    substitute_start: Option<NaiveDate>,
+    substitute_end: Option<NaiveDate>,
+    substitute_first_name: Option<String>,
+    substitute_last_name: Option<String>,
+}
+
+impl MandateRow {
+    /// Le mandat, et le nom du suppleant quand le referentiel le connait.
+    fn into_mandate(self) -> Option<(DeputyMandate, Option<String>)> {
+        let name = match (self.substitute_first_name, self.substitute_last_name) {
+            (Some(first), Some(last)) => Some(format!("{first} {last}").trim().to_string()),
+            _ => None,
+        };
+        let substitute = match self.substitute_uid {
+            Some(raw) => Some(Substitute::new(
+                ActorUid::new(raw).ok()?,
+                self.substitute_start,
+                self.substitute_end,
+            )),
+            None => None,
+        };
+        let resumed_mandate = match self.resumed_mandate_uid {
+            Some(raw) => Some(MandateUid::new(raw).ok()?),
+            None => None,
+        };
+        let constituency = self.department_code.map(|code| {
+            Constituency::new(
+                code,
+                self.department_name,
+                self.constituency_number.and_then(|n| n.parse().ok()),
+            )
+        });
+        let mandate = DeputyMandate::new(NewDeputyMandate {
+            uid: MandateUid::new(self.source_uid).ok()?,
+            actor_uid: ActorUid::new(self.actor_uid).ok()?,
+            legislature: self.legislature as u16,
+            constituency,
+            took_office: self.took_office,
+            ended: self.ended,
+            entry_cause: self.entry_cause,
+            end_cause: self.end_cause,
+            resumed_mandate,
+            substitute,
+        });
+        Some((mandate, name))
+    }
+}
+
+#[derive(sqlx::FromRow)]
+struct FunctionRow {
+    source_uid: String,
+    actor_uid: String,
+    body_uid: String,
+    body_kind: String,
+    body_label: String,
+    quality: String,
+    label: String,
+    start_date: NaiveDate,
+    end_date: Option<NaiveDate>,
+}
+
+impl FunctionRow {
+    fn into_function(self) -> Option<DeputyFunction> {
+        Some(DeputyFunction::new(
+            self.source_uid,
+            ActorUid::new(self.actor_uid).ok()?,
+            Body::new(
+                BodyUid::new(self.body_uid).ok()?,
+                self.body_kind,
+                self.body_label,
+            ),
+            MembershipQuality::new(self.quality).ok()?,
+            self.label,
+            MembershipPeriod::new(self.start_date, self.end_date).ok()?,
+        ))
+    }
+}
+
+#[derive(sqlx::FromRow)]
+struct PresidencyRow {
+    group_uid: String,
+    group_label: String,
+    start_date: NaiveDate,
+    end_date: Option<NaiveDate>,
+}
+
+impl PresidencyRow {
+    fn into_presidency(self) -> Option<GroupPresidency> {
+        Some(GroupPresidency {
+            group_uid: GroupUid::new(self.group_uid).ok()?,
+            group_label: self.group_label,
+            period: MembershipPeriod::new(self.start_date, self.end_date).ok()?,
+        })
     }
 }
 

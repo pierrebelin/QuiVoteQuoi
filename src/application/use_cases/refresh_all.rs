@@ -6,12 +6,16 @@ use crate::application::ports::amendment_citation_repository::AmendmentCitationR
 use crate::application::ports::amendment_repository::AmendmentRepository;
 use crate::application::ports::amendment_source::AmendmentSource;
 use crate::application::ports::assembly_source::AssemblySource;
+use crate::application::ports::decision_vote_repository::DecisionVoteRepository;
 use crate::application::ports::dossier_repository::DossierRepository;
 use crate::application::ports::scrutin_repository::ScrutinRepository;
 use crate::application::ports::scrutin_source::ScrutinSource;
+use crate::application::ports::sitting_record_source::SittingRecordSource;
 use crate::application::ports::theme_classifier::ThemeClassifier;
 use crate::application::ports::theme_repository::ThemeRepository;
+use crate::application::ports::vote_explanation_repository::VoteExplanationRepository;
 use crate::domain::amendment_citation::LinkingReport;
+use crate::domain::legislature::CURRENT_LEGISLATURE;
 
 use super::journaling::Journaling;
 use super::extract_debated_texts::{ExtractDebatedTexts, ExtractionReport};
@@ -21,6 +25,7 @@ use super::refresh_actor_registry::RefreshActorRegistry;
 use super::refresh_amendments::{AmendmentsSummary, RefreshAmendments};
 use super::refresh_dossiers::{DossiersSummary, RefreshDossiers, RefreshError, RefreshScope};
 use super::refresh_scrutins::{RefreshScrutins, ScrutinsSummary};
+use super::refresh_vote_explanations::{ExplanationsSummary, RefreshVoteExplanations};
 
 #[derive(Debug, Clone)]
 pub struct RefreshOutcome {
@@ -46,6 +51,33 @@ pub struct RefreshOutcome {
     /// Rapprochement des scrutins et des amendements qu'ils citent.
     pub citations: Option<LinkingReport>,
     pub citations_anomaly: Option<String>,
+    /// Explications de vote, derniere etape (RM-08).
+    pub vote_explanations: Option<ExplanationsSummary>,
+    pub vote_explanations_anomaly: Option<String>,
+}
+
+/// Sources, depots et plafonds d'une passe de rafraichissement.
+pub struct RefreshAllConfig<'a> {
+    pub actor_source: &'a dyn ActorSource,
+    pub actor_repository: &'a dyn ActorRepository,
+    pub assembly_source: &'a dyn AssemblySource,
+    pub dossier_repository: &'a dyn DossierRepository,
+    pub decision_votes: &'a dyn DecisionVoteRepository,
+    pub scrutin_source: &'a dyn ScrutinSource,
+    pub scrutin_repository: &'a dyn ScrutinRepository,
+    pub amendment_source: &'a dyn AmendmentSource,
+    pub amendment_repository: &'a dyn AmendmentRepository,
+    pub citation_repository: &'a dyn AmendmentCitationRepository,
+    pub sitting_record_source: &'a dyn SittingRecordSource,
+    pub vote_explanation_repository: &'a dyn VoteExplanationRepository,
+    pub theme_repository: &'a dyn ThemeRepository,
+    pub theme_classifier: &'a dyn ThemeClassifier,
+    /// Objets soumis au rattachement par passe. Plafond, pas objectif: le
+    /// reliquat est repris au rafraichissement suivant.
+    pub theme_batch: i64,
+    /// Amendements ecrits par passe. Meme regle: un plafond, pas un objectif.
+    pub amendment_batch: usize,
+    pub journaling: Journaling<'a>,
 }
 
 /// Rafraichissement complet, dans l'ordre impose: referentiel d'abord, dossiers
@@ -66,11 +98,14 @@ pub struct RefreshAll<'a> {
     actor_repository: &'a dyn ActorRepository,
     assembly_source: &'a dyn AssemblySource,
     dossier_repository: &'a dyn DossierRepository,
+    decision_votes: &'a dyn DecisionVoteRepository,
     scrutin_source: &'a dyn ScrutinSource,
     scrutin_repository: &'a dyn ScrutinRepository,
     amendment_source: &'a dyn AmendmentSource,
     amendment_repository: &'a dyn AmendmentRepository,
     citation_repository: &'a dyn AmendmentCitationRepository,
+    sitting_record_source: &'a dyn SittingRecordSource,
+    vote_explanation_repository: &'a dyn VoteExplanationRepository,
     theme_repository: &'a dyn ThemeRepository,
     theme_classifier: &'a dyn ThemeClassifier,
     /// Objets soumis au rattachement par passe. Plafond, pas objectif: le
@@ -82,33 +117,39 @@ pub struct RefreshAll<'a> {
 }
 
 impl<'a> RefreshAll<'a> {
-    #[allow(clippy::too_many_arguments)]
-    pub fn new(
-        actor_source: &'a dyn ActorSource,
-        actor_repository: &'a dyn ActorRepository,
-        assembly_source: &'a dyn AssemblySource,
-        dossier_repository: &'a dyn DossierRepository,
-        scrutin_source: &'a dyn ScrutinSource,
-        scrutin_repository: &'a dyn ScrutinRepository,
-        amendment_source: &'a dyn AmendmentSource,
-        amendment_repository: &'a dyn AmendmentRepository,
-        citation_repository: &'a dyn AmendmentCitationRepository,
-        theme_repository: &'a dyn ThemeRepository,
-        theme_classifier: &'a dyn ThemeClassifier,
-        theme_batch: i64,
-        amendment_batch: usize,
-        journaling: Journaling<'a>,
-    ) -> Self {
-        Self {
+    pub fn new(config: RefreshAllConfig<'a>) -> Self {
+        let RefreshAllConfig {
             actor_source,
             actor_repository,
             assembly_source,
             dossier_repository,
+            decision_votes,
             scrutin_source,
             scrutin_repository,
             amendment_source,
             amendment_repository,
             citation_repository,
+            sitting_record_source,
+            vote_explanation_repository,
+            theme_repository,
+            theme_classifier,
+            theme_batch,
+            amendment_batch,
+            journaling,
+        } = config;
+        Self {
+            actor_source,
+            actor_repository,
+            assembly_source,
+            dossier_repository,
+            decision_votes,
+            scrutin_source,
+            scrutin_repository,
+            amendment_source,
+            amendment_repository,
+            citation_repository,
+            sitting_record_source,
+            vote_explanation_repository,
             theme_repository,
             theme_classifier,
             theme_batch,
@@ -159,6 +200,7 @@ impl<'a> RefreshAll<'a> {
             self.scrutin_source,
             self.scrutin_repository,
             self.actor_repository,
+            self.decision_votes,
             self.journaling,
         )
         .execute()
@@ -240,6 +282,25 @@ impl<'a> RefreshAll<'a> {
                 }
             };
 
+        // Les explications ferment la marche: elles relisent les scrutins et le
+        // referentiel qui viennent d'etre ecrits, et leur echec ne coute rien aux
+        // autres sources (RM-08).
+        let (vote_explanations, vote_explanations_anomaly) = match RefreshVoteExplanations::new(
+            self.sitting_record_source,
+            self.vote_explanation_repository,
+            self.scrutin_repository,
+            self.actor_repository,
+        )
+        .execute(CURRENT_LEGISLATURE, today)
+        .await
+        {
+            Ok(summary) => (Some(summary), None),
+            Err(e) => {
+                tracing::warn!("Vote explanations refresh failed, keeping the stored ones: {e}");
+                (None, Some(e.to_string()))
+            }
+        };
+
         Ok(RefreshOutcome {
             registry,
             registry_anomaly,
@@ -254,6 +315,8 @@ impl<'a> RefreshAll<'a> {
             amendments_anomaly,
             citations,
             citations_anomaly,
+            vote_explanations,
+            vote_explanations_anomaly,
         })
     }
 }
@@ -273,7 +336,6 @@ mod tests {
     use crate::application::ports::amendment_source::{
         AmendmentBatch, AmendmentBatches, AmendmentFeed, ArchiveScan,
     };
-    use crate::application::ports::assembly_source::SourceError;
     use crate::application::ports::scrutin_repository::{
         RepositoryError as ScrutinRepositoryError, ScrutinFilter, ScrutinPage, ScrutinSummary,
     };
@@ -281,8 +343,12 @@ mod tests {
     use crate::application::ports::theme_repository::ScrutinSubject;
     use crate::application::ports::amendment_citation_repository::CitingScrutin;
     use crate::application::use_cases::citation_fakes::InMemoryCitationRepository;
+    use crate::application::use_cases::decision_vote_fakes::InMemoryDecisionVotes;
+    use crate::application::use_cases::explanation_fakes::InMemoryVoteExplanations;
+    use crate::application::use_cases::sitting_record_fakes::FakeSittingRecords;
     use crate::application::use_cases::journal_fakes::InMemoryIngestionJournal;
-    use crate::application::use_cases::theme_fakes::{InMemoryThemeRepository, StubClassifier};
+    use crate::application::use_cases::fakes::theme_classifier::StubClassifier;
+    use crate::application::use_cases::fakes::theme_repository::InMemoryThemeRepository;
     use crate::domain::actor::{ActorRegistry, ActorUid};
     use crate::domain::amendment::{
         Amendment, AmendmentNumber, AmendmentTarget, AmendmentUid,
@@ -291,52 +357,25 @@ mod tests {
     use crate::domain::dataset::DatasetShape;
     use crate::domain::ingestion::{CheckOutcome, IngestionSource};
     use chrono::{TimeZone, Utc};
-    use crate::domain::dossier::{DossierUid, LegislativeDossier};
+    use crate::domain::dossier::DossierUid;
     use crate::domain::scrutin::{Scrutin, ScrutinUid};
     use crate::domain::theme::{DebatedText, FamilyCode, SubjectRef};
 
-    use super::super::refresh_dossiers::tests::{
-        dossier, InMemoryActorRepository, InMemoryDossierRepository,
-    };
+    use super::super::fakes::assembly_source::FakeAssemblySource;
+    use super::super::fakes::dossier_repository::InMemoryDossierRepository;
+    use super::super::fakes::actor_repository::InMemoryActorRepository;
+    use super::super::fakes::fixtures::dossier;
 
     fn date(y: i32, m: u32, d: u32) -> NaiveDate {
         NaiveDate::from_ymd_opt(y, m, d).unwrap()
     }
 
-    struct FakeAssemblySource;
-
-    #[async_trait]
-    impl AssemblySource for FakeAssemblySource {
-        async fn fetch_dossiers_since(
-            &self,
-            _since: Option<NaiveDate>,
-        ) -> Result<Vec<LegislativeDossier>, SourceError> {
-            unreachable!()
-        }
-
-        async fn fetch_dossiers_since_with_refs(
-            &self,
-            _since: Option<NaiveDate>,
-        ) -> Result<Vec<(LegislativeDossier, Vec<String>)>, SourceError> {
-            Ok(vec![(
-                dossier("D1", Some(date(2025, 5, 13)), date(2025, 5, 13)),
-                vec!["PA111111".into()],
-            )])
-        }
-
-        async fn fetch_dossier_by_uid(
-            &self,
-            _uid: &DossierUid,
-        ) -> Result<Option<LegislativeDossier>, SourceError> {
-            unreachable!()
-        }
-
-        async fn fetch_dossier_by_uid_with_refs(
-            &self,
-            _uid: &DossierUid,
-        ) -> Result<Option<(LegislativeDossier, Vec<String>)>, SourceError> {
-            unreachable!()
-        }
+    /// Source des dossiers: D1, dont l'initiateur est PA111111.
+    fn one_dossier_source() -> FakeAssemblySource {
+        FakeAssemblySource::with_refs(vec![(
+            dossier("D1", Some(date(2025, 5, 13)), date(2025, 5, 13)),
+            vec!["PA111111".into()],
+        )])
     }
 
     struct FakeScrutinSource {
@@ -388,13 +427,49 @@ mod tests {
             unreachable!()
         }
 
+        async fn sitting_keys(
+            &self,
+        ) -> Result<Vec<crate::domain::sitting_record::ScrutinSittingKey>, ScrutinRepositoryError>
+        {
+            Ok(vec![])
+        }
+
         async fn dataset_shape(&self) -> Result<DatasetShape, ScrutinRepositoryError> {
+            unreachable!()
+        }
+
+        async fn between(
+            &self,
+            _from: NaiveDate,
+            _to: NaiveDate,
+        ) -> Result<Vec<ScrutinSummary>, ScrutinRepositoryError> {
+            unreachable!()
+        }
+
+        async fn count_between(
+            &self,
+            _from: NaiveDate,
+            _to: NaiveDate,
+        ) -> Result<i64, ScrutinRepositoryError> {
+            unreachable!()
+        }
+
+        async fn latest_scrutin_date(&self) -> Result<Option<NaiveDate>, ScrutinRepositoryError> {
+            unreachable!()
+        }
+
+        async fn numbering_span(
+            &self,
+            _legislature: u16,
+        ) -> Result<crate::domain::reel::NumberingSpan, ScrutinRepositoryError> {
             unreachable!()
         }
     }
 
     /// Source d'amendements muette: le rafraichissement des amendements n'est pas
     /// l'objet de ces tests, seule son innocuite sur le reste l'est.
+    // Local: sans etat, que `refresh!` emprunte tel quel (promotion en `'static`)
+    // et que plusieurs rafraichissements peuvent interroger.
     struct EmptyAmendmentSource;
 
     #[async_trait]
@@ -413,6 +488,7 @@ mod tests {
         }
     }
 
+    // Local: meme raison que `EmptyAmendmentSource`, en panne a chaque appel.
     struct FailingAmendmentSource;
 
     #[async_trait]
@@ -503,6 +579,9 @@ mod tests {
                 actors: vec![],
                 groups: vec![],
                 memberships: vec![],
+                mandates: vec![],
+                functions: vec![],
+                professions: vec![],
             })
         }
     }
@@ -523,29 +602,34 @@ mod tests {
                 $theme_repository,
                 $theme_classifier,
                 &EmptyAmendmentSource,
-                &InMemoryCitationRepository::default()
+                &InMemoryCitationRepository::default(),
+                &FakeSittingRecords::default()
             )
         };
         ($actor_source:expr, $actor_repository:expr, $assembly_source:expr,
          $dossier_repository:expr, $scrutin_source:expr, $scrutin_repository:expr,
          $theme_repository:expr, $theme_classifier:expr,
-         $amendment_source:expr, $citation_repository:expr) => {
-            RefreshAll::new(
-                $actor_source,
-                $actor_repository,
-                $assembly_source,
-                $dossier_repository,
-                $scrutin_source,
-                $scrutin_repository,
-                $amendment_source,
-                &NoopAmendmentRepository,
-                $citation_repository,
-                $theme_repository,
-                $theme_classifier,
-                50,
-                0,
-                Journaling::off(),
-            )
+         $amendment_source:expr, $citation_repository:expr,
+         $sitting_records:expr) => {
+            RefreshAll::new(RefreshAllConfig {
+                actor_source: $actor_source,
+                actor_repository: $actor_repository,
+                assembly_source: $assembly_source,
+                dossier_repository: $dossier_repository,
+                decision_votes: &InMemoryDecisionVotes::none(),
+                scrutin_source: $scrutin_source,
+                scrutin_repository: $scrutin_repository,
+                amendment_source: $amendment_source,
+                amendment_repository: &NoopAmendmentRepository,
+                citation_repository: $citation_repository,
+                sitting_record_source: $sitting_records,
+                vote_explanation_repository: &InMemoryVoteExplanations::default(),
+                theme_repository: $theme_repository,
+                theme_classifier: $theme_classifier,
+                theme_batch: 50,
+                amendment_batch: 0,
+                journaling: Journaling::off(),
+            })
             .execute(date(2026, 8, 9))
             .await
             .unwrap()
@@ -559,7 +643,7 @@ mod tests {
             order: Mutex::new(vec![]),
         };
         let actor_repository = InMemoryActorRepository::with_deputy_changing_group();
-        let assembly_source = FakeAssemblySource;
+        let assembly_source = one_dossier_source();
         let dossier_repository = InMemoryDossierRepository::new();
         let scrutin_source = FakeScrutinSource { available: true };
         let scrutin_repository = InMemoryScrutinRepository {
@@ -598,7 +682,7 @@ mod tests {
             order: Mutex::new(vec![]),
         };
         let actor_repository = InMemoryActorRepository::with_deputy_changing_group();
-        let assembly_source = FakeAssemblySource;
+        let assembly_source = one_dossier_source();
         let dossier_repository = InMemoryDossierRepository::new();
         let scrutin_source = FakeScrutinSource { available: false };
         let scrutin_repository = InMemoryScrutinRepository {
@@ -627,8 +711,8 @@ mod tests {
         assert_eq!(outcome.dossiers.written, 1);
 
         // Le referentiel precedent a bien servi au rattachement.
-        let store = dossier_repository.dossiers.lock().unwrap();
-        assert_eq!(store["D1"].initiators()[0].group().unwrap().abbrev, "A");
+        let stored = dossier_repository.get("D1").unwrap();
+        assert_eq!(stored.initiators()[0].group().unwrap().abbrev, "A");
     }
 
     #[tokio::test]
@@ -638,7 +722,7 @@ mod tests {
             order: Mutex::new(vec![]),
         };
         let actor_repository = InMemoryActorRepository::with_deputy_changing_group();
-        let assembly_source = FakeAssemblySource;
+        let assembly_source = one_dossier_source();
         let dossier_repository = InMemoryDossierRepository::new();
         let scrutin_source = FakeScrutinSource { available: true };
         let scrutin_repository = InMemoryScrutinRepository {
@@ -689,7 +773,7 @@ mod tests {
             order: Mutex::new(vec![]),
         };
         let actor_repository = InMemoryActorRepository::with_deputy_changing_group();
-        let assembly_source = FakeAssemblySource;
+        let assembly_source = one_dossier_source();
         let dossier_repository = InMemoryDossierRepository::new();
         let scrutin_source = FakeScrutinSource { available: true };
         let scrutin_repository = InMemoryScrutinRepository {
@@ -722,6 +806,88 @@ mod tests {
         assert_eq!(outcome.themes.expect("passe produite").failed, 1);
     }
 
+    #[tokio::test]
+    async fn reports_the_vote_explanations_summary_after_the_other_steps() {
+        let actor_source = RecordingActorSource {
+            available: true,
+            order: Mutex::new(vec![]),
+        };
+        let actor_repository = InMemoryActorRepository::with_deputy_changing_group();
+        let assembly_source = one_dossier_source();
+        let dossier_repository = InMemoryDossierRepository::new();
+        let scrutin_source = FakeScrutinSource { available: true };
+        let scrutin_repository = InMemoryScrutinRepository {
+            saved: Mutex::new(0),
+        };
+        let theme_repository = InMemoryThemeRepository::default();
+        let theme_classifier = StubClassifier::new();
+
+        let outcome = refresh!(
+            &actor_source,
+            &actor_repository,
+            &assembly_source,
+            &dossier_repository,
+            &scrutin_source,
+            &scrutin_repository,
+            &theme_repository,
+            &theme_classifier
+        );
+
+        assert_eq!(
+            outcome.vote_explanations,
+            Some(ExplanationsSummary::default())
+        );
+        assert!(outcome.vote_explanations_anomaly.is_none());
+        assert!(outcome.scrutins.is_some());
+        assert!(outcome.amendments.is_some());
+    }
+
+    #[tokio::test]
+    async fn reports_a_vote_explanations_anomaly_and_keeps_the_other_steps_when_the_source_fails()
+    {
+        let actor_source = RecordingActorSource {
+            available: true,
+            order: Mutex::new(vec![]),
+        };
+        let actor_repository = InMemoryActorRepository::with_deputy_changing_group();
+        let assembly_source = one_dossier_source();
+        let dossier_repository = InMemoryDossierRepository::new();
+        let scrutin_source = FakeScrutinSource { available: true };
+        let scrutin_repository = InMemoryScrutinRepository {
+            saved: Mutex::new(0),
+        };
+        let theme_repository = InMemoryThemeRepository::default();
+        let theme_classifier = StubClassifier::new();
+        let sitting_records = FakeSittingRecords {
+            open_error: Some("archive unavailable".to_string()),
+            ..FakeSittingRecords::default()
+        };
+
+        let outcome = refresh!(
+            &actor_source,
+            &actor_repository,
+            &assembly_source,
+            &dossier_repository,
+            &scrutin_source,
+            &scrutin_repository,
+            &theme_repository,
+            &theme_classifier,
+            &EmptyAmendmentSource,
+            &InMemoryCitationRepository::default(),
+            &sitting_records
+        );
+
+        assert!(outcome.vote_explanations.is_none());
+        assert!(outcome
+            .vote_explanations_anomaly
+            .expect("anomalie signalee")
+            .contains("archive unavailable"));
+        assert_eq!(outcome.dossiers.written, 1);
+        assert!(outcome.scrutins.is_some());
+        assert!(outcome.amendments.is_some());
+        assert!(outcome.citations.is_some());
+    }
+
     fn citing_scrutin() -> CitingScrutin {
         CitingScrutin {
             uid: ScrutinUid::new("VTANR5L17V490".to_string()).unwrap(),
@@ -738,7 +904,7 @@ mod tests {
             order: Mutex::new(vec![]),
         };
         let actor_repository = InMemoryActorRepository::with_deputy_changing_group();
-        let assembly_source = FakeAssemblySource;
+        let assembly_source = one_dossier_source();
         let dossier_repository = InMemoryDossierRepository::new();
         let scrutin_source = FakeScrutinSource { available: true };
         let scrutin_repository = InMemoryScrutinRepository {
@@ -767,7 +933,8 @@ mod tests {
             &theme_repository,
             &theme_classifier,
             &FailingAmendmentSource,
-            &citation_repository
+            &citation_repository,
+            &FakeSittingRecords::default()
         );
 
         assert!(outcome.amendments.is_none());
@@ -784,7 +951,7 @@ mod tests {
             order: Mutex::new(vec![]),
         };
         let actor_repository = InMemoryActorRepository::with_deputy_changing_group();
-        let assembly_source = FakeAssemblySource;
+        let assembly_source = one_dossier_source();
         let dossier_repository = InMemoryDossierRepository::new();
         let scrutin_source = FakeScrutinSource { available: true };
         let scrutin_repository = InMemoryScrutinRepository {
@@ -806,45 +973,13 @@ mod tests {
             &theme_repository,
             &theme_classifier,
             &EmptyAmendmentSource,
-            &citation_repository
+            &citation_repository,
+            &FakeSittingRecords::default()
         );
 
         assert_eq!(outcome.dossiers.written, 1);
         assert!(outcome.citations.is_none());
         assert!(outcome.citations_anomaly.is_some());
-    }
-
-    struct FailingAssemblySource;
-
-    #[async_trait]
-    impl AssemblySource for FailingAssemblySource {
-        async fn fetch_dossiers_since(
-            &self,
-            _since: Option<NaiveDate>,
-        ) -> Result<Vec<LegislativeDossier>, SourceError> {
-            unreachable!()
-        }
-
-        async fn fetch_dossiers_since_with_refs(
-            &self,
-            _since: Option<NaiveDate>,
-        ) -> Result<Vec<(LegislativeDossier, Vec<String>)>, SourceError> {
-            Err(SourceError::Download("assembly unavailable".into()))
-        }
-
-        async fn fetch_dossier_by_uid(
-            &self,
-            _uid: &DossierUid,
-        ) -> Result<Option<LegislativeDossier>, SourceError> {
-            unreachable!()
-        }
-
-        async fn fetch_dossier_by_uid_with_refs(
-            &self,
-            _uid: &DossierUid,
-        ) -> Result<Option<(LegislativeDossier, Vec<String>)>, SourceError> {
-            unreachable!()
-        }
     }
 
     /// Rafraichissement complet journalise; rend le resultat brut, l'abandon
@@ -875,22 +1010,25 @@ mod tests {
         *citation_repository.scrutins.lock().unwrap() = vec![citing_scrutin()];
         let attempted_at = Utc.with_ymd_and_hms(2026, 8, 9, 6, 0, 0).unwrap();
 
-        RefreshAll::new(
-            &actor_source,
-            &actor_repository,
+        RefreshAll::new(RefreshAllConfig {
+            actor_source: &actor_source,
+            actor_repository: &actor_repository,
             assembly_source,
-            &dossier_repository,
-            &scrutin_source,
-            &scrutin_repository,
+            dossier_repository: &dossier_repository,
+            decision_votes: &InMemoryDecisionVotes::none(),
+            scrutin_source: &scrutin_source,
+            scrutin_repository: &scrutin_repository,
             amendment_source,
-            &NoopAmendmentRepository,
-            &citation_repository,
-            &theme_repository,
-            &theme_classifier,
-            50,
-            0,
-            Journaling::to(journal, attempted_at),
-        )
+            amendment_repository: &NoopAmendmentRepository,
+            citation_repository: &citation_repository,
+            sitting_record_source: &FakeSittingRecords::default(),
+            vote_explanation_repository: &InMemoryVoteExplanations::default(),
+            theme_repository: &theme_repository,
+            theme_classifier: &theme_classifier,
+            theme_batch: 50,
+            amendment_batch: 0,
+            journaling: Journaling::to(journal, attempted_at),
+        })
         .execute(date(2026, 8, 9))
         .await
     }
@@ -903,9 +1041,10 @@ mod tests {
     async fn should_record_one_check_per_source_in_refresh_order_when_full_refresh_succeeds() {
         let journal = InMemoryIngestionJournal::default();
 
-        let outcome = journaled_refresh(&FakeAssemblySource, true, &EmptyAmendmentSource, &journal)
-            .await
-            .unwrap();
+        let outcome =
+            journaled_refresh(&one_dossier_source(), true, &EmptyAmendmentSource, &journal)
+                .await
+                .unwrap();
 
         let checks = journal.recorded();
         assert_eq!(sources_of(&journal), IngestionSource::ALL.to_vec());
@@ -921,9 +1060,10 @@ mod tests {
     async fn should_record_failed_scrutins_check_and_keep_refreshing_when_scrutin_source_fails() {
         let journal = InMemoryIngestionJournal::default();
 
-        let outcome = journaled_refresh(&FakeAssemblySource, false, &EmptyAmendmentSource, &journal)
-            .await
-            .unwrap();
+        let outcome =
+            journaled_refresh(&one_dossier_source(), false, &EmptyAmendmentSource, &journal)
+                .await
+                .unwrap();
 
         assert_eq!(sources_of(&journal), IngestionSource::ALL.to_vec());
         let scrutins = &journal.recorded()[2];
@@ -940,8 +1080,13 @@ mod tests {
     async fn should_record_no_scrutins_nor_amendments_check_when_dossier_refresh_aborts() {
         let journal = InMemoryIngestionJournal::default();
 
-        let result =
-            journaled_refresh(&FailingAssemblySource, true, &EmptyAmendmentSource, &journal).await;
+        let result = journaled_refresh(
+            &FakeAssemblySource::down("assembly unavailable"),
+            true,
+            &EmptyAmendmentSource,
+            &journal,
+        )
+        .await;
 
         assert!(result.is_err());
         assert_eq!(
@@ -959,7 +1104,7 @@ mod tests {
         let journal = InMemoryIngestionJournal::default();
 
         let outcome =
-            journaled_refresh(&FakeAssemblySource, true, &FailingAmendmentSource, &journal)
+            journaled_refresh(&one_dossier_source(), true, &FailingAmendmentSource, &journal)
                 .await
                 .unwrap();
 

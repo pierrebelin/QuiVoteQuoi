@@ -61,7 +61,7 @@ mod tests {
     use crate::application::ports::scrutin_repository::{
         ScrutinFilter, ScrutinPage, ScrutinSummary,
     };
-    use crate::application::use_cases::theme_fakes::InMemoryThemeRepository;
+    use crate::application::use_cases::fakes::theme_repository::InMemoryThemeRepository;
     use crate::domain::scrutin::{Scrutin, ScrutinUid};
     use crate::domain::theme::DebatedText;
 
@@ -98,8 +98,41 @@ mod tests {
             unimplemented!("hors portée du guide de lecture")
         }
 
+        async fn sitting_keys(
+            &self,
+        ) -> Result<Vec<crate::domain::sitting_record::ScrutinSittingKey>, RepositoryError> {
+            unimplemented!("hors portée du guide de lecture")
+        }
+
         async fn dataset_shape(&self) -> Result<DatasetShape, RepositoryError> {
             Ok(self.shape.lock().unwrap().clone())
+        }
+
+        async fn between(
+            &self,
+            _from: chrono::NaiveDate,
+            _to: chrono::NaiveDate,
+        ) -> Result<Vec<ScrutinSummary>, RepositoryError> {
+            unreachable!()
+        }
+
+        async fn count_between(
+            &self,
+            _from: chrono::NaiveDate,
+            _to: chrono::NaiveDate,
+        ) -> Result<i64, RepositoryError> {
+            unreachable!()
+        }
+
+        async fn latest_scrutin_date(&self) -> Result<Option<chrono::NaiveDate>, RepositoryError> {
+            unreachable!()
+        }
+
+        async fn numbering_span(
+            &self,
+            _legislature: u16,
+        ) -> Result<crate::domain::reel::NumberingSpan, RepositoryError> {
+            unreachable!()
         }
     }
 

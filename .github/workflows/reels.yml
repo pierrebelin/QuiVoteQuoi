@@ -1,0 +1,81 @@
+name: Reels
+
+# Publication Instagram du jour : le carrousel du scrutin de la veille (heure de
+# Paris) qui a réuni le plus de votants, rendu par reels/scripts/carrousel.mjs
+# dans un Chrome sans écran, hébergé dans une Release `reel-<date>`, puis déposé
+# dans Buffer : un carrousel de 5 images programmé pour 18 h et ses 5 diapos en
+# stories quelques minutes après ; une alerte `reels` en cas d'échec. Un jour
+# sans scrutin la veille ne publie rien. Plus de Reel vidéo depuis le 09/12/2026.
+# Déclencheur principal : le VPS, à 12 h 30 et 14 h 30 heure de Paris
+# (deploy/systemd/hemicycle-reels-dispatch.timer), car GitHub retarde de
+# plusieurs heures ou saute ses crons. Les six passages programmés ci-dessous,
+# de 11 h 17 à 16 h 17 à Paris l'hiver, ne restent qu'en secours.
+# Le script ne continue qu'après 12 h à Paris et si les posts du jour manquent.
+# Les passages programmés ne tournent que si la variable de dépôt REELS_ACTIF
+# vaut `true`.
+
+on:
+  schedule:
+    - cron: '17 10-15 * * *'
+  workflow_dispatch:
+    inputs:
+      date:
+        description: "Jour de publication (AAAA-MM-JJ), aujourd'hui à Paris par défaut ; le scrutin est celui de la veille"
+        required: false
+        type: string
+      dry_run:
+        description: 'Exécution à blanc : images en artefact, ni Release, ni retrait, ni post'
+        required: false
+        type: boolean
+        default: true
+
+concurrency:
+  group: reels
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  issues: write
+
+jobs:
+  reel:
+    name: Carrousel du jour
+    if: github.event_name == 'workflow_dispatch' || vars.REELS_ACTIF == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: reels
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      # Chrome est déjà installé sur l'image ubuntu-latest : le générateur le pilote
+      # en CDP (WebSocket natif de Node 22), sans dépendance npm.
+      - name: Navigateur du rendu
+        run: /usr/bin/google-chrome --version
+
+      - name: Préparer le carrousel
+        env:
+          PUBLIC_BASE_URL: ${{ secrets.PUBLIC_BASE_URL }}
+          BUFFER_API_KEY: ${{ secrets.BUFFER_API_KEY }}
+          BUFFER_INSTAGRAM_CHANNEL_ID: ${{ secrets.BUFFER_INSTAGRAM_CHANNEL_ID }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          REEL_DATE: ${{ inputs.date }}
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
+          MANUAL: ${{ github.event_name == 'workflow_dispatch' }}
+          EDGE_PATH: /usr/bin/google-chrome
+        run: node scripts/prepare.mjs
+
+      - name: Images et légende en artefact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: carrousel-${{ inputs.date || github.run_id }}
+          path: reels/out/carrousel-*/
+          if-no-files-found: ignore
+          retention-days: 14

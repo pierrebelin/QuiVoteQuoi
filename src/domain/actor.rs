@@ -453,6 +453,9 @@ pub struct ActorRegistry {
     pub actors: Vec<Actor>,
     pub groups: Vec<ParliamentaryGroup>,
     pub memberships: Vec<GroupMembership>,
+    pub mandates: Vec<super::deputy::DeputyMandate>,
+    pub functions: Vec<super::deputy::DeputyFunction>,
+    pub professions: Vec<super::deputy::DeputyProfession>,
 }
 
 /// Vue de lecture du referentiel, indexee pour resoudre les rattachements.

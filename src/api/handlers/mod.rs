@@ -1,9 +1,13 @@
 pub mod amendment_handlers;
+pub mod budget_handlers;
 pub mod candidate_handlers;
+pub mod deputy_handlers;
 pub mod dossier_handlers;
 pub mod final_vote_handlers;
 pub mod group_handlers;
 pub mod guide_handlers;
 pub mod health_handlers;
+pub mod reel_handlers;
 pub mod scrutin_handlers;
 pub mod theme_handlers;
+pub mod week_handlers;

@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Instagram moins de texte</title>
+<meta name="claude:search" content="Maquettes de deux formats Instagram pour un site de suivi des votes de l'Assemblée nationale : un carrousel de six images portant une idée chacune, et un réel animé de 23 secondes avec voix off. Planche de maquettes avec storyboard, script de voix et légende prête à copier, sur un vrai scrutin.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE travail : planche de maquettes relue avant publication
+   IDEA la planche contact d'un studio : les images à leur vrai format, annotées dessous
+   PICTURE le carrousel en bande défilante, puis le réel qui joue dans un cadre 9:16
+   COLOUR blanc, encre #18181b, bleu du site #2563eb, vert pour / rouge contre du site
+   TYPE Inter, la police du site, en graisses contrastées
+   LAYOUT titre en haut, bande carrousel pleine largeur ; réel à gauche, storyboard à droite ; empilé sur téléphone */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#111114);--ink:light-dark(#18181b,#f4f4f5);--soft:light-dark(#52525b,#a1a1aa);--pale:light-dark(#71717a,#8e8e97);--line:light-dark(#e4e4e7,#2a2a31);--panel:light-dark(#f4f4f5,#1b1b20);--acc:light-dark(#2563eb,#60a5fa);--pour:light-dark(#04785d,#34d399);--contre:light-dark(#b3261e,#fca5a5)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Inter,ui-sans-serif,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+h1{font-size:clamp(32px,4.6vw,50px);line-height:1.05;letter-spacing:-.02em;margin:0 0 14px;text-wrap:balance;font-weight:800}
+h2{font-size:clamp(24px,3vw,32px);line-height:1.1;letter-spacing:-.02em;margin:0 0 8px;font-weight:800}
+h3{font-size:17px;margin:0 0 6px}
+p{margin:0 0 12px;max-width:70ch}
+.lead{font-size:17px;color:var(--soft)}
+a{color:var(--acc)}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(13em,1fr));gap:12px;margin-top:22px}
+.stat{background:var(--panel);border-radius:12px;padding:14px 16px}
+.stat b{display:block;font-size:clamp(28px,3.4vw,38px);line-height:1.1;letter-spacing:-.02em}
+.stat span{color:var(--soft);font-size:14px}
+.stat.old b{color:var(--contre)}
+.stat.new b{color:var(--pour)}
+.sec{border-top:1px solid var(--line)}
+.strip{display:flex;gap:18px;overflow-x:auto;scroll-snap-type:x mandatory;padding:6px 2px 14px;margin-top:18px}
+.cell{flex:0 0 clamp(250px,27vw,320px);scroll-snap-align:start}
+.cap{font-size:14px;color:var(--soft);margin-top:8px}
+.cap b{color:var(--ink)}
+.nav{display:flex;gap:8px;margin-top:4px}
+button{font:inherit;font-weight:600;min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
+button:hover{border-color:var(--acc)}
+button:focus-visible,input:focus-visible,tr:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+button.pri{background:var(--acc);border-color:var(--acc);color:#fff}
+/* Les maquettes restent blanches dans les deux thèmes : ce sont des images Instagram. */
+.sl{aspect-ratio:4/5;container-type:inline-size;background:#fff;color:#18181b;position:relative;overflow:hidden;border-radius:10px;box-shadow:0 0 0 1px var(--line),0 6px 18px rgba(0,0,0,.06)}
+.r916{aspect-ratio:9/16}
+.hd{position:absolute;top:6cqw;left:7cqw;right:7cqw;display:flex;justify-content:space-between;align-items:center;font-size:3.6cqw;font-weight:700}
+.hd i{font-style:normal;color:#2563eb}
+.hd small{font-size:3.4cqw;font-weight:600;color:#52525b}
+.ft{position:absolute;bottom:5cqw;left:7cqw;right:7cqw;font-size:2.5cqw;color:#8e8e97;line-height:1.3}
+.bd{position:absolute;inset:18cqw 7cqw 13cqw;display:flex;flex-direction:column;justify-content:center;gap:3.2cqw}
+.pl{align-self:flex-start;padding:1.3cqw 2.8cqw;border-radius:2cqw;font-weight:700;font-size:3.8cqw;background:#eef3ff;color:#1d4ed8}
+.pl.g{background:#edfaf5;color:#04785d}
+.t1{font-size:9.6cqw;font-weight:800;line-height:1.04;letter-spacing:-.025em;text-wrap:balance}
+.t2{font-size:7.4cqw;font-weight:800;line-height:1.06;letter-spacing:-.02em}
+.next{font-size:4cqw;font-weight:700;color:#2563eb}
+.iss{font-size:19cqw;font-weight:800;letter-spacing:-.04em;line-height:1;color:#04785d}
+.nums{display:flex;gap:9cqw;align-items:flex-end}
+.n{font-size:15cqw;font-weight:800;line-height:1;letter-spacing:-.03em}
+.n small{display:block;font-size:4.4cqw;font-weight:600;letter-spacing:0;margin-top:1.4cqw;color:#52525b}
+.sm{font-size:3.8cqw;color:#52525b}
+.hemi svg{width:100%;height:auto;display:block}
+.leg{display:flex;flex-wrap:wrap;gap:1.6cqw 4cqw;font-size:3.5cqw;font-weight:600}
+.leg span::before{content:"";display:inline-block;width:2.8cqw;height:2.8cqw;border-radius:50%;background:var(--c);margin-right:1.4cqw;vertical-align:-.2cqw}
+.row{display:flex;flex-direction:column;gap:1.6cqw}
+.row>b{font-size:4.4cqw}
+.chips{display:flex;flex-wrap:wrap;gap:1.6cqw}
+.chip{display:inline-flex;align-items:center;gap:1.3cqw;border:.4cqw solid #e4e4e7;border-radius:5cqw;padding:.9cqw 2.4cqw;font-size:3.7cqw;font-weight:700;transition:opacity .25s,transform .25s}
+.chip::before{content:"";width:2.6cqw;height:2.6cqw;border-radius:50%;background:var(--c);box-shadow:0 0 0 .3cqw #fff,0 0 0 .6cqw #d1d1d6}
+.chip em{font-style:normal;color:#52525b;font-weight:600}
+.cond{outline:.6cqw dashed #a1a1aa;outline-offset:-3cqw}
+.ghost{height:3.6cqw;border-radius:1cqw;background:#ececef}
+.quote{border-left:1.2cqw solid #d1d1d6;padding-left:3.4cqw;display:flex;flex-direction:column;gap:2cqw}
+.url{font-size:7cqw;font-weight:800;color:#2563eb;letter-spacing:-.02em}
+.note{font-size:13px;color:var(--pale);margin-top:10px}
+.cbox{background:var(--panel);border-radius:12px;padding:16px;margin-top:10px;position:relative}
+.cbox pre{white-space:pre-wrap;font:14px/1.5 Inter,ui-sans-serif,sans-serif;margin:0;max-height:300px;overflow:auto}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px;margin-top:18px}
+.out{margin:0;padding-left:20px;color:var(--soft)}
+.out li{margin-bottom:4px}
+.reel{display:grid;grid-template-columns:minmax(0,340px) minmax(0,1fr);gap:clamp(20px,3vw,40px);margin-top:20px;align-items:start}
+.player{position:sticky;top:16px}
+.sc{position:absolute;inset:0;opacity:0;transition:opacity .3s}
+.sc.on{opacity:1}
+.prog{position:absolute;top:3.5cqw;left:7cqw;right:7cqw;display:flex;gap:1.2cqw}
+.prog span{flex:1;height:1cqw;border-radius:1cqw;background:#e4e4e7;overflow:hidden}
+.prog span i{display:block;height:100%;width:0;background:#2563eb}
+.r916 .hd{top:9cqw}
+.r916 .bd{inset:24cqw 7cqw 20cqw;gap:4.5cqw}
+.r916 .t1{font-size:11cqw}
+.w{opacity:0;transition:opacity .2s}
+.w.on{opacity:1}
+.stamp{font-size:22cqw;font-weight:800;letter-spacing:-.04em;color:#04785d;transition:transform .35s cubic-bezier(.2,1.6,.4,1),opacity .25s;transform:scale(.6);opacity:0;align-self:flex-start}
+.stamp.on{transform:none;opacity:1}
+.r916 .n{font-size:24cqw}
+.r916 .chip{font-size:4.6cqw}
+.big{font-size:9cqw;font-weight:800;letter-spacing:-.02em}
+.vo{margin-top:12px;background:var(--panel);border-radius:12px;padding:12px 14px;min-height:76px}
+.vo small{display:block;color:var(--pale);font-size:13px}
+.ctl{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:12px}
+.ctl label{display:flex;gap:8px;align-items:center;font-size:15px;min-height:44px}
+.ctl input{width:20px;height:20px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th{text-align:left;font-size:13px;color:var(--pale);font-weight:600;padding:8px 10px;border-bottom:1px solid var(--line)}
+td{padding:10px;border-bottom:1px solid var(--line);vertical-align:top}
+td:first-child{white-space:nowrap;font-variant-numeric:tabular-nums;color:var(--soft)}
+tbody tr{cursor:pointer}
+tbody tr.cur{background:var(--panel)}
+tbody tr.cur td:first-child{color:var(--acc);font-weight:700}
+.tpl{font-size:14px;background:var(--panel);border-radius:12px;padding:14px 16px;margin-top:14px}
+.tpl code{background:light-dark(#e4e4f7,#262640);border-radius:4px;padding:0 4px;font-size:13px}
+.rules{display:grid;grid-template-columns:repeat(auto-fit,minmax(16em,1fr));gap:14px 28px;margin-top:16px}
+.rules div{border-top:2px solid var(--ink);padding-top:10px}
+.rules p{color:var(--soft);font-size:15px;margin:0}
+@media(max-width:760px){.two,.reel{grid-template-columns:minmax(0,1fr)}.player{position:static;max-width:340px;margin:0 auto;width:100%}}
+@media(prefers-reduced-motion:reduce){.sc,.w,.stamp,.chip{transition:none}}
+@media(max-width:600px){table{font-size:14px}th,td{padding:6px 4px}}
+</style>
+</head>
+<body>
+<header class="band"><div class="wrap">
+<h1>Instagram : un carrousel et un réel avec moins de texte</h1>
+<p class="lead">Les deux maquettes utilisent les vraies données du scrutin public n° 10345 du 3 décembre 2026 (amendement n° 15, proposition de loi sur les coupes rases). Chaque image ou écran ne porte qu’une idée. Le reste passe dans la légende, et dans la voix off pour le réel.</p>
+<div class="stats">
+<div class="stat old"><b>≈ 45 mots</b><span>sur la seule image du vote telle qu’elle sort aujourd’hui</span></div>
+<div class="stat new"><b id="maxCar">–</b><span>au plus par image du carrousel proposé</span></div>
+<div class="stat new"><b id="maxReel">–</b><span>au plus par écran du réel, le reste est dit par la voix</span></div>
+</div>
+</div></header>
+
+<section class="band sec"><div class="wrap">
+<h2>1. Carrousel 4:5 : six images, une idée par image</h2>
+<p class="lead">On le lit en faisant défiler les images, à son rythme. Les chiffres complets, l’intitulé officiel et le détail par groupe vont dans la légende.</p>
+<div class="strip" id="strip">
+
+<div class="cell"><div class="sl"><div class="hd"><span>QuiVote<i>Quoi</i></span><small>3 déc. 2026</small></div>
+<div class="bd"><span class="pl">Environnement / énergie</span><div class="t1">Protéger nos forêts en encadrant les coupes rases</div><span class="pl g">Vote sur l’amendement n° 15</span><span class="next">Le résultat →</span></div></div>
+<div class="cap"><b>1 · Le sujet.</b> Famille du texte, libellé officiel du dossier, objet du vote. <span class="wc"></span></div></div>
+
+<div class="cell"><div class="sl"><div class="hd"><span>QuiVote<i>Quoi</i></span><small>Amendement n° 15</small></div>
+<div class="bd"><div class="iss">Adopté</div><div class="nums"><div class="n" style="color:#04785d">66<small>pour</small></div><div class="n" style="color:#b3261e">8<small>contre</small></div></div><div class="sm">2 abstentions · 2 non-votants</div></div>
+<div class="ft">Source : Assemblée nationale, scrutin n° 10345</div></div>
+<div class="cap"><b>2 · Le résultat.</b> Deux nombres en grand, les autres en petit. <span class="wc"></span></div></div>
+
+<div class="cell"><div class="sl"><div class="hd"><span>QuiVote<i>Quoi</i></span><small>76 votants</small></div>
+<div class="bd"><div class="t2">Chaque point est un député à son siège</div><div class="hemi" data-hemi></div><div class="leg"><span style="--c:#14a37f">Pour</span><span style="--c:#d9534b">Contre</span><span style="--c:#d99b31">Abstention</span><span style="--c:#d1d1d6">Non-votant</span></div></div>
+<div class="ft">Source : Assemblée nationale, scrutin n° 10345</div></div>
+<div class="cap"><b>3 · L’hémicycle.</b> Le dessin actuel, seul sur l’image : il se lit sans texte. <span class="wc"></span></div></div>
+
+<div class="cell"><div class="sl"><div class="hd"><span>QuiVote<i>Quoi</i></span><small>Par groupe</small></div>
+<div class="bd"><div class="row"><b style="color:#04785d">Pour</b><div class="chips" data-chips="for"></div></div><div class="row"><b style="color:#b3261e">Contre</b><div class="chips" data-chips="against"></div></div><div class="row"><b style="color:#9a5b06">Abstention</b><div class="chips" data-chips="abst"></div></div></div>
+<div class="ft">Source : Assemblée nationale, scrutin n° 10345</div></div>
+<div class="cap"><b>4 · Les groupes.</b> Un sigle et un nombre par pastille, rangés par nombre de voix. <span class="wc"></span></div></div>
+
+<div class="cell"><div class="sl cond"><div class="hd"><span>QuiVote<i>Quoi</i></span><small>Amendement n° 15</small></div>
+<div class="bd"><span class="pl">L’auteur de l’amendement écrit :</span><div class="quote"><div class="ghost"></div><div class="ghost"></div><div class="ghost" style="width:62%"></div></div><div class="sm">Suite de l’exposé sur le site</div></div></div>
+<div class="cap"><b>5 · L’exposé, s’il existe.</b> Sa première phrase seulement, jamais une phrase choisie. Ce scrutin n’a pas d’exposé rattaché, l’image serait donc absente. <span class="wc"></span></div></div>
+
+<div class="cell"><div class="sl"><div class="hd"><span>QuiVote<i>Quoi</i></span><small></small></div>
+<div class="bd"><div class="t1">Le vote de chaque député</div><div class="url">quivotequoi.org</div><div class="sm">Lien en bio</div></div>
+<div class="ft">Source : Assemblée nationale, scrutin public n° 10345</div></div>
+<div class="cap"><b>6 · Le renvoi au site.</b> <span class="wc"></span></div></div>
+
+</div>
+<div class="nav"><button id="prev" aria-label="Image précédente">←</button><button id="next" aria-label="Image suivante">→</button></div>
+
+<div class="two">
+<div><h3>Ce qui sort des images</h3><ul class="out">
+<li>La suite de l’intitulé : « de Mme Panonacle à l’article premier… (première lecture) », environ 20 mots.</li>
+<li>La procédure, les suffrages exprimés et la majorité requise.</li>
+<li>Le détail des non-votants par groupe.</li>
+<li>L’exposé complet de l’auteur, s’il existe.</li>
+</ul><p class="note">Tout cela reste dans la légende ou sur la page du scrutin. Chaque nombre affiché garde sa source sur l’image.</p></div>
+<div><h3>Légende proposée</h3><div class="cbox"><pre id="capCar"></pre></div><div class="nav"><button data-copy="capCar">Copier la légende</button></div></div>
+</div>
+</div></section>
+
+<section class="band sec"><div class="wrap">
+<h2>2. Réel 9:16 : 23 secondes, la voix dit les phrases</h2>
+<p class="lead">L’écran ne montre que des mots-clés et des nombres qui s’animent. La voix lit un texte fabriqué à partir d’un modèle et des données : aucun modèle de langage n’écrit de phrase ni de chiffre.</p>
+<div class="reel">
+<div class="player">
+<div class="sl r916" id="stage">
+<div class="prog" id="prog"></div>
+<div class="hd"><span>QuiVote<i>Quoi</i></span><small>3 déc. 2026</small></div>
+<div class="sc" data-s="0"><div class="bd"><span class="pl">Voté à l’Assemblée</span><div class="t1" id="hook"></div></div></div>
+<div class="sc" data-s="1"><div class="bd"><span class="pl g">Amendement n° 15</span><div class="stamp" id="stamp">Adopté</div></div></div>
+<div class="sc" data-s="2"><div class="bd"><div class="n" style="color:#04785d"><span id="cFor">0</span><small>pour</small></div><div class="n" style="color:#b3261e"><span id="cAg">0</span><small>contre</small></div><div class="sm w" id="abs">2 abstentions</div></div></div>
+<div class="sc" data-s="3"><div class="bd"><div class="hemi" data-hemi id="rh"></div><div class="big">76 votants</div></div></div>
+<div class="sc" data-s="4"><div class="bd"><div class="row"><b style="color:#04785d">Pour</b><div class="chips" data-chips="for" data-anim></div></div><div class="row"><b style="color:#b3261e">Contre</b><div class="chips" data-chips="against" data-anim></div></div></div></div>
+<div class="sc" data-s="5"><div class="bd"><div class="t1">Le vote de chaque député</div><div class="url">quivotequoi.org</div></div></div>
+<div class="ft">Source : Assemblée nationale, scrutin n° 10345<br>Voix générée par IA à partir des données officielles</div>
+</div>
+<div class="ctl"><button class="pri" id="play">Lire</button><button id="again">Rejouer</button><label><input type="checkbox" id="voice" checked> Voix du navigateur</label></div>
+<div class="vo"><small>Voix off, non écrite à l’écran</small><span id="vo"></span></div>
+</div>
+<div>
+<h3>Storyboard</h3>
+<div class="scroll"><table><thead><tr><th>Temps</th><th>À l’écran</th><th>Voix off</th></tr></thead><tbody id="sb"></tbody></table></div>
+<p class="note">Cliquez une ligne pour aller à cet écran. La voix du navigateur n’est qu’un aperçu du rythme : la vraie viendrait d’un service de synthèse vocale.</p>
+<div class="tpl"><h3>Le modèle de la voix off</h3>
+<p>« Le <code>{date}</code>, les députés ont voté sur la proposition de loi « <code>{dossier}</code> ». L’<code>{objet}</code> est <code>{issue}</code> par <code>{pour}</code> voix contre <code>{contre}</code>, et <code>{abstentions}</code> abstentions. <code>{votants}</code> députés ont pris part au vote. Pour : des députés de <code>{n}</code> groupes. Contre : <code>{détail contre}</code>. Le vote de chaque député est sur quivotequoi.org. »</p>
+<p class="note">Chaque trou se remplit à partir de l’API, comme le texte de partage actuel. Les phrases sans objet sautent : pas d’abstention, pas de phrase sur les abstentions.</p></div>
+<h3 style="margin-top:18px">Pour le produire</h3><ul class="out">
+<li>L’image : le dessin sur canvas existe déjà ; on l’anime et on l’enregistre en vidéo. Instagram demande du MP4, donc il faut convertir le WebM du navigateur, par exemple avec ffmpeg.</li>
+<li>La voix : un service de synthèse vocale (payant à l’usage), ou ta propre voix enregistrée sur le même texte.</li>
+<li>Légende : la même que pour le carrousel, avec la mention de la voix IA.</li>
+</ul>
+</div>
+</div>
+</div></section>
+
+<section class="band sec"><div class="wrap">
+<h2>Les règles communes aux deux formats</h2>
+<div class="rules">
+<div><h3>Une idée par écran</h3><p>Moins de 12 mots, en grands caractères. Si une image demande de la lire deux fois, elle porte deux idées.</p></div>
+<div><h3>Le détail ailleurs</h3><p>Intitulé complet, chiffres secondaires et groupes en toutes lettres vont dans la légende. Le site reste la référence.</p></div>
+<div><h3>Une accroche factuelle</h3><p>Le libellé officiel du dossier ou la ligne « En bref », jamais une question de notre cru qui orienterait la lecture.</p></div>
+<div><h3>Des nombres, pas d’adverbes</h3><p>À l’écran comme dans la voix : « 66 pour, 8 contre », jamais « largement adopté ».</p></div>
+<div><h3>La source sur chaque chiffre</h3><p>En petit en bas de l’image, comme chez Politease, et en entier dans la légende.</p></div>
+</div>
+<p class="note" style="margin-top:22px">Données : <a href="https://www.assemblee-nationale.fr/dyn/17/scrutins/10345">scrutin public n° 10345, Assemblée nationale</a>. L’hémicycle utilise le plan réel des sièges du site.</p>
+</div></section>
+
+<script>
+{
+const PLAN={"1":[159.8,117.9],"2":[159.6,113.4],"3":[158.9,109],"5":[166.1,118],"6":[165.8,112.7],"7":[165,107.6],"8":[172.6,118.9],"9":[172.4,114.3],"10":[171.9,109.8],"11":[171.2,105.4],"12":[179.2,119.6],"13":[179.2,115.4],"14":[178.9,111.3],"15":[178.4,107.3],"16":[177.7,103.3],"17":[185.8,120.2],"18":[185.9,116.3],"19":[185.7,112.5],"20":[185.3,108.8],"21":[184.7,105],"22":[183.9,101.3],"23":[195.4,124.8],"24":[195.6,120.7],"25":[195.7,116.6],"26":[195.4,112.6],"27":[194.5,104.5],"28":[193.5,99.3],"30":[201.6,125.2],"31":[201.8,120.8],"32":[201.9,116.4],"33":[201.6,112],"35":[200.7,103.5],"36":[199.6,97.7],"38":[208.2,125.6],"39":[208.5,120.9],"40":[208.6,116.1],"41":[208.4,111.4],"43":[207.4,103.4],"44":[206.7,99.2],"45":[205.7,95.1],"47":[214.8,126.5],"48":[215.2,122.5],"49":[215.3,118.4],"50":[215.3,114.4],"51":[215.1,110.3],"52":[214.1,102.4],"53":[213.3,97.8],"54":[212.3,93.3],"56":[222,126.9],"57":[222.3,122.6],"58":[222.4,118.3],"59":[222.3,114],"60":[222.1,109.7],"62":[221.3,101.2],"63":[220.4,96.3],"64":[219.3,91.4],"66":[229.2,121.5],"67":[229.1,117.5],"68":[228.9,113.6],"70":[227.8,100.9],"71":[227.1,97],"72":[226.4,93],"73":[225.4,89.1],"75":[150.4,104.1],"76":[148.7,100.7],"77":[146.7,97.3],"78":[156.4,101.8],"79":[154.4,97.5],"80":[151.9,93.4],"81":[162.7,100.2],"82":[161,96.3],"83":[158.9,92.6],"84":[156.5,89],"85":[168.8,97.9],"86":[166.8,93.4],"87":[164.4,89.1],"88":[161.7,85],"89":[175.3,96.2],"90":[173.6,92],"91":[171.6,87.9],"92":[169.3,84],"93":[166.6,80.3],"94":[181.6,94.4],"95":[180.1,90.4],"96":[178.3,86.6],"97":[176.3,82.9],"98":[174,79.3],"99":[171.5,75.9],"100":[191.1,91.5],"101":[189.6,87.5],"102":[187.8,83.7],"103":[185.9,80],"104":[183.7,76.3],"105":[181.4,72.8],"106":[178.8,69.4],"108":[197,89.5],"109":[195.4,85.2],"110":[193.5,81],"111":[191.4,76.9],"112":[189,72.9],"113":[186.4,69.1],"114":[183.7,65.4],"116":[203.5,87.9],"117":[202.2,84.2],"118":[200.6,80.6],"119":[199,77.1],"120":[197.2,73.7],"122":[195.2,70.3],"123":[193.1,67],"124":[190.9,63.8],"125":[188.5,60.7],"126":[209.9,85.8],"127":[208.4,81.8],"128":[206.8,77.9],"129":[205,74.1],"130":[203,70.4],"132":[200.8,66.8],"133":[198.5,63.3],"134":[196.1,59.9],"135":[193.5,56.6],"136":[216.8,83.9],"137":[215.6,80.4],"138":[214.2,76.9],"139":[212.7,73.5],"140":[211,70.2],"141":[209.3,66.9],"143":[207.4,63.7],"144":[205.4,60.5],"145":[203.3,57.5],"146":[201.1,54.5],"147":[198.8,51.5],"148":[223.1,81.8],"149":[221.7,78.1],"150":[220.3,74.4],"151":[218.7,70.7],"152":[216.9,67.2],"153":[215.1,63.7],"154":[213.1,60.2],"155":[210.9,56.9],"156":[208.7,53.6],"157":[206.4,50.4],"158":[203.9,47.2],"162":[142.1,91.9],"163":[139.1,89.4],"164":[135.9,87.3],"165":[146.6,87.3],"166":[142.9,84.2],"167":[139,81.5],"168":[151.6,83.2],"169":[148.4,80.3],"170":[144.9,77.8],"171":[141.3,75.6],"172":[156.2,78.5],"173":[152.5,75.3],"174":[148.5,72.3],"175":[144.3,69.8],"176":[161.4,74.2],"177":[158.1,71.1],"178":[154.6,68.3],"179":[150.8,65.8],"180":[146.9,63.5],"181":[166.3,70],"182":[163.3,67],"183":[160.1,64.3],"184":[156.7,61.8],"185":[153.1,59.5],"186":[149.4,57.5],"187":[173.8,63.4],"188":[170.7,60.5],"189":[167.5,57.7],"190":[164.2,55.1],"191":[160.7,52.7],"192":[157.1,50.5],"193":[153.4,48.5],"195":[178.3,59.1],"196":[175,55.9],"197":[171.5,52.9],"198":[167.9,50.1],"199":[164.1,47.4],"200":[160.2,45],"201":[156.1,42.9],"203":[183.5,55],"204":[180.8,52.2],"205":[177.9,49.6],"206":[174.9,47.1],"207":[171.8,44.7],"209":[168.6,42.5],"210":[165.3,40.3],"211":[162,38.4],"212":[158.6,36.5],"213":[188.4,50.4],"214":[185.4,47.4],"215":[182.3,44.6],"216":[179.1,41.9],"217":[175.8,39.3],"219":[172.3,36.9],"220":[168.7,34.7],"221":[165.1,32.6],"222":[161.3,30.7],"223":[194,45.8],"224":[191.4,43.1],"225":[188.7,40.6],"226":[185.8,38.1],"227":[183,35.8],"228":[180,33.5],"230":[177,31.4],"231":[173.8,29.3],"232":[170.7,27.4],"233":[167.4,25.6],"234":[164.1,23.9],"235":[198.7,41.4],"236":[195.9,38.5],"237":[193.1,35.8],"238":[190.1,33.2],"239":[187,30.6],"240":[183.9,28.2],"241":[180.6,25.9],"242":[177.3,23.7],"243":[173.9,21.7],"244":[170.4,19.7],"245":[166.9,17.9],"248":[134.7,72.4],"249":[130.6,71.2],"250":[126.5,70.3],"251":[122.2,69.8],"253":[137.1,66.3],"254":[132.3,64.9],"255":[127.5,63.9],"256":[122.5,63.2],"257":[140,60.3],"258":[135.7,58.8],"259":[131.3,57.7],"260":[126.8,56.9],"261":[122.3,56.5],"262":[142.8,54.4],"263":[138.8,52.9],"264":[134.7,51.8],"265":[130.6,50.9],"266":[126.4,50.2],"267":[122.1,49.9],"268":[146.8,45.4],"269":[142.8,43.9],"270":[138.8,42.7],"271":[134.7,41.7],"272":[130.5,40.9],"273":[126.3,40.4],"274":[122.1,40.1],"276":[149.2,39.6],"277":[144.9,38],"278":[140.5,36.7],"279":[136,35.6],"280":[131.4,34.7],"281":[126.9,34.1],"282":[122.3,33.8],"284":[152.2,33.6],"285":[148.6,32.3],"286":[144.9,31.1],"287":[141.1,30],"288":[137.3,29.1],"290":[133.5,28.3],"291":[129.7,27.7],"292":[125.8,27.3],"293":[121.9,27.1],"294":[154.8,27.5],"295":[150.9,26],"296":[146.9,24.6],"297":[142.8,23.5],"298":[138.7,22.6],"300":[134.6,21.8],"301":[130.4,21.2],"302":[126.2,20.8],"303":[122,20.6],"304":[158,21],"305":[154.5,19.6],"306":[151,18.4],"307":[147.4,17.3],"308":[143.8,16.4],"309":[140.2,15.5],"311":[136.6,14.8],"312":[132.9,14.2],"313":[129.2,13.8],"314":[125.5,13.5],"315":[121.8,13.3],"317":[160.5,15],"318":[156.8,13.6],"319":[153.1,12.2],"320":[149.3,11.1],"321":[145.4,10],"322":[141.6,9.1],"323":[137.7,8.3],"324":[133.7,7.7],"325":[129.8,7.2],"326":[125.8,6.8],"327":[121.8,6.6],"329":[114.3,69.8],"330":[110,70.3],"331":[105.9,71.2],"332":[101.8,72.4],"333":[114,63.2],"334":[109,63.9],"335":[104.2,64.9],"336":[99.4,66.3],"337":[114.2,56.5],"338":[109.7,56.9],"339":[105.2,57.7],"340":[100.8,58.8],"341":[96.5,60.3],"342":[114.3,49.9],"343":[110.1,50.2],"344":[105.9,50.9],"345":[101.8,51.8],"346":[97.7,52.9],"347":[93.7,54.4],"348":[114.4,40.1],"349":[110.2,40.4],"350":[106,40.9],"351":[101.8,41.7],"352":[97.7,42.7],"353":[93.6,43.9],"354":[89.7,45.4],"356":[114.2,33.8],"357":[109.6,34.1],"358":[105,34.7],"359":[100.5,35.6],"360":[96,36.7],"361":[91.6,38],"362":[87.3,39.6],"364":[114.6,27.1],"365":[110.7,27.3],"366":[106.8,27.7],"367":[103,28.3],"368":[99.1,29.1],"370":[95.3,30],"371":[91.6,31.1],"372":[87.9,32.3],"373":[84.2,33.6],"374":[114.5,20.6],"375":[110.3,20.8],"376":[106.1,21.2],"377":[101.9,21.8],"378":[97.7,22.6],"380":[93.6,23.5],"381":[89.6,24.6],"382":[85.6,26],"383":[81.7,27.5],"384":[114.7,13.3],"385":[111,13.5],"386":[107.3,13.8],"387":[103.6,14.2],"388":[99.9,14.8],"389":[96.3,15.5],"391":[92.6,16.4],"392":[89,17.3],"393":[85.5,18.4],"394":[82,19.6],"395":[78.5,21],"397":[114.6,6.7],"398":[110.6,6.8],"399":[106.7,7.2],"400":[102.7,7.7],"401":[98.8,8.3],"402":[94.9,9.1],"403":[91,10],"404":[87.2,11],"405":[83.4,12.2],"406":[79.7,13.6],"407":[76,15],"409":[95.2,75.6],"410":[91.5,77.8],"411":[88.1,80.3],"412":[84.9,83.2],"413":[92.2,69.8],"414":[88,72.3],"415":[84,75.3],"416":[80.3,78.5],"417":[89.6,63.5],"418":[85.7,65.8],"419":[81.9,68.3],"420":[78.4,71.1],"421":[75.1,74.2],"422":[87.1,57.5],"423":[83.4,59.5],"424":[79.8,61.8],"425":[76.4,64.3],"426":[73.2,67],"427":[70.1,70],"428":[83.1,48.5],"429":[79.4,50.5],"430":[75.8,52.7],"431":[72.3,55.1],"432":[68.9,57.7],"433":[65.8,60.5],"434":[62.7,63.4],"436":[80.4,42.9],"437":[76.3,45],"438":[72.4,47.4],"439":[68.6,50.1],"440":[65,52.9],"441":[61.5,55.9],"442":[58.2,59.1],"444":[77.9,36.5],"445":[74.5,38.4],"446":[71.1,40.3],"447":[67.8,42.5],"448":[64.7,44.7],"450":[61.6,47.1],"451":[58.6,49.6],"452":[55.7,52.2],"453":[53,55],"454":[75.2,30.7],"455":[71.4,32.6],"456":[67.8,34.7],"457":[64.2,36.9],"458":[60.7,39.3],"460":[57.4,41.9],"461":[54.1,44.6],"462":[51,47.4],"463":[48,50.4],"464":[72.4,23.9],"465":[69.1,25.6],"466":[65.8,27.4],"467":[62.6,29.3],"468":[59.5,31.4],"469":[56.5,33.5],"471":[53.5,35.8],"472":[50.6,38.1],"473":[47.8,40.6],"474":[45.1,43.1],"475":[42.5,45.8],"478":[69.6,17.9],"479":[66,19.7],"480":[62.5,21.6],"481":[59.2,23.7],"482":[55.8,25.9],"483":[52.6,28.2],"484":[49.5,30.6],"485":[46.4,33.1],"486":[43.4,35.8],"487":[40.5,38.5],"488":[37.8,41.4],"489":[89.8,97.3],"490":[87.8,100.7],"491":[86.1,104.1],"492":[84.6,93.4],"493":[82.1,97.5],"494":[80.1,101.8],"495":[80,89],"496":[77.6,92.6],"497":[75.5,96.3],"498":[73.8,100.2],"499":[74.8,85],"500":[72,89.1],"501":[69.7,93.4],"502":[67.6,97.9],"503":[69.8,80.3],"504":[67.2,84],"505":[64.9,87.9],"506":[62.9,92],"507":[61.1,96.2],"508":[65,75.9],"509":[62.5,79.3],"510":[60.2,82.9],"511":[58.2,86.6],"512":[56.4,90.4],"513":[54.9,94.4],"514":[57.6,69.4],"515":[55.1,72.8],"516":[52.8,76.3],"517":[50.6,80],"518":[48.6,83.7],"519":[46.9,87.5],"520":[45.4,91.5],"522":[52.8,65.4],"523":[50,69.1],"524":[47.5,72.9],"525":[45.1,76.9],"526":[43,81],"527":[41.1,85.2],"528":[39.5,89.5],"530":[48,60.7],"531":[45.6,63.8],"532":[43.4,67],"533":[41.3,70.3],"534":[39.3,73.7],"536":[37.5,77.1],"537":[35.9,80.6],"538":[34.3,84.2],"539":[33,87.9],"540":[43,56.6],"541":[40.4,59.9],"542":[38,63.3],"543":[35.6,66.8],"544":[33.5,70.4],"546":[31.5,74.1],"547":[29.7,77.9],"548":[28.1,81.8],"549":[26.6,85.8],"550":[37.7,51.5],"551":[35.4,54.5],"552":[33.2,57.5],"553":[31.1,60.5],"554":[29.1,63.7],"555":[27.2,66.9],"557":[25.5,70.2],"558":[23.8,73.5],"559":[22.3,76.9],"560":[20.9,80.4],"561":[19.6,83.9],"564":[32.6,47.3],"565":[30.1,50.4],"566":[27.8,53.6],"567":[25.6,56.9],"568":[23.4,60.2],"569":[21.4,63.7],"570":[19.6,67.2],"571":[17.9,70.8],"572":[16.3,74.4],"573":[14.8,78.1],"574":[13.4,81.8],"576":[77.8,109],"577":[77,113.4],"578":[76.9,117.9],"580":[71.7,107.6],"581":[70.8,112.7],"582":[70.5,118],"583":[65.5,105.4],"584":[64.7,109.8],"585":[64.3,114.3],"586":[64.1,118.9],"587":[58.9,103.3],"588":[58.2,107.3],"589":[57.7,111.3],"590":[57.5,115.4],"591":[57.5,119.6],"592":[52.8,101.3],"593":[52,105],"594":[51.4,108.8],"595":[51,112.5],"596":[50.8,116.3],"597":[50.8,120.2],"599":[43.1,99.3],"600":[42.1,104.5],"601":[41.3,112.6],"602":[41,116.6],"603":[41,120.7],"604":[41.3,124.8],"606":[37.1,97.7],"607":[36,103.5],"609":[35,112],"610":[34.8,116.4],"611":[34.8,120.8],"612":[35.1,125.2],"614":[30.9,95.1],"615":[30,99.2],"616":[29.2,103.4],"618":[28.3,111.4],"619":[28.1,116.1],"620":[28.1,120.9],"621":[28.4,125.6],"623":[24.4,93.3],"624":[23.4,97.8],"625":[22.6,102.4],"626":[21.6,110.3],"627":[21.4,114.4],"628":[21.3,118.4],"629":[21.5,122.5],"630":[21.8,126.5],"632":[17.4,91.4],"633":[16.3,96.3],"634":[15.4,101.2],"636":[14.5,109.7],"637":[14.3,114],"638":[14.3,118.3],"639":[14.4,122.6],"640":[14.7,126.9],"642":[11.3,89.1],"643":[10.3,93],"644":[9.5,96.9],"645":[8.9,100.9],"648":[7.8,113.6],"649":[7.6,117.5],"650":[7.5,121.5]};
+const SEATS={"1":"for","5":"for","6":"for","14":"for","21":"for","24":"for","31":"for","57":"for","66":"for","80":"for","110":"for","120":"for","127":"for","130":"for","133":"for","137":"for","145":"for","149":"for","152":"for","156":"for","206":"for","239":"for","282":"against","290":"for","330":"for","331":"for","341":"for","344":"not_voting","345":"for","362":"for","368":"for","378":"for","391":"not_voting","409":"for","417":"for","458":"for","474":"for","491":"for","495":"for","496":"for","498":"for","499":"for","500":"for","501":"for","503":"for","506":"for","508":"for","511":"for","512":"for","513":"for","514":"for","515":"for","516":"for","517":"for","522":"for","523":"for","524":"for","527":"against","530":"for","531":"for","532":"for","533":"for","534":"for","542":"for","543":"for","547":"against","548":"against","564":"for","576":"for","577":"for","580":"for","583":"abstention","585":"for","589":"abstention","615":"against","620":"against","621":"against","624":"against"};
+const G=[["ECOS","#77AA79",27,0,0,0],["RN","#313567",20,0,0,0],["LFI-NFP","#C00D0D",0,7,0,0],["DEM","#F07E26",5,0,0,1],["GDR","#830E21",4,0,2,0],["EPR","#7B4591",3,1,0,1],["SOC","#F5B4CE",5,0,0,0],["DR","#8CB0DC",1,0,0,0],["HOR","#B5E2F9",1,0,0,0]];
+const COL={for:"#14a37f",against:"#d9534b",abstention:"#d99b31",not_voting:"#d1d1d6"};
+const EMPTY="#ededef";
+const seatList=Object.entries(PLAN).map(([n,[x,y]])=>({n:+n,x,y,p:SEATS[n]})).sort((a,b)=>a.x-b.x);
+
+function hemi(el){
+  el.innerHTML='<svg viewBox="0 0 237 134" role="img" aria-label="Hémicycle : 66 pour, 8 contre, 2 abstentions, 2 non-votants">'+seatList.map(s=>`<circle cx="${s.x}" cy="${s.y}" r="1.85" fill="${s.p?COL[s.p]:EMPTY}"/>`).join('')+'</svg>';
+}
+document.querySelectorAll('[data-hemi]').forEach(hemi);
+
+const cols={for:2,against:3,abst:4};
+document.querySelectorAll('[data-chips]').forEach(el=>{
+  const k=cols[el.dataset.chips];
+  el.innerHTML=G.filter(g=>g[k]>0).sort((a,b)=>b[k]-a[k]).map(g=>`<span class="chip" style="--c:${g[1]}">${g[0]} <em>${g[k]}</em></span>`).join('');
+});
+
+const words=t=>t.split(/\s+/).filter(w=>/[\p{L}\p{N}]/u.test(w)).length;
+let maxC=0;
+document.querySelectorAll('#strip .cell').forEach(c=>{
+  const n=words(c.querySelector('.sl').innerText);maxC=Math.max(maxC,n);
+  c.querySelector('.wc').textContent=n+' mots.';
+});
+document.getElementById('maxCar').textContent=maxC+' mots';
+
+const caption=`Protéger nos forêts en encadrant les coupes rases : l’Assemblée nationale a adopté l’amendement n° 15 de Mme Panonacle à l’article premier (première lecture), le 3 décembre 2026.
+
+Adopté par 66 voix contre 8, 2 abstentions. 76 votants, 74 suffrages exprimés, 38 requis.
+
+Vote par groupe :
+Écologiste et Social : 27 pour
+Rassemblement National : 20 pour
+La France insoumise - NFP : 7 contre
+Les Démocrates : 5 pour, 1 non-votant
+Socialistes et apparentés : 5 pour
+Gauche Démocrate et Républicaine : 4 pour, 2 abstentions
+Ensemble pour la République : 3 pour, 1 contre, 1 non-votant
+Droite Républicaine : 1 pour
+Horizons & Indépendants : 1 pour
+
+Tu suivais ce texte ? Dis-le en commentaire.
+Le vote de chaque député : quivotequoi.org (lien en bio)
+Source : Assemblée nationale, scrutin public n° 10345
+
+#assembleenationale #forets #coupesrases #vote #depute`;
+document.getElementById('capCar').textContent=caption;
+document.querySelectorAll('[data-copy]').forEach(b=>b.addEventListener('click',async()=>{
+  try{await navigator.clipboard.writeText(document.getElementById(b.dataset.copy).textContent);b.textContent='Copiée';}catch(e){b.textContent='Copie refusée : sélectionnez le texte';}
+  setTimeout(()=>b.textContent='Copier la légende',2000);
+}));
+
+const strip=document.getElementById('strip');
+const step=d=>{const c=strip.querySelector('.cell');strip.scrollBy({left:d*(c.offsetWidth+18),behavior:'smooth'});};
+document.getElementById('prev').onclick=()=>step(-1);
+document.getElementById('next').onclick=()=>step(1);
+strip.tabIndex=0;
+strip.addEventListener('keydown',e=>{if(e.key==='ArrowRight')step(1);if(e.key==='ArrowLeft')step(-1);});
+
+/* ---- Réel ---- */
+const HOOK="Protéger nos forêts en encadrant les coupes rases".split(' ');
+document.getElementById('hook').innerHTML=HOOK.map(w=>`<span class="w">${w}</span>`).join(' ');
+const S=[
+ {d:4.4,screen:"« Voté à l’Assemblée », puis le libellé du dossier mot à mot",voice:"Le 3 décembre, les députés ont voté sur la proposition de loi « Protéger nos forêts en encadrant les coupes rases »."},
+ {d:3,screen:"« Amendement n° 15 », puis « Adopté » en tampon",voice:"L’amendement n° 15 est adopté…"},
+ {d:3.6,screen:"66 et 8 qui défilent, puis « 2 abstentions »",voice:"…par 66 voix contre 8, et 2 abstentions."},
+ {d:3.6,screen:"L’hémicycle se remplit de gauche à droite, « 76 votants »",voice:"76 députés ont pris part au vote."},
+ {d:4.8,screen:"Les pastilles de groupes apparaissent une à une",voice:"Pour : des députés de 8 groupes. Contre : 7 députés LFI-NFP et 1 député EPR."},
+ {d:3.6,screen:"« Le vote de chaque député », quivotequoi.org",voice:"Le vote de chaque député est sur quivotequoi.org."}
+];
+const starts=[];let acc=0;S.forEach(s=>{starts.push(acc);acc+=s.d;});const TOTAL=acc;
+const fmt=t=>{const s=Math.round(t*10)/10;return '0:'+String(Math.floor(s)).padStart(2,'0')+(s%1?','+Math.round(s%1*10):'');};
+const sb=document.getElementById('sb');
+sb.innerHTML=S.map((s,i)=>`<tr tabindex="0" data-i="${i}"><td>${fmt(starts[i])}–${fmt(starts[i]+s.d)}</td><td>${s.screen}</td><td>${s.voice}</td></tr>`).join('');
+document.getElementById('prog').innerHTML=S.map(()=>'<span><i></i></span>').join('');
+let maxR=0;
+const stage=document.getElementById('stage');
+const scs=[...stage.querySelectorAll('.sc')];
+const bars=[...stage.querySelectorAll('.prog i')];
+const rows=[...sb.querySelectorAll('tr')];
+const hookW=[...stage.querySelectorAll('#hook .w')];
+const rhC=[...document.querySelectorAll('#rh circle')];
+const reelChips=[...stage.querySelectorAll('[data-anim] .chip')];
+const voEl=document.getElementById('vo');
+const canSpeak='speechSynthesis' in window;
+const vBox=document.getElementById('voice');
+if(!canSpeak)vBox.parentElement.hidden=true;
+let t=0,playing=false,last=0,cur=-1,fresh=true;
+
+function speak(txt){
+  if(!canSpeak||!vBox.checked||!playing)return;
+  try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(txt);u.lang='fr-FR';u.rate=1.08;const v=speechSynthesis.getVoices().find(v=>v.lang&&v.lang.startsWith('fr'));if(v)u.voice=v;speechSynthesis.speak(u);}catch(e){}
+}
+function render(){
+  let i=S.length-1;while(i>0&&t<starts[i])i--;
+  const lt=t-starts[i];
+  if(i!==cur){cur=i;scs.forEach((s,k)=>s.classList.toggle('on',k===i));rows.forEach((r,k)=>r.classList.toggle('cur',k===i));voEl.textContent=S[i].voice;speak(S[i].voice);}
+  bars.forEach((b,k)=>b.style.width=(k<i?100:k>i?0:Math.min(100,lt/S[i].d*100))+'%');
+  if(i===0)hookW.forEach((w,k)=>w.classList.toggle('on',lt>0.35+k*0.28));
+  if(i===1)document.getElementById('stamp').classList.toggle('on',lt>0.9);
+  if(i===2){const f=Math.min(1,lt/1.6),e=1-(1-f)**3;document.getElementById('cFor').textContent=Math.round(66*e);document.getElementById('cAg').textContent=Math.round(8*e);document.getElementById('abs').classList.toggle('on',lt>2);}
+  if(i===3){const k=Math.floor(Math.min(1,lt/2.4)*rhC.length);rhC.forEach((c,j)=>{const s=seatList[j];c.setAttribute('fill',j<k&&s.p?COL[s.p]:EMPTY);});}
+  if(i===4)reelChips.forEach((c,k)=>{const on=lt>0.3+k*0.3;c.style.opacity=on?1:0;c.style.transform=on?'none':'translateY(2cqw)';});
+}
+function loop(now){
+  if(!playing)return;
+  t+=(now-last)/1000;last=now;
+  if(t>=TOTAL){t=TOTAL-0.01;playing=false;document.getElementById('play').textContent='Lire';}
+  render();if(playing)requestAnimationFrame(loop);
+}
+function play(){if(fresh||t>=TOTAL-0.02)t=0;fresh=false;playing=true;cur=-1;document.getElementById('play').textContent='Pause';last=performance.now();requestAnimationFrame(loop);}
+function pause(){playing=false;document.getElementById('play').textContent='Lire';if(canSpeak)speechSynthesis.cancel();}
+document.getElementById('play').onclick=()=>playing?pause():play();
+document.getElementById('again').onclick=()=>{t=0;cur=-1;play();};
+rows.forEach(r=>{const go=()=>{fresh=false;t=starts[+r.dataset.i]+0.01;cur=-1;if(playing){last=performance.now();}render();if(!playing){const i=+r.dataset.i;t=starts[i]+S[i].d-0.05;cur=-1;render();}};r.addEventListener('click',go);r.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();go();}});});
+
+// Mots par écran : texte de l'écran et de l'en-tête, hors pied de source.
+scs.forEach(s=>{const n=words(s.textContent);maxR=Math.max(maxR,n);});
+document.getElementById('maxReel').textContent=maxR+' mots';
+t=S[0].d-0.05;render();
+}
+</script>
+</body>
+</html>

@@ -1,35 +1,32 @@
-use axum::Json;
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
+use axum::Json;
 use chrono::Utc;
 
-use crate::AppState;
 use crate::api::dossier_group_actions_dto::DossierGroupActionsResponse;
 use crate::api::dto::{
-    CurateBody, DossierDetailDto, DossierDto, DossierListItemDto, DossierPageQuery,
-    DossierPageResponse, RecentActivityQuery, RecentDossiersResponse, RefreshQuery,
-    RefreshResponse, RegistryResponse, SuggestionsQuery, SuggestionsResponse,
+    DossierDetailDto, DossierDto, DossierListItemDto, DossierPageQuery, DossierPageResponse,
+    RecentActivityQuery, RecentDossiersResponse, RefreshQuery, RefreshResponse, RegistryResponse,
 };
 use crate::api::error::ApiError;
 use crate::api::text_brief_dto::{DossierBriefQuery, DossierBriefResponse};
-use crate::application::ports::dossier_repository::DossierCriteria;
+use crate::application::ports::dossier_repository::{DossierCriteria, DossierOrder};
 use crate::application::use_cases::browse_dossiers::{BrowseDossiers, DossierQuery};
-use crate::application::use_cases::browse_themes::BrowseThemes;
-use crate::application::use_cases::curate_dossier::CurateDossier;
 use crate::application::use_cases::fetch_recent_dossiers::FetchRecentDossiers;
 use crate::application::use_cases::get_dossier_brief::{GetDossierBrief, GetDossierBriefError};
 use crate::application::use_cases::get_dossier_detail::GetDossierDetail;
+use crate::application::use_cases::get_dossier_families::GetDossierFamilies;
 use crate::application::use_cases::get_dossier_group_actions::GetDossierGroupActions;
 use crate::application::use_cases::journaling::Journaling;
 use crate::application::use_cases::refresh_actor_registry::RefreshActorRegistry;
-use crate::application::use_cases::refresh_all::RefreshAll;
+use crate::application::use_cases::refresh_all::{RefreshAll, RefreshAllConfig};
 use crate::application::use_cases::refresh_dossier_group_summaries::RefreshDossierGroupSummaries;
 use crate::application::use_cases::refresh_dossiers::RefreshScope;
 use crate::application::use_cases::refresh_text_briefs::RefreshTextBriefs;
 use crate::application::use_cases::save_dossier::SaveDossier;
-use crate::application::use_cases::suggest_dossiers::SuggestDossiers;
 use crate::domain::dossier::DossierUid;
 use crate::infrastructure::config;
+use crate::AppState;
 
 pub async fn get_recent_dossiers(
     State(state): State<AppState>,
@@ -50,13 +47,14 @@ pub async fn get_recent_dossiers(
     }))
 }
 
-/// Liste paginée des dossiers, du plus récent au plus ancien. Les critères de
+/// Liste paginée des dossiers, par dernière activité ou dernier scrutin. Les critères de
 /// la requête restreignent l'affichage, jamais le contenu de la base.
 pub async fn browse_dossiers(
     State(state): State<AppState>,
     Query(params): Query<DossierPageQuery>,
 ) -> Result<Json<DossierPageResponse>, ApiError> {
-    let query = DossierQuery::new(params.page, params.per_page, DossierCriteria::from(&params));
+    let query = DossierQuery::new(params.page, params.per_page, DossierCriteria::from(&params))
+        .ordered_by(DossierOrder::from(&params));
     let uc = BrowseDossiers::new(
         state.dossier_repository.as_ref(),
         state.actor_repository.as_ref(),
@@ -78,6 +76,7 @@ pub async fn browse_dossiers(
             .into_iter()
             .map(DossierListItemDto::from)
             .collect(),
+        state_counts: page.state_counts.into(),
     }))
 }
 
@@ -99,8 +98,8 @@ pub async fn get_dossier_detail(
         .map_err(ApiError::internal)?
         .ok_or_else(|| ApiError::not_found("Dossier not found"))?;
 
-    let families = BrowseThemes::new(state.theme_repository.as_ref())
-        .families_of_dossier(uid.as_str())
+    let families = GetDossierFamilies::new(state.theme_repository.as_ref())
+        .execute(uid.as_str())
         .await
         .map_err(ApiError::internal)?;
 
@@ -116,6 +115,7 @@ pub async fn get_dossier_group_actions(
     let result = GetDossierGroupActions::new(
         state.dossier_group_actions_repository.as_ref(),
         state.dossier_summary_repository.as_ref(),
+        state.vote_explanation_repository.as_ref(),
     )
     .execute(&uid)
     .await
@@ -174,41 +174,6 @@ pub async fn save_dossier(
     Ok(StatusCode::NO_CONTENT)
 }
 
-pub async fn get_suggestions(
-    State(state): State<AppState>,
-    Query(params): Query<SuggestionsQuery>,
-) -> Result<Json<SuggestionsResponse>, ApiError> {
-    let uc = SuggestDossiers::new(state.dossier_repository.as_ref());
-
-    let dossiers = uc.execute(params.count).await.map_err(ApiError::internal)?;
-
-    let dtos: Vec<DossierDto> = dossiers.into_iter().map(DossierDto::from).collect();
-
-    Ok(Json(SuggestionsResponse {
-        count: dtos.len(),
-        suggestions: dtos,
-    }))
-}
-
-pub async fn curate_dossier(
-    State(state): State<AppState>,
-    Path(uid): Path<String>,
-    Json(body): Json<CurateBody>,
-) -> Result<StatusCode, ApiError> {
-    let uid = DossierUid::new(uid).map_err(ApiError::bad_request)?;
-
-    let uc = CurateDossier::new(state.dossier_repository.as_ref());
-
-    uc.execute(&uid, body.status).await.map_err(|e| match &e {
-        crate::application::use_cases::curate_dossier::CurateError::NotFound(_) => {
-            ApiError::not_found(e)
-        }
-        _ => ApiError::internal(e),
-    })?;
-
-    Ok(StatusCode::NO_CONTENT)
-}
-
 /// Rafraichit le referentiel puis les dossiers, dans cet ordre.
 ///
 /// Par defaut seuls les dossiers dont la source a bouge sont reecrits.
@@ -224,22 +189,25 @@ pub async fn refresh_dossiers(
         RefreshScope::Incremental
     };
 
-    let uc = RefreshAll::new(
-        state.actor_source.as_ref(),
-        state.actor_repository.as_ref(),
-        state.assembly_source.as_ref(),
-        state.dossier_repository.as_ref(),
-        state.scrutin_source.as_ref(),
-        state.scrutin_repository.as_ref(),
-        state.amendment_source.as_ref(),
-        state.amendment_repository.as_ref(),
-        state.amendment_citation_repository.as_ref(),
-        state.theme_repository.as_ref(),
-        state.theme_classifier.as_ref(),
-        config::theme_batch_per_refresh(),
-        config::amendment_batch_per_refresh(),
-        Journaling::to(state.ingestion_journal.as_ref(), Utc::now()),
-    );
+    let uc = RefreshAll::new(RefreshAllConfig {
+        actor_source: state.actor_source.as_ref(),
+        actor_repository: state.actor_repository.as_ref(),
+        assembly_source: state.assembly_source.as_ref(),
+        dossier_repository: state.dossier_repository.as_ref(),
+        decision_votes: state.decision_vote_repository.as_ref(),
+        scrutin_source: state.scrutin_source.as_ref(),
+        scrutin_repository: state.scrutin_repository.as_ref(),
+        amendment_source: state.amendment_source.as_ref(),
+        amendment_repository: state.amendment_repository.as_ref(),
+        citation_repository: state.amendment_citation_repository.as_ref(),
+        sitting_record_source: state.sitting_record_source.as_ref(),
+        vote_explanation_repository: state.vote_explanation_repository.as_ref(),
+        theme_repository: state.theme_repository.as_ref(),
+        theme_classifier: state.theme_classifier.as_ref(),
+        theme_batch: config::theme_batch_per_refresh(),
+        amendment_batch: config::amendment_batch_per_refresh(),
+        journaling: Journaling::to(state.ingestion_journal.as_ref(), Utc::now()),
+    });
 
     let outcome = uc
         .execute_with(scope, Utc::now().date_naive())
