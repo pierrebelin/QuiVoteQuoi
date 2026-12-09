@@ -33,14 +33,11 @@ pub mod link_scrutins_to_amendments;
 pub mod list_families;
 pub mod prepare_reel;
 pub mod propose_theme_families;
-<<<<<<< HEAD
 pub mod read_official_text;
-=======
 #[cfg(test)]
 pub mod candidate_fakes;
 #[cfg(test)]
 pub mod final_vote_fakes;
->>>>>>> origin/main
 pub mod refresh_actor_registry;
 pub mod refresh_all;
 pub mod refresh_amendments;

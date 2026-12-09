@@ -1,11 +1,8 @@
 use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 
-<<<<<<< HEAD
 use crate::api::official_text_html::readable_html;
-=======
 use crate::api::scrutin_dto::explanations_state_code;
->>>>>>> origin/main
 use crate::api::theme_dto::AssignedFamilyDto;
 use crate::application::use_cases::read_official_text::OfficialFullText;
 use crate::application::ports::final_vote_repository::GroupOption;

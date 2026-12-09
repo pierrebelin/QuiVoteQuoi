@@ -79,13 +79,12 @@ fn read_routes() -> Router<AppState> {
             get(final_vote_handlers::list_final_votes),
         )
         .route(
-<<<<<<< HEAD
             "/api/votes-finaux/{scrutin_uid}/texte",
             get(final_vote_handlers::get_official_text),
-=======
+        )
+        .route(
             "/api/votes-finaux/methode",
             get(final_vote_handlers::get_final_votes_method),
->>>>>>> origin/main
         )
         // Groupes parlementaires: liste et fiche. Un groupe repond a son
         // identifiant comme a son sigle, ancien ou courant (README.md §8.1).

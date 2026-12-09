@@ -538,7 +538,6 @@ body {
   color: color-mix(in oklab, var(--family-hue) 80%, var(--color-ink));
 }
 
-<<<<<<< HEAD
 /*
  * Texte intégral d'une version officielle (OfficialFullText). Le HTML arrive
  * sans la feuille de style de l'Assemblée : le site redonne la lecture d'un
@@ -587,9 +586,9 @@ body {
 }
 html[data-theme='dark'] .official-text img {
   filter: invert(1);
-=======
+}
+
 /* Même teinte, sans la vignette : l'icône seule, dans une étiquette de sujet. */
 .family-glyph {
   color: color-mix(in oklab, var(--family-hue) 80%, var(--color-ink));
->>>>>>> origin/main
 }

@@ -11,12 +11,9 @@ pub mod freshness_dto;
 pub mod group_dto;
 pub mod guide_dto;
 pub mod handlers;
-<<<<<<< HEAD
 pub mod official_text_html;
-=======
 pub mod law_progress_dto;
 pub mod reel_dto;
->>>>>>> origin/main
 pub mod routes;
 pub mod scrutin_dto;
 pub mod security;
