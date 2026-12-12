@@ -537,6 +537,16 @@ mod tests {
                 with_family: 0,
             })
         }
+
+        async fn official_text(
+            &self,
+            _scrutin_uid: &str,
+        ) -> Result<
+            Option<crate::application::ports::final_vote_repository::OfficialTextRecord>,
+            RepositoryError,
+        > {
+            Ok(None)
+        }
     }
 
     /// Vote numerote, d'un dossier ou sans, sur un article (pas un vote sur l'ensemble).

@@ -65,4 +65,14 @@ impl FinalVoteRepository for FakeFinalVotes {
     async fn totals(&self) -> Result<FinalVoteTotals, RepositoryError> {
         unreachable!()
     }
+
+    async fn official_text(
+        &self,
+        _scrutin_uid: &str,
+    ) -> Result<
+        Option<crate::application::ports::final_vote_repository::OfficialTextRecord>,
+        RepositoryError,
+    > {
+        unreachable!()
+    }
 }
