@@ -12,16 +12,39 @@ name: Reels
 # plusieurs heures ou saute ses crons. Les six passages programmés ci-dessous,
 # de 11 h 17 à 16 h 17 à Paris l'hiver, ne restent qu'en secours.
 # Le script ne continue qu'après 12 h à Paris et si les posts du jour manquent.
+#
+# Le samedi, le récap de la semaine (sujet `semaine`) : la semaine de la veille,
+# rendue par reels/scripts/semaine.mjs (titre et chiffres, jour par jour, textes
+# votés sur l'ensemble, grille « Qui a voté quoi », fin ; 3 à 10 images), hébergée
+# dans une Release `semaine-<date>`, programmée pour 10 h, sa story à 10 h 05,
+# étiquettes Buffer `post-semaine` et `story-semaine`. Une semaine sans scrutin
+# public ne publie rien ; sans vote sur l'ensemble, seulement les chiffres.
+# Déclencheur principal : le VPS, le samedi à 8 h 30 et 9 h 15 heure de Paris
+# (deploy/systemd/hemicycle-reels-semaine-dispatch.timer) ; les deux passages
+# programmés du samedi ci-dessous, 7 h 23 et 8 h 23 à Paris l'hiver, en secours,
+# le script ne continuant qu'après 8 h. Même chaîne que le post du jour pour le
+# reste : idempotence, plafond de Buffer, alerte `reels`, option remplacer.
+#
 # Les passages programmés ne tournent que si la variable de dépôt REELS_ACTIF
 # vaut `true`.
 
 on:
   schedule:
     - cron: '17 10-15 * * *'
+    # Récap de la semaine, le samedi (heure UTC) ; ce cron choisit le sujet `semaine` plus bas.
+    - cron: '23 6,7 * * 6'
   workflow_dispatch:
     inputs:
+      sujet:
+        description: 'Publication : carrousel du scrutin de la veille (jour) ou récap de la semaine de la veille (semaine)'
+        required: false
+        type: choice
+        options:
+          - jour
+          - semaine
+        default: jour
       date:
-        description: "Jour de publication (AAAA-MM-JJ), aujourd'hui à Paris par défaut ; le scrutin est celui de la veille"
+        description: "Jour de publication (AAAA-MM-JJ), aujourd'hui à Paris par défaut ; le scrutin, ou la semaine, est celui de la veille"
         required: false
         type: string
       dry_run:
@@ -30,7 +53,7 @@ on:
         type: boolean
         default: true
       remplacer:
-        description: "Remplacer : retire le carrousel et les stories du jour pas encore partis, puis rend et dépose à neuf"
+        description: "Remplacer : retire le carrousel et la story du sujet pas encore partis, puis rend et dépose à neuf"
         required: false
         type: boolean
         default: false
@@ -45,7 +68,7 @@ permissions:
 
 jobs:
   reel:
-    name: Carrousel du jour
+    name: ${{ (inputs.sujet == 'semaine' || github.event.schedule == '23 6,7 * * 6') && 'Récap de la semaine' || 'Carrousel du jour' }}
     if: github.event_name == 'workflow_dispatch' || vars.REELS_ACTIF == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -64,8 +87,9 @@ jobs:
       - name: Navigateur du rendu
         run: /usr/bin/google-chrome --version
 
-      - name: Préparer le carrousel
+      - name: Préparer la publication
         env:
+          SUJET: ${{ (inputs.sujet == 'semaine' || github.event.schedule == '23 6,7 * * 6') && 'semaine' || 'jour' }}
           PUBLIC_BASE_URL: ${{ secrets.PUBLIC_BASE_URL }}
           BUFFER_API_KEY: ${{ secrets.BUFFER_API_KEY }}
           BUFFER_INSTAGRAM_CHANNEL_ID: ${{ secrets.BUFFER_INSTAGRAM_CHANNEL_ID }}
@@ -82,7 +106,9 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: carrousel-${{ inputs.date || github.run_id }}
-          path: reels/out/carrousel-*/
+          name: ${{ (inputs.sujet == 'semaine' || github.event.schedule == '23 6,7 * * 6') && 'semaine' || 'carrousel' }}-${{ inputs.date || github.run_id }}
+          path: |
+            reels/out/carrousel-*/
+            reels/out/semaine-*/
           if-no-files-found: ignore
           retention-days: 14

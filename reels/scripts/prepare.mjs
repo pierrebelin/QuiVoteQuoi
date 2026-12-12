@@ -1,4 +1,5 @@
-// Publication Instagram du jour : le carrousel du scrutin de la veille et une story qui l'annonce.
+// Publication Instagram : le carrousel du scrutin de la veille et une story qui l'annonce (SUJET=jour, défaut),
+// ou le récap de la semaine et sa story, le samedi (SUJET=semaine, voir plus bas).
 // Porte horaire → posts Buffer du jour → retrait des brouillons périmés → images de la
 // Release `reel-<date>` réutilisées, ou rendues (`scripts/carrousel.mjs`) puis ajoutées →
 // posts manquants, programmés pour 18 h : Buffer les publie seul, l'éditeur peut les
@@ -12,9 +13,14 @@
 // la Release garde son nom `reel-<date>` pour l'idempotence des posts déjà déposés.
 // Toute erreur, dont un texte qui déborde d'une diapo, ouvre ou commente l'issue `reels`.
 //
+// SUJET=semaine : le récap de la semaine de la veille (`scripts/semaine.mjs`), 3 à 10 images programmées
+// pour 10 h et sa story à 10 h 05, dans la Release `semaine-<date>`, étiquettes `post-semaine` et
+// `story-semaine` ; même chaîne pour le reste (idempotence, plafond, alerte, remplacer). Semaine sans
+// scrutin public : rien n'est publié, sans alerte.
+//
 // Environnement : PUBLIC_BASE_URL, BUFFER_API_KEY, BUFFER_INSTAGRAM_CHANNEL_ID, GH_TOKEN,
 // GITHUB_REPOSITORY ; REEL_DATE (jour de publication AAAA-MM-JJ, aujourd'hui à Paris par
-// défaut), DRY_RUN=true, MANUAL=true (workflow_dispatch), REPLACE=true (remplacer les posts du jour pas encore partis) ; EDGE_PATH, navigateur du rendu.
+// défaut), SUJET (jour ou semaine), DRY_RUN=true, MANUAL=true (workflow_dispatch), REPLACE=true (remplacer les posts du jour pas encore partis) ; EDGE_PATH, navigateur du rendu.
 // En exécution à blanc sans BUFFER_API_KEY (essai local), Buffer n'est pas lu : tout est à déposer.
 
 import { execFileSync } from 'node:child_process'
@@ -25,35 +31,46 @@ import { bufferClient } from './buffer.mjs'
 
 const SCRIPTS = dirname(fileURLToPath(import.meta.url))
 const OUT = join(SCRIPTS, '..', 'out')
-const GENERATOR = join(SCRIPTS, 'carrousel.mjs')
 
-/**
- * Premier passage utile à 12 h 17, heure de Paris (Exécution programmée) : la passe
- * d'ingestion de minuit couvre déjà la veille, et les passages suivants, jusqu'à 16 h 17
- * l'hiver, rattrapent un cron que GitHub retarde ou saute avant 18 h.
- */
-const GATE_HOUR = 12
-/** Heure de publication du carrousel, à Paris. */
-const DUE_HOUR = 18
 /** Statuts Buffer d'un post du jour déjà pris en charge : rien à redéposer. */
 const HANDLED_STATUSES = ['draft', 'scheduled', 'sending', 'sent', 'error']
 /** Plafond de posts programmés par canal (Plafond de Buffer). */
 const SCHEDULED_CAP = 10
 const ALERT_LABEL = 'reels'
-/** Diapos du carrousel : 5 sur le scrutin, plus 0 à 3 (comprendre le vote, votes du jour), 8 au plus. */
-const MIN_SLIDES = 5
 /** Étiquette Buffer du carrousel. */
 const POST_TAG = 'post'
 /** Étiquette Buffer de la story. */
 const STORY_TAG = 'story'
-/** Sujet du jour, seul depuis le 09/12/2026 : étiquettes `post-scrutin` et `story-scrutin`. */
-const KIND = 'scrutin'
 /** La story part quelques minutes après le carrousel qu'elle annonce. */
 const STORY_DELAY_MINUTES = 5
 /** Étiquette des anciens Reels : seulement pour retirer leurs brouillons périmés. */
 const LEGACY_REEL_TAG = 'reel'
 
 const env = process.env
+
+/**
+ * Les deux sujets. `gate` : heure de Paris avant laquelle un passage programmé ne fait rien ; `due` : heure de
+ * publication ; `minSlides` : images d'un rendu complet ; `kind` : étiquettes Buffer `post-<kind>` et
+ * `story-<kind>` ; `lookup` : étiquettes qui retrouvent les posts déjà déposés (le quotidien garde `post` et
+ * `story`, que portent aussi ses posts d'avant le 09/12/2026) ; `release` : préfixe de la Release du jour.
+ */
+const SUBJECTS = {
+  jour: {
+    // Carrousel : 5 diapos sur le scrutin, plus 0 à 3 (comprendre le vote, votes du jour), 8 au plus.
+    // Premier passage programmé utile à 12 h 17 à Paris : la passe d'ingestion de minuit couvre déjà la veille,
+    // et les passages suivants, jusqu'à 16 h 17 l'hiver, rattrapent un cron que GitHub retarde ou saute avant 18 h.
+    generator: 'carrousel.mjs', meta: 'scrutin.json', out: 'carrousel', release: 'reel', kind: 'scrutin',
+    gate: 12, due: 18, minSlides: 5, lookup: { post: POST_TAG, story: STORY_TAG }, label: 'carrousel du jour',
+  },
+  semaine: {
+    // Récap : titre, jour par jour et fin, plus les textes votés sur l'ensemble et leur grille, 10 diapos au plus.
+    // Préparé à partir de 8 h 30, après la passe d'ingestion de 8 h 07 qui couvre la séance du vendredi.
+    generator: 'semaine.mjs', meta: 'semaine.json', out: 'semaine', release: 'semaine', kind: 'semaine',
+    gate: 8, due: 10, minSlides: 3, lookup: { post: `${POST_TAG}-semaine`, story: `${STORY_TAG}-semaine` }, label: 'récap de la semaine',
+  },
+}
+const subjectName = env.SUJET || 'jour'
+const subject = SUBJECTS[subjectName]
 const dryRun = env.DRY_RUN === 'true'
 const manual = env.MANUAL === 'true'
 /** REPLACE=true (à la main) : retire le carrousel et les stories du jour pas encore partis, puis rend et dépose à neuf. */
@@ -114,7 +131,7 @@ function closeAlert(date) {
   gh(['issue', 'close', existing])
 }
 
-const releaseTag = (date) => `reel-${date}`
+const releaseTag = (date) => `${subject.release}-${date}`
 
 /**
  * Post préparé pour `date` : un de ses médias vient de la Release du jour. La date de
@@ -173,7 +190,8 @@ function rendersOf(assets, date, pattern) {
 /** Ajoute des fichiers à la Release du jour, créée au besoin. */
 function uploadToRelease(date, files, notes) {
   if (releaseAssets(date) === null) {
-    gh(['release', 'create', releaseTag(date), ...files, '--title', `Carrousel du ${date}`, '--notes', notes, '--latest=false'])
+    const title = subjectName === 'semaine' ? `Récap de la semaine du ${date}` : `Carrousel du ${date}`
+    gh(['release', 'create', releaseTag(date), ...files, '--title', title, '--notes', notes, '--latest=false'])
   } else {
     gh(['release', 'upload', releaseTag(date), ...files, '--clobber'])
   }
@@ -192,7 +210,7 @@ function reusableRender(date) {
   const stories = rendersOf(assets, date, STORY_IMAGE_NAME)
   const captions = rendersOf(assets, date, CAPTION_NAME)
   const stamp = [...posts.keys()]
-    .filter((key) => posts.get(key).length >= MIN_SLIDES && stories.get(key)?.[0]?.index === '01' && captions.has(key))
+    .filter((key) => posts.get(key).length >= subject.minSlides && stories.get(key)?.[0]?.index === '01' && captions.has(key))
     .sort()
     .at(-1)
   if (stamp === undefined) return null
@@ -206,22 +224,22 @@ function reusableRender(date) {
 }
 
 /**
- * Rend le carrousel du scrutin de la veille (`scripts/carrousel.mjs`) ; `null` si
- * aucun scrutin ce jour-là. Un texte qui déborde arrête la chaîne : rien ne part
+ * Rend le carrousel du scrutin de la veille (`scripts/carrousel.mjs`) ou le récap de la semaine de la veille
+ * (`scripts/semaine.mjs`) ; `null` si aucun scrutin ce jour-là ou cette semaine. Un texte qui déborde arrête la chaîne : rien ne part
  * sans que l'éditeur ait vu l'image.
  */
 function renderCarousel(date, voteDate) {
-  const dir = join(OUT, `carrousel-${date}`)
+  const dir = join(OUT, `${subject.out}-${date}`)
   rmSync(dir, { recursive: true, force: true })
   try {
-    execFileSync(process.execPath, [GENERATOR, '--date', voteDate, '--out', dir, '--api', base], { stdio: 'inherit' })
+    execFileSync(process.execPath, [join(SCRIPTS, subject.generator), '--date', voteDate, '--out', dir, '--api', base], { stdio: 'inherit' })
   } catch (error) {
     if (error.status === 2) return null
     if (error.status === 3) throw new Error(`texte trop long pour une diapo, images à vérifier dans l'artefact du run`)
     throw error
   }
-  const scrutin = JSON.parse(readFileSync(join(dir, 'scrutin.json'), 'utf8'))
-  const slides = scrutin.slides ?? MIN_SLIDES
+  const scrutin = JSON.parse(readFileSync(join(dir, subject.meta), 'utf8'))
+  const slides = scrutin.slides ?? subject.minSlides
   const files = []
   const slide = (folder, index) => {
     const named = join(dir, folder, slideName(folder, date, index))
@@ -235,7 +253,7 @@ function renderCarousel(date, voteDate) {
   files.push(captionFile)
   const caption = readFileSync(captionFile, 'utf8').trim()
   if (dryRun) log(`Images : Release sautée (exécution à blanc), images en artefact du run.`)
-  else uploadToRelease(date, files, `Scrutin n° ${scrutin.number} du ${scrutin.date}`)
+  else uploadToRelease(date, files, subjectName === 'semaine' ? `Semaine du ${scrutin.monday}` : `Scrutin n° ${scrutin.number} du ${scrutin.date}`)
   const urls = (prefix) => Array.from({ length: slides }, (_, i) => assetUrl(date, slideName(prefix, date, i + 1)))
   return { postUrls: urls('post'), storyUrl: assetUrl(date, slideName('story', date, 1)), caption, scrutin }
 }
@@ -252,15 +270,16 @@ async function run() {
   const date = env.REEL_DATE || parisDate(now)
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error(`Date invalide : ${date}`)
   if (!base) throw new Error('PUBLIC_BASE_URL absent')
+  if (!subject) throw new Error(`Sujet inconnu : ${subjectName} (jour ou semaine)`)
   const offline = dryRun && !env.BUFFER_API_KEY
   const channelId = env.BUFFER_INSTAGRAM_CHANNEL_ID
   if (!channelId && !offline) throw new Error('Canal Buffer Instagram absent')
   const voteDate = shiftDay(date, -1)
-  log(`Publication du ${date}, scrutin du ${voteDate}${dryRun ? ' (exécution à blanc)' : ''}${manual ? ', lancée à la main' : ''}`)
+  log(`Publication du ${date}, ${subjectName === 'semaine' ? `récap de la semaine qui contient le ${voteDate}` : `scrutin du ${voteDate}`}${dryRun ? ' (exécution à blanc)' : ''}${manual ? ', lancée à la main' : ''}`)
 
   step = 'porte horaire'
-  if (!manual && parisHour(now) < GATE_HOUR) {
-    log(`Il est ${parisHour(now)} h à Paris, avant ${GATE_HOUR} h : rien à faire.`)
+  if (!manual && parisHour(now) < subject.gate) {
+    log(`Il est ${parisHour(now)} h à Paris, avant ${subject.gate} h : rien à faire.`)
     return
   }
 
@@ -282,8 +301,8 @@ async function run() {
     })
     return keepPreparedFor(date, posts, kind)
   }
-  const depositedPosts = await todayTagged(POST_TAG, 'Post')
-  const depositedStories = await todayTagged(STORY_TAG, 'Story')
+  const depositedPosts = await todayTagged(subject.lookup.post, 'Post')
+  const depositedStories = await todayTagged(subject.lookup.story, 'Story')
   if (replace) {
     step = 'remplacement des posts du jour'
     const deposited = [...depositedPosts, ...depositedStories]
@@ -300,7 +319,7 @@ async function run() {
   const postMissing = replace || depositedPosts.length === 0
   const storyMissing = replace || depositedStories.length === 0
   if (!postMissing && !storyMissing) {
-    log('Le carrousel et la story du jour sont déjà déposés.')
+    log(`Le ${subject.label} et sa story sont déjà déposés.`)
     closeAlert(date)
     return
   }
@@ -324,18 +343,27 @@ async function run() {
     }
   }
 
-  step = 'images du carrousel'
+  step = `images du ${subject.label}`
   mkdirSync(OUT, { recursive: true })
   const reused = dryRun || replace ? null : reusableRender(date)
   if (reused) log(`Images et légende déjà dans la Release ${releaseTag(date)} : réutilisées.`)
   const carousel = reused ?? renderCarousel(date, voteDate)
   if (!carousel) {
-    journal(`Publication du ${date} : aucun scrutin le ${voteDate}, rien à publier.`)
+    journal(`Publication du ${date} : aucun scrutin ${subjectName === 'semaine' ? `la semaine qui contient le ${voteDate}` : `le ${voteDate}`}, rien à publier.`)
     return
   }
+  const what = !carousel.scrutin
+    ? 'rendu de la Release'
+    : subjectName === 'semaine'
+      ? `semaine du ${carousel.scrutin.monday}, ${carousel.scrutin.slides} images`
+      : `scrutin n° ${carousel.scrutin.number} du ${carousel.scrutin.date}`
   journal(
-    `Publication du ${date} : ${carousel.scrutin ? `scrutin n° ${carousel.scrutin.number} du ${carousel.scrutin.date}` : 'rendu de la Release'}, carrousel ${postMissing ? 'à déposer' : 'déjà déposé'}, story ${storyMissing ? 'à déposer' : 'déjà déposée'}`,
+    `Publication du ${date} : ${what}, carrousel ${postMissing ? 'à déposer' : 'déjà déposé'}, story ${storyMissing ? 'à déposer' : 'déjà déposée'}`,
   )
+
+  if (carousel.scrutin?.pending?.length) {
+    journal(`Attention : jours pas encore publiés par l'Assemblée, montrés comme tels : ${carousel.scrutin.pending.join(', ')}`)
+  }
 
   step = 'plafond de Buffer'
   const needed = (postMissing ? 1 : 0) + (storyMissing ? 1 : 0)
@@ -344,15 +372,15 @@ async function run() {
     throw new Error(`plafond de ${SCHEDULED_CAP} posts programmés atteint sur Instagram (${scheduled.length} + ${needed}), aucun post déposé`)
   }
 
-  // Heure de 18 h déjà passée (lancement à la main en soirée) : un post programmé
+  // Heure de publication (18 h, 10 h pour la semaine) déjà passée (lancement à la main en soirée) : un post programmé
   // partirait aussitôt sans relecture ; il reste un brouillon que l'éditeur publie.
-  const due = parisTime(date, DUE_HOUR)
+  const due = parisTime(date, subject.due)
   const draft = due.getTime() <= Date.now()
   const deposited = draft ? 'Brouillon' : 'Programmé'
 
   step = 'dépôt du carrousel'
   if (postMissing) {
-    const tags = [POST_TAG, `${POST_TAG}-${KIND}`]
+    const tags = [POST_TAG, `${POST_TAG}-${subject.kind}`]
     if (dryRun) log(`Carrousel Instagram pour ${due.toISOString()} : sauté (exécution à blanc), ${carousel.postUrls.length} images, étiquettes ${tags.join(', ')}`)
     else {
       const id = await buffer.schedulePost({
@@ -370,7 +398,7 @@ async function run() {
 
   step = 'dépôt de la story'
   if (storyMissing) {
-    const storyTags = [STORY_TAG, `${STORY_TAG}-${KIND}`]
+    const storyTags = [STORY_TAG, `${STORY_TAG}-${subject.kind}`]
     const storyDue = new Date(due.getTime() + STORY_DELAY_MINUTES * 60_000).toISOString()
     if (dryRun) log(`Story pour ${storyDue} : sautée (exécution à blanc), étiquettes ${storyTags.join(', ')}`)
     else {
@@ -396,7 +424,7 @@ try {
   const message = error instanceof Error ? error.message : String(error)
   const date = env.REEL_DATE || parisDate(new Date())
   try {
-    alert(`Publication Instagram du ${date} non déposée, étape « ${step} » : ${message}.`)
+    alert(`Publication Instagram du ${date}${subjectName === 'semaine' ? ' (récap de la semaine)' : ''} non déposée, étape « ${step} » : ${message}.`)
   } catch (alertError) {
     console.error(`Alerte impossible : ${alertError instanceof Error ? alertError.message : alertError}`)
   }

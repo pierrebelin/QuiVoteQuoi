@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Récap de la semaine QuiVoteQuoi</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@700;800;900&family=Inter:wght@600;700;800&display=swap" rel="stylesheet">
+<style>
+/*COMMUN_CSS*/
+/* Récap de la semaine (semaine.mjs). */
+.wk{display:flex;align-items:baseline;gap:22px}
+.wk .huge{color:var(--navy)}
+.wk>span:not(.huge){font:800 44px/1.1 Inter}
+.r .wk>span:not(.huge){font-size:54px}
+.dup{display:flex;gap:16px;flex-wrap:wrap}
+.dup .pill{font-size:30px;padding:14px 20px}
+.r .dup .pill{font-size:36px;padding:16px 24px}
+.wsub{font:700 32px/1.3 Inter;color:var(--txt2)}
+.r .wsub{font-size:40px}
+.day{display:grid;grid-template-columns:170px 1fr;align-items:center;height:96px;gap:20px}
+.day b{font:800 34px/1 Inter;text-transform:capitalize;white-space:nowrap}
+.day .bx{display:flex;align-items:center;gap:16px}
+.day i{display:block;height:44px;border-radius:10px;background:var(--navy)}
+.day em{font:900 44px/1 'Inter Tight';font-style:normal}
+.day.off em{font:700 28px/1 Inter;color:var(--txt2)}
+.fv{display:grid;grid-template-columns:64px 1fr;gap:0 22px;padding:22px 0;border-top:3px solid #e1d6c0}
+.fv:first-child{border-top:0;padding-top:0}
+.fv .num{width:58px;height:58px;border-radius:50%;background:var(--navy);color:#fff;display:grid;place-items:center;font:900 32px/1 'Inter Tight'}
+.fv .num.plus{background:var(--txt2)}
+.fv .ft2{font:900 38px/1.1 'Inter Tight';letter-spacing:-.01em}
+.fv .jm{margin-top:12px;font-size:28px}
+.fv .jx{margin-top:8px;font-size:26px}
+.mx{display:grid;align-items:center;row-gap:6px;column-gap:14px}
+.mx .hdr{font:900 30px/1 'Inter Tight';text-align:center;color:var(--navy)}
+.mx .hdr span{display:inline-grid;place-items:center;width:46px;height:46px;border-radius:50%;background:var(--navy);color:#fff}
+.mx .lg{height:48px;border-radius:10px;background:#fff;box-shadow:0 0 0 2px rgba(23,35,63,.08);padding:5px 8px;display:flex;align-items:center;justify-content:center}
+.mx .lg img{width:100%;height:100%;object-fit:contain}
+.mx .lg.sans{color:#fff;font:900 22px/1 'Inter Tight';box-shadow:none}
+.mx .ab{font:800 28px/1 Inter;white-space:nowrap}
+.mx .c{justify-self:center;width:38px;height:38px;border-radius:50%}
+.mx .c.none{box-shadow:inset 0 0 0 3px #cfc4ad}
+.leg{display:flex;flex-wrap:wrap;gap:10px 22px;font:700 24px/1 Inter;color:var(--txt2);margin-top:16px}
+.leg span{display:inline-flex;align-items:center;gap:10px}
+.leg i{width:26px;height:26px;border-radius:50%;display:inline-block}
+.mxnote{font:700 24px/1.25 Inter;color:var(--txt2);margin-top:12px}
+</style>
+</head>
+<body>
+<div id="post"></div>
+<div id="story"></div>
+<script>
+/*COMMUN_JS*/
+{
+const D=/*DATA*/;
+let N;
+const hd=(r,n)=>`<div class="hd"><div class="brand"><span class="tile">${LOGO}</span><span>QuiVoteQuoi</span></div>${r?'':`<span class="cnt">${n}/${N}</span>`}</div>`;
+const ft=`<div class="ft"><span>Source : Assemblée nationale</span><b>quivotequoi.org</b></div>`;
+const dome=(top,inner)=>`<div class="dome" style="top:${top}px">${inner}${ft}</div>`;
+const titre=(lab,t,y=180,size=88)=>`<div class="top" style="top:${y}px">${lab?`<div class="lab">${esc(lab)}</div>`:''}<div class="t" style="font-size:${size}px">${t}</div></div>`;
+const PILL={adopté:'ad',rejeté:'rj'};
+
+/* Un vote sur l'ensemble : numéro, titre (2 lignes, mots entiers), issue et décompte, jour et familles. */
+const fvRow=f=>f.plus
+  ?`<div class="fv"><span class="num plus">+</span><div><div class="ft2">${esc(f.title)}</div><div class="jx">${esc(f.text)}</div></div></div>`
+  :`<div class="fv"><span class="num">${f.i}</span><div><div class="ft2" data-lines="2">${esc(f.title)}</div>
+   <div class="jm"><span class="pill ${PILL[f.outcome]??'nt'}">${esc(f.outcomeWord)}</span><span>${esc(f.counts)}</span></div>
+   <div class="jx" data-lines="1">${esc(f.text)}</div></div></div>`;
+
+/* Grille : une ligne par groupe, une colonne par texte, la position majoritaire publiée par l'Assemblée. */
+const grille=cols=>`<div class="mx" style="grid-template-columns:104px 112px repeat(${cols.length},1fr)">
+  <span></span><span></span>${cols.map(f=>`<span class="hdr"><span>${f.i}</span></span>`).join('')}
+  ${D.groups.map(g=>(g.logo?`<span class="lg"><img src="${g.logo}" alt=""></span>`:`<span class="lg sans" style="background:${esc(g.color||'#8d949a')}">${esc(g.abbrev)}</span>`)
+    +`<span class="ab">${esc(g.abbrev)}</span>`
+    +cols.map(f=>{const p=f.positions[g.abbrev];return p&&C[p]?`<span class="c" style="background:${C[p]}"></span>`:'<span class="c none"></span>';}).join('')).join('')}</div>
+  <div class="leg"><span><i style="background:${C.for}"></i>Pour</span><span><i style="background:${C.against}"></i>Contre</span><span><i style="background:${C.abstention}"></i>Abstention</span><span><i style="box-shadow:inset 0 0 0 3px #cfc4ad"></i>Aucun votant</span></div>
+  <div class="mxnote">Position majoritaire de chaque groupe, publiée par l'Assemblée</div>`;
+
+const S=[
+ (r,n)=>`<div class="sl ${r?'r':''}">${hd(r,n)}
+   <div class="top" style="top:${r?300:200}px">${r?'<div class="annonce">Nouveau post dans le fil</div>':''}<div class="lab">${esc(D.periode)}</div>
+    <div class="t" data-fit="dome" data-max="${r?124:104}">La semaine à l'Assemblée</div></div>
+   ${dome(r?900:640,`<div class="in" style="top:${r?220:170}px;gap:${r?34:26}px"><div class="wk"><span class="huge">${nb(D.totals.votes)}</span><span>${D.totals.votes>1?'scrutins<br>publics':'scrutin<br>public'}</span></div>
+    <div class="dup">${D.totals.pills.map(p=>`<span class="pill ${p.cls}">${esc(p.word)}</span>`).join('')}</div>
+    <div class="wsub">${esc(D.sousTitre)}</div></div>`)}</div>`,
+ (r,n)=>`<div class="sl">${hd(r,n)}${titre('Scrutins publics','Jour par jour')}
+   ${dome(400,`<div class="in" style="top:190px;gap:6px">${D.days.map(d=>`<div class="day${d.votes?'':' off'}"><b>${esc(d.label)}</b><span class="bx">${d.votes?`<i style="width:${(560*d.votes/D.maxDay).toFixed(1)}px"></i><em>${nb(d.votes)}</em>`:`<em>${esc(d.caption)}</em>`}</span></div>`).join('')}</div>`)}</div>`,
+ ...D.pages.map((rows,k)=>(r,n)=>`<div class="sl">${hd(r,n)}${titre(`Votes sur l'ensemble${D.pages.length>1?` · ${k+1}/${D.pages.length}`:''}`,'Les textes votés')}
+   ${dome(400,`<div class="in" style="top:150px;gap:0">${rows.map(fvRow).join('')}</div>`)}</div>`),
+ ...D.grilles.map((cols,k)=>(r,n)=>`<div class="sl">${hd(r,n)}${titre(`Sur les textes votés${D.grilles.length>1?` · ${k+1}/${D.grilles.length}`:''}`,'Qui a voté quoi',170)}
+   ${dome(350,`<div class="in" style="top:120px;gap:0">${grille(cols)}</div>`)}</div>`),
+ (r,n)=>`<div class="sl">${hd(r,n)}
+   <div class="top" style="top:200px;gap:30px"><div class="t">Le vote de<br>chaque député,<br><em>nom par nom</em></div>
+   <div class="url">quivotequoi.org</div><div class="bio">Lien en bio</div></div>
+   ${dome(880,`<svg class="fanbig" viewBox="0 0 200 116">${FAN}</svg>`)}</div>`
+];
+N=S.length;
+document.getElementById('post').innerHTML=S.map((f,i)=>f(false,i+1)).join('');
+/* Une seule story : la diapo titre en 9:16, qui annonce le carrousel du fil. */
+document.getElementById('story').innerHTML=S[0](true,1);
+window.ajuster=()=>ajusterDiapos(N);
+}
+</script>
+</body>
+</html>
