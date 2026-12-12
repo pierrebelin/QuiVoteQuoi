@@ -149,7 +149,7 @@ async function read(url) {
   return { text: /html/.test(response.headers.get('content-type') ?? '') ? visibleHtmlText(body) : body, raw: body }
 }
 
-const seed = spawnSync(process.execPath, [new URL('./seed-candidates-2027.mjs', import.meta.url).pathname, '--json'], {
+const seed = spawnSync(process.execPath, [fileURLToPath(new URL('./seed-candidates-2027.mjs', import.meta.url)), '--json'], {
   encoding: 'utf8',
   maxBuffer: 1 << 28,
 })
