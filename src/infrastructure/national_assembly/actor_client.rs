@@ -429,10 +429,53 @@ mod tests {
             .iter()
             .filter(|m| m.legislature() == 17)
             .count();
-        assert_eq!(of_17, 685);
+        // L'archive evolue (685 au 30/11/2026, 687 au 12/12/2026) : borne basse.
+        assert!(of_17 >= 685, "{of_17} mandats de la 17e");
+
+        let mandate = |uid: &str| {
+            registry
+                .mandates
+                .iter()
+                .find(|m| m.uid().as_str() == uid)
+                .unwrap_or_else(|| panic!("mandat {uid} absent"))
+        };
+
+        // Depute devenu ministre : cause de fin telle que publiee.
+        let to_government = mandate("PM842372");
+        assert_eq!(to_government.actor_uid().as_str(), "PA718674");
+        assert_eq!(to_government.legislature(), 17);
+        assert_eq!(
+            to_government.ended(),
+            chrono::NaiveDate::from_ymd_opt(2024, 10, 21)
+        );
+        assert_eq!(
+            to_government.end_cause(),
+            Some("Nomination comme membre du Gouvernement")
+        );
+
+        // Reprise du mandat a la sortie du Gouvernement : lien par uid.
+        let resumed = mandate("PM858386");
+        assert_eq!(resumed.actor_uid().as_str(), "PA718674");
+        assert_eq!(
+            resumed.resumed_mandate().map(|m| m.as_str()),
+            Some("PM842372")
+        );
+
+        // Depute remplace : le mandat du remplacant designe celui qu'il remplace.
+        let replacement = mandate("PM880221");
+        assert_eq!(replacement.actor_uid().as_str(), "PA794518");
+        assert_eq!(
+            replacement.resumed_mandate().map(|m| m.as_str()),
+            Some("PM849133")
+        );
+        assert!(replacement
+            .entry_cause()
+            .is_some_and(|c| c.starts_with("remplacement d") && c.contains("incompatibilit")));
+        assert!(mandate("PM849133").ended().is_some());
 
         // RM-05: fonctions de Bureau et de commissions permanentes (President, Vice-President).
-        assert_eq!(registry.functions.len(), 377);
+        // Meme evolution de l'archive (377 au 30/11/2026, 384 au 12/12/2026).
+        assert!(registry.functions.len() >= 377, "{} fonctions", registry.functions.len());
         let bodies: HashSet<&str> = registry
             .functions
             .iter()
