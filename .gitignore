@@ -38,3 +38,8 @@ todo/
 /reels/out/
 /reels/public/capture.png
 /reels/public/voix/
+instagram-du-jour/
+
+# Essais et générateur Instagram, gardés hors du dépôt
+/instagram-essais/
+/scripts/instagram/
