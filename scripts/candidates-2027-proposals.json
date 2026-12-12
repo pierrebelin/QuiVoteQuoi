@@ -424,6 +424,110 @@
     "sourcePublishedOn": null
   },
   {
+    "candidateId": "francois-ruffin",
+    "familyCode": "travail-emploi",
+    "excerpt": "Nous souhaitons mettre en place une garantie d’emploi civique pour les jeunes. Que tout jeune qui le souhaite, qui le demande, ait accès à un emploi civique, selon ses disponibilités : en semaine, le week-end, durant les vacances, sur toute une année… Au choix. Cet emploi serait rémunéré au Smic, minimum, et avec des cotisations retraites.",
+    "sourceUrl": "https://nouspresident.fr/redonner-aux-jeunes-les-clefs-de-leur-avenir/",
+    "sourceLabel": "Nous Président ! — Cahier « Redonner aux jeunes les clefs de leur avenir »",
+    "sourcePublishedOn": null
+  },
+  {
+    "candidateId": "francois-ruffin",
+    "familyCode": "education-culture",
+    "excerpt": "Nous souhaitons porter ce montant, pour les étudiants boursiers les plus précaires et n’habitant plus chez leurs parents, à hauteur du seuil de pauvreté à 50%, c’est-à-dire 1 114 €/mois.",
+    "sourceUrl": "https://nouspresident.fr/redonner-aux-jeunes-les-clefs-de-leur-avenir/",
+    "sourceLabel": "Nous Président ! — Cahier « Redonner aux jeunes les clefs de leur avenir »",
+    "sourcePublishedOn": null
+  },
+  {
+    "candidateId": "francois-ruffin",
+    "familyCode": "protection-sociale-retraites",
+    "excerpt": "C’est pourquoi nous souhaitons garantir à ces jeunes l’accès à une garantie jeune universelle et sans conditions. C’est-à-dire un revenu de solidarité active versé tous les mois, couplé à un accompagnement intensif.",
+    "sourceUrl": "https://nouspresident.fr/redonner-aux-jeunes-les-clefs-de-leur-avenir/",
+    "sourceLabel": "Nous Président ! — Cahier « Redonner aux jeunes les clefs de leur avenir »",
+    "sourcePublishedOn": null
+  },
+  {
+    "candidateId": "francois-ruffin",
+    "familyCode": "travail-emploi",
+    "excerpt": "Pour améliorer les revenus des jeunes étudiants, nous proposons donc d’harmoniser les conditions de rémunération et de cotisations des stages étudiants sur celles de l’apprentissage.",
+    "sourceUrl": "https://nouspresident.fr/redonner-aux-jeunes-les-clefs-de-leur-avenir/",
+    "sourceLabel": "Nous Président ! — Cahier « Redonner aux jeunes les clefs de leur avenir »",
+    "sourcePublishedOn": null
+  },
+  {
+    "candidateId": "francois-ruffin",
+    "familyCode": "logement",
+    "excerpt": "Pour répondre à ces tensions, nous fixons un objectif ambitieux de 200 000 places d’ici 2032 (150 000 étudiants dont 75 000 en complément du programme AGiLE et 50 000 jeunes actifs)",
+    "sourceUrl": "https://nouspresident.fr/redonner-aux-jeunes-les-clefs-de-leur-avenir/",
+    "sourceLabel": "Nous Président ! — Cahier « Redonner aux jeunes les clefs de leur avenir »",
+    "sourcePublishedOn": null
+  },
+  {
+    "candidateId": "francois-ruffin",
+    "familyCode": "institutions-vie-politique",
+    "excerpt": "Nous proposons de créer une Assemblée des Jeunesses, composée de 577 députés membres âgés de 16 à 25 ans, désignés par tirage au sort, selon des modalités garantissant la représentation de la diversité sociale, territoriale et des parcours de formation et d’emploi de la jeunesse française.",
+    "sourceUrl": "https://nouspresident.fr/redonner-aux-jeunes-les-clefs-de-leur-avenir/",
+    "sourceLabel": "Nous Président ! — Cahier « Redonner aux jeunes les clefs de leur avenir »",
+    "sourcePublishedOn": null
+  },
+  {
+    "candidateId": "francois-ruffin",
+    "familyCode": "institutions-vie-politique",
+    "excerpt": "Nous Président, les décisions technologiques structurantes seront confiées à des assemblées citoyennes.",
+    "sourceUrl": "https://nouspresident.fr/de-la-colonie-numerique-aux-souverainetes-numeriques/",
+    "sourceLabel": "Nous Président ! — Cahier « De la colonie numérique aux souverainetés numériques »",
+    "sourcePublishedOn": null
+  },
+  {
+    "candidateId": "francois-ruffin",
+    "familyCode": "travail-emploi",
+    "excerpt": "Nous Président, les salariés et leurs syndicats seront partie prenante des décisions technologiques qui transforment leur travail. Le déploiement d’un nouvel outil fera l’objet d’une négociation préalable et les représentants du personnel auront un véritable pouvoir de codécision.",
+    "sourceUrl": "https://nouspresident.fr/de-la-colonie-numerique-aux-souverainetes-numeriques/",
+    "sourceLabel": "Nous Président ! — Cahier « De la colonie numérique aux souverainetés numériques »",
+    "sourcePublishedOn": null
+  },
+  {
+    "candidateId": "francois-ruffin",
+    "familyCode": "numerique",
+    "excerpt": "Nous Président, nous mettrons fin à ce statut d’exception pour les data centers. Les maires et les conseils municipaux retrouveront l’intégralité de leur pouvoir d’urbanisme pour les projets qui engagent les ressources de leur territoire.",
+    "sourceUrl": "https://nouspresident.fr/de-la-colonie-numerique-aux-souverainetes-numeriques/",
+    "sourceLabel": "Nous Président ! — Cahier « De la colonie numérique aux souverainetés numériques »",
+    "sourcePublishedOn": null
+  },
+  {
+    "candidateId": "francois-ruffin",
+    "familyCode": "numerique",
+    "excerpt": "Pour toute démarche, chaque usager pourra effectivement choisir de s’adresser à un agent en chair et en os. L’IA pourra compléter l’accueil humain, jamais le remplacer.",
+    "sourceUrl": "https://nouspresident.fr/de-la-colonie-numerique-aux-souverainetes-numeriques/",
+    "sourceLabel": "Nous Président ! — Cahier « De la colonie numérique aux souverainetés numériques »",
+    "sourcePublishedOn": null
+  },
+  {
+    "candidateId": "francois-ruffin",
+    "familyCode": "environnement-energie",
+    "excerpt": "Nous Président, le gestionnaire de réseau électrique mettra en place des files d’attente prioritaires, pour que l’accès à la très haute tension soit garanti à l’industrie française et européenne, plutôt qu’aux data centers non stratégiques.",
+    "sourceUrl": "https://nouspresident.fr/de-la-colonie-numerique-aux-souverainetes-numeriques/",
+    "sourceLabel": "Nous Président ! — Cahier « De la colonie numérique aux souverainetés numériques »",
+    "sourcePublishedOn": null
+  },
+  {
+    "candidateId": "francois-ruffin",
+    "familyCode": "numerique",
+    "excerpt": "Nous Président, nous proposerons la création d’un laboratoire public de recherche de pointe en intelligence artificielle. Un budget d’un milliard d’euros par an permettrait de faire travailler une équipe de 500 personnes et d’orienter le tissu industriel par la commande publique.",
+    "sourceUrl": "https://nouspresident.fr/de-la-colonie-numerique-aux-souverainetes-numeriques/",
+    "sourceLabel": "Nous Président ! — Cahier « De la colonie numérique aux souverainetés numériques »",
+    "sourcePublishedOn": null
+  },
+  {
+    "candidateId": "francois-ruffin",
+    "familyCode": "economie-finances-publiques",
+    "excerpt": "Si une machine remplace massivement le travail humain, une contribution équivalente sera prélevée sur l’utilisation des algorithmes — abonnements logiciels, accès aux interfaces de programmation.",
+    "sourceUrl": "https://nouspresident.fr/de-la-colonie-numerique-aux-souverainetes-numeriques/",
+    "sourceLabel": "Nous Président ! — Cahier « De la colonie numérique aux souverainetés numériques »",
+    "sourcePublishedOn": null
+  },
+  {
     "candidateId": "bruno-retailleau",
     "familyCode": "pouvoir-achat",
     "excerpt": "Stabiliser le prix de l’électricité",
