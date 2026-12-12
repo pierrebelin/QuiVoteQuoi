@@ -60,8 +60,9 @@ export default function App() {
           >
             <Logo className="h-[30px] w-auto shrink-0" />
             <h1 className="text-base font-semibold tracking-[-0.01em] whitespace-nowrap">
-              QuiVote
-              <span className="text-accent">Quoi</span>
+              <span className="text-[var(--color-logo-blue)]">Qui</span>
+              <span>Vote</span>
+              <span className="text-[var(--color-logo-red)]">Quoi</span>
             </h1>
           </Link>
 

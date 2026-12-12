@@ -6,6 +6,7 @@ import { BottomSheet } from '../components/BottomSheet'
 import { Icon } from '../components/icons'
 import { CheckRow, FOCUS, SheetButton } from '../components/SheetControls'
 import { FamilyBadges } from '../components/ThemeBadges'
+import { OfficialFullText } from '../components/OfficialFullText'
 import {
   Button,
   Card,
@@ -335,6 +336,9 @@ function VoteRow({ vote, selected }: { vote: FinalVoteDto; selected: GroupDto[] 
               voir la source du rattachement
             </a>
           </p>
+          {vote.official_text.full_text_readable && (
+            <OfficialFullText scrutinUid={vote.scrutin_uid} />
+          )}
         </div>
       ) : (
         <p className="mt-3 text-[13px] text-ink-faint">

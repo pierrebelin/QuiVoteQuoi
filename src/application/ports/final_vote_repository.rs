@@ -2,7 +2,7 @@ use async_trait::async_trait;
 use chrono::NaiveDate;
 
 use crate::application::ports::theme_repository::AssignedFamily;
-use crate::domain::final_vote::OfficialTextVersion;
+use crate::domain::final_vote::{OfficialTextCapture, OfficialTextVersion};
 use crate::domain::scrutin::VoteTally;
 use crate::domain::theme::FamilyCode;
 
@@ -116,4 +116,18 @@ pub trait FinalVoteRepository: Send + Sync {
 
     /// Volumes de reference, filtre exclu.
     async fn totals(&self) -> Result<FinalVoteTotals, RepositoryError>;
+
+    /// Version rattachée au scrutin et sa copie figée, quand elle existe.
+    /// `None` : aucune version référencée pour ce scrutin. Une version sans
+    /// copie revient avec `capture` à `None`.
+    async fn official_text(
+        &self,
+        scrutin_uid: &str,
+    ) -> Result<Option<OfficialTextRecord>, RepositoryError>;
+}
+
+#[derive(Debug, Clone)]
+pub struct OfficialTextRecord {
+    pub version: OfficialTextVersion,
+    pub capture: Option<OfficialTextCapture>,
 }

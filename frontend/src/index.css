@@ -538,6 +538,56 @@ body {
   color: color-mix(in oklab, var(--family-hue) 80%, var(--color-ink));
 }
 
+/*
+ * Texte intégral d'une version officielle (OfficialFullText). Le HTML arrive
+ * sans la feuille de style de l'Assemblée : le site redonne la lecture d'un
+ * texte de loi (numéros d'article centrés et gras, alinéas espacés) sans la
+ * mise en page A4 d'origine. Les pastilles d'alinéa sont des PNG noirs : en
+ * thème sombre, elles sont inversées pour rester lisibles.
+ */
+.official-text {
+  font-size: 0.875rem;
+  line-height: 1.6;
+  color: var(--color-ink);
+}
+.official-text p {
+  margin: 0 0 0.5rem;
+}
+.official-text p.assnat9ArticleNum {
+  margin-top: 1.25rem;
+  text-align: center;
+  font-weight: 700;
+}
+.official-text p.assnatLoiTexte {
+  text-align: justify;
+}
+/*
+ * Deux sortes d'images : les pastilles d'alinéa (45 × 30) et les filets de
+ * la page de garde (≈ 570 × 6). Fixer une hauteur étirait les filets sur des
+ * milliers de pixels : seules les bornes max réduisent, chacune dans son sens.
+ */
+.official-text img {
+  display: inline-block;
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  max-height: 1.5rem;
+  margin-right: 0.375rem;
+  vertical-align: text-bottom;
+}
+.official-text table {
+  border-collapse: collapse;
+  margin: 0.5rem 0;
+}
+.official-text td,
+.official-text th {
+  border: 1px solid var(--color-line);
+  padding: 0.25rem 0.5rem;
+}
+html[data-theme='dark'] .official-text img {
+  filter: invert(1);
+}
+
 /* Même teinte, sans la vignette : l'icône seule, dans une étiquette de sujet. */
 .family-glyph {
   color: color-mix(in oklab, var(--family-hue) 80%, var(--color-ink));

@@ -6,10 +6,10 @@ use sqlx::{PgPool, Row};
 use super::{db, FINAL_VOTE_PREDICATE};
 use crate::application::ports::final_vote_repository::{
     FinalVoteFilter, FinalVotePage, FinalVoteRecord, FinalVoteRepository, FinalVoteTotals,
-    GroupOption, GroupTallyRecord, RepositoryError,
+    GroupOption, GroupTallyRecord, OfficialTextRecord, RepositoryError,
 };
 use crate::application::ports::theme_repository::AssignedFamily;
-use crate::domain::final_vote::OfficialTextVersion;
+use crate::domain::final_vote::{OfficialTextCapture, OfficialTextVersion};
 use crate::domain::scrutin::VoteTally;
 use crate::domain::theme::FamilyCode;
 
@@ -131,8 +131,24 @@ fn official_text_from_row(row: &sqlx::postgres::PgRow) -> Option<OfficialTextVer
         source_license: row.get("official_source_license"),
         source_metadata_fingerprint: row.get("official_source_metadata_fingerprint"),
         source_retrieved_at: row.get("official_source_retrieved_at"),
+        full_text_captured: row.get("official_full_text_captured"),
     })
 }
+
+/// Colonnes de la version officielle, communes à la liste et à la lecture
+/// intégrale. `s` est le scrutin, `fvtv` la version qui lui est rattachée.
+const OFFICIAL_TEXT_COLUMNS: &str = "fvtv.document_uid AS official_document_uid,
+                    fvtv.document_title AS official_document_title,
+                    fvtv.version_label AS official_version_label,
+                    fvtv.document_published_on AS official_document_published_on,
+                    fvtv.official_url AS official_document_url,
+                    fvtv.mapping_source_url AS official_mapping_source_url,
+                    fvtv.source_producer AS official_source_producer,
+                    fvtv.source_license AS official_source_license,
+                    fvtv.source_metadata_fingerprint AS official_source_metadata_fingerprint,
+                    fvtv.source_retrieved_at AS official_source_retrieved_at,
+                    EXISTS (SELECT 1 FROM final_vote_text_contents fvtc
+                            WHERE fvtc.scrutin_uid = s.uid) AS official_full_text_captured";
 
 #[async_trait]
 impl FinalVoteRepository for PgFinalVoteRepository {
@@ -150,16 +166,7 @@ impl FinalVoteRepository for PgFinalVoteRepository {
                     s.not_voting, s.voluntary_not_voting,
                     s.dossier_uid, s.dossier_label,
                     dt.text_key, dt.label AS text_label,
-                    fvtv.document_uid AS official_document_uid,
-                    fvtv.document_title AS official_document_title,
-                    fvtv.version_label AS official_version_label,
-                    fvtv.document_published_on AS official_document_published_on,
-                    fvtv.official_url AS official_document_url,
-                    fvtv.mapping_source_url AS official_mapping_source_url,
-                    fvtv.source_producer AS official_source_producer,
-                    fvtv.source_license AS official_source_license,
-                    fvtv.source_metadata_fingerprint AS official_source_metadata_fingerprint,
-                    fvtv.source_retrieved_at AS official_source_retrieved_at,
+                    {OFFICIAL_TEXT_COLUMNS},
                     count(*) OVER () AS total
              FROM scrutins s
              JOIN scrutin_debated_texts sdt ON sdt.scrutin_uid = s.uid
@@ -285,5 +292,40 @@ impl FinalVoteRepository for PgFinalVoteRepository {
             total: row.get("total"),
             with_family: row.get("with_family"),
         })
+    }
+
+    async fn official_text(
+        &self,
+        scrutin_uid: &str,
+    ) -> Result<Option<OfficialTextRecord>, RepositoryError> {
+        let sql = format!(
+            "SELECT {OFFICIAL_TEXT_COLUMNS},
+                    fvtc.content_url, fvtc.document_html, fvtc.content_fingerprint,
+                    fvtc.source_retrieved_at AS captured_at
+             FROM scrutins s
+             JOIN final_vote_text_versions fvtv ON fvtv.scrutin_uid = s.uid
+             LEFT JOIN final_vote_text_contents fvtc ON fvtc.scrutin_uid = s.uid
+             WHERE s.uid = $1"
+        );
+
+        let row = sqlx::query(&sql)
+            .bind(scrutin_uid)
+            .persistent(false)
+            .fetch_optional(&self.pool)
+            .await
+            .map_err(db)?;
+
+        Ok(row.and_then(|row| {
+            let version = official_text_from_row(&row)?;
+            let capture = row
+                .get::<Option<String>, _>("document_html")
+                .map(|document_html| OfficialTextCapture {
+                    content_url: row.get("content_url"),
+                    document_html,
+                    content_fingerprint: row.get("content_fingerprint"),
+                    captured_at: row.get("captured_at"),
+                });
+            Some(OfficialTextRecord { version, capture })
+        }))
     }
 }

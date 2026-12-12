@@ -101,6 +101,17 @@ export interface OfficialTextVersionDto {
   source_license: string
   source_metadata_fingerprint: string | null
   source_retrieved_at: string
+  /** Copie figée et licence qui permet la reproduction : texte intégral servi. */
+  full_text_readable: boolean
+}
+
+export interface OfficialFullTextDto {
+  version: OfficialTextVersionDto
+  content_url: string
+  content_fingerprint: string
+  captured_at: string
+  /** HTML nettoyé par le serveur, prêt à afficher. */
+  html: string
 }
 
 export interface FinalVoteListResponse {
