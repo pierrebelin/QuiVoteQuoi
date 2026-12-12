@@ -1,0 +1,17 @@
+[Unit]
+Description=QuiVoteQuoi — Recap de la semaine, deux declenchements le samedi avant 10 h
+Documentation=https://github.com/pierrebelin/QuiVoteQuoi
+
+[Timer]
+Unit=hemicycle-reels-semaine-dispatch.service
+
+# Heure de Paris quel que soit le fuseau du VPS. 8 h 30 : la passe d'ingestion
+# de 8 h 07 a couvert la seance du vendredi. 9 h 15 : filet si le premier
+# passage a echoue ; il ne redepose rien de deja programme.
+OnCalendar=Sat *-*-* 08:30:00 Europe/Paris
+OnCalendar=Sat *-*-* 09:15:00 Europe/Paris
+AccuracySec=1min
+# Pas de Persistent : apres une panne, le rattrapage se fait a la main.
+
+[Install]
+WantedBy=timers.target

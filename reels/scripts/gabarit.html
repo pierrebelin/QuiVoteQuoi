@@ -5,98 +5,23 @@
 <title>Carrousel QuiVoteQuoi</title>
 <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@700;800;900&family=Inter:wght@600;700;800&display=swap" rel="stylesheet">
 <style>
-:root{--navy:#16233f;--cream:#f4ecdc;--sand:#e8d9b8;--pour:#0b7a58;--rejet:#a32a22;--txt2:#2f3a55}
-*{box-sizing:border-box;margin:0}
-body{background:#fff;font-family:Inter,sans-serif}
-.sl{position:relative;overflow:hidden;width:1080px;height:1350px;background:var(--navy);color:#fff;margin-bottom:40px}
-.r{height:1920px}
-.adopte{background:var(--pour)}
-.rejete{background:var(--rejet)}
-.hd{position:absolute;top:60px;left:72px;right:72px;display:flex;justify-content:space-between;align-items:center;z-index:5}
-.r .hd{top:110px}
-.brand{display:flex;align-items:center;gap:18px;font:900 42px/1 'Inter Tight';letter-spacing:-.01em}
-.tile{width:74px;height:74px;border-radius:18px;background:var(--cream);display:grid;place-items:center}
-.tile svg{width:58px;height:34px}
-.cnt{font:800 34px/1 Inter;color:var(--sand)}
-.adopte .cnt,.adopte .lab{color:#cdeee2}
-.rejete .cnt,.rejete .lab{color:#f6d3cf}
-.top{position:absolute;left:72px;right:72px;z-index:3;display:flex;flex-direction:column;gap:26px}
-.lab{font:800 34px/1.15 Inter;letter-spacing:.06em;text-transform:uppercase;color:var(--sand)}
-.r .lab{font-size:40px}
-.t{font:900 104px/1.0 'Inter Tight';letter-spacing:-.02em;word-spacing:.12em;overflow-wrap:break-word;hyphens:manual}
-.t em{font-style:normal;color:var(--sand)}
-.dome{position:absolute;left:-40px;right:-40px;bottom:0;background:var(--cream);color:var(--navy);border-radius:50% 50% 0 0/180px 180px 0 0;z-index:2}
-.r .dome{border-radius:50% 50% 0 0/220px 220px 0 0}
-.in{position:absolute;left:112px;right:112px;display:flex;flex-direction:column;gap:22px}
-.ft{position:absolute;left:112px;right:112px;bottom:42px;display:flex;justify-content:space-between;gap:24px;font:700 28px/1.25 Inter;color:var(--txt2)}
-.ft b{color:var(--navy);font-weight:800;white-space:nowrap}
-.r .ft{bottom:80px;font-size:31px;flex-direction:column;gap:8px}
-.am{font:900 68px/1.05 'Inter Tight';letter-spacing:-.015em}
-.r .am{font-size:80px}
-.am2{font:700 38px/1.25 Inter;color:var(--txt2)}
-.r .am2{font-size:44px}
-.go{position:absolute;right:112px;bottom:130px;width:116px;height:116px;border-radius:50%;background:var(--navy);color:#fff;display:grid;place-items:center;font:800 58px/1 Inter}
-.huge{font:900 180px/.9 'Inter Tight';letter-spacing:-.035em}
-.r .huge{font-size:230px}
-.gauge{display:block;width:100%;height:auto}
-.gw{position:relative;align-self:center;width:820px}
-.r .gw{width:900px}
-.gin{position:absolute;left:0;right:0;bottom:0;text-align:center}
-.gin b{display:block;font:900 120px/.9 'Inter Tight';letter-spacing:-.03em;color:var(--pour)}
-.gin span{font:800 40px/1 Inter;color:var(--pour)}
-.r .gin b{font-size:140px}
-.rest{display:flex;justify-content:center;gap:14px 32px;font:800 40px/1.2 Inter;flex-wrap:wrap}
-.r .rest{font-size:46px}
-.rest span{display:inline-flex;align-items:center;gap:12px}
-.rest span::before{content:"";width:26px;height:26px;border-radius:50%;background:var(--c)}
-.note{text-align:center;font:700 28px/1.2 Inter;color:var(--txt2)}
-.hemi{width:720px;align-self:center}.r .hemi{width:100%}
-.hemi svg{width:100%;height:auto;display:block}
-.sec{display:flex;flex-direction:column}
-.sech{display:flex;justify-content:space-between;align-items:center;font:900 38px/1 'Inter Tight';text-transform:uppercase;letter-spacing:.02em;padding:10px 0 8px}
-.r .sech{font-size:46px;padding:14px 0 10px}
-.drow{display:grid;grid-template-columns:190px 1fr;align-items:center;height:46px}
-.r .drow{grid-template-columns:220px 1fr;height:60px}
-.drow .g,.trow .g{font:800 36px/1 Inter;white-space:nowrap}
-.r .drow .g,.r .trow .g{font-size:42px}
-.dots{display:flex;gap:5px}
-.dots i{width:22px;height:22px;border-radius:50%;background:var(--c);flex:none}
-.r .dots i{width:24px;height:24px}
-.trow{display:grid;grid-template-columns:180px 1fr 100px 112px 100px;align-items:center;gap:0 10px;height:52px}
-.r .trow{height:76px;grid-template-columns:200px 1fr 110px 124px 110px}
-.trow.h{height:40px;font:900 24px/1 'Inter Tight';text-transform:uppercase;letter-spacing:.02em}
-.r .trow.h{font-size:28px;height:50px}
-.trow.h span,.trow .n{text-align:right}
-.trow .n{font:900 38px/1 'Inter Tight'}
-.r .trow .n{font-size:44px}
-.bar{display:flex;height:30px;border-radius:6px;overflow:hidden;background:#e6dcc6}
-.bar i{height:100%}
-.url{align-self:flex-start;font:900 66px/1 'Inter Tight';letter-spacing:-.01em;background:var(--cream);color:var(--navy);padding:26px 38px;border-radius:24px}
-.r .url{font-size:78px}
-.bio{font:800 38px/1 Inter;color:var(--sand)}
-.fanbig{position:absolute;left:50%;width:520px;margin-left:-260px;bottom:110px}
-.r .fanbig{width:640px;margin-left:-320px;bottom:190px}
+/*COMMUN_CSS*/
 </style>
 </head>
 <body>
 <div id="post"></div>
 <div id="story"></div>
 <script>
+/*COMMUN_JS*/
 {
 const D=/*DATA*/;
-const FAN=`<path d="M 50.0 107.8 A 50 50 0 0 1 52.3 95.0 L 77.1 102.8 A 24 24 0 0 0 76.0 109.0 Z" fill="#16233f"/><path d="M 37.2 84.0 A 68 68 0 0 1 46.1 68.6 L 81.0 95.4 A 24 24 0 0 0 77.8 100.8 Z" fill="#16233f"/><path d="M 36.6 51.9 A 86 86 0 0 1 53.8 37.5 L 87.1 89.8 A 24 24 0 0 0 82.3 93.8 Z" fill="#16233f"/><path d="M 53.8 21.3 A 100 100 0 0 1 78.4 12.4 L 94.8 86.6 A 24 24 0 0 0 88.9 88.7 Z" fill="#c9b78f"/><path d="M 86.9 10.9 A 100 100 0 0 1 113.1 10.9 L 103.1 86.2 A 24 24 0 0 0 96.9 86.2 Z" fill="#c9b78f"/><path d="M 121.6 12.4 A 100 100 0 0 1 146.2 21.3 L 111.1 88.7 A 24 24 0 0 0 105.2 86.6 Z" fill="#c9b78f"/><path d="M 146.2 37.5 A 86 86 0 0 1 163.4 51.9 L 117.7 93.8 A 24 24 0 0 0 112.9 89.8 Z" fill="#9e3038"/><path d="M 153.9 68.6 A 68 68 0 0 1 162.8 84.0 L 122.2 100.8 A 24 24 0 0 0 119.0 95.4 Z" fill="#9e3038"/><path d="M 147.7 95.0 A 50 50 0 0 1 150.0 107.8 L 124.0 109.0 A 24 24 0 0 0 122.9 102.8 Z" fill="#9e3038"/>`;
-const LOGO=`<svg viewBox="0 0 200 116" aria-hidden="true">${FAN}</svg>`;
-const C={for:"#14a37b",against:"#c8372c",abstention:"#d9931a",not_voting:"#8e98ad"};
-const VIDE="#e1d6c0";
-const esc=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
-const nb=n=>n.toLocaleString('fr-FR');
 const T=D.tally;
-const pl=(n,s,p)=>`${nb(n)} ${n>1?p:s}`;
 const cls=D.outcome==='adopté'?'adopte':D.outcome==='rejeté'?'rejete':'';
 
-const hd=(r,n)=>`<div class="hd"><div class="brand"><span class="tile">${LOGO}</span><span>QuiVoteQuoi</span></div><span class="cnt">${n}/5</span></div>`;
-const ft=()=>`<div class="ft"><span>Source : Assemblée nationale · scrutin n° ${esc(D.number)}</span><b>quivotequoi.org</b></div>`;
-const dome=(top,inner)=>`<div class="dome" style="top:${top}px">${inner}${ft()}</div>`;
+let N;
+const hd=(r,n)=>`<div class="hd"><div class="brand"><span class="tile">${LOGO}</span><span>QuiVoteQuoi</span></div>${r?"":`<span class="cnt">${n}/${N}</span>`}</div>`;
+const ft=(src)=>`<div class="ft"><span>Source : Assemblée nationale${src?'':` · scrutin n° ${esc(D.number)}`}</span><b>quivotequoi.org</b></div>`;
+const dome=(top,inner,src)=>`<div class="dome" style="top:${top}px">${inner}${ft(src)}</div>`;
 
 const pt=(cx,cy,R,a)=>[(cx+R*Math.cos(a)).toFixed(1),(cy-R*Math.sin(a)).toFixed(1)];
 function gaugeSvg(){
@@ -112,72 +37,66 @@ const restItems=(withFor)=>[
   T.abst?`<span style="--c:${C.abstention}">${pl(T.abst,'abst.','abst.')}</span>`:'',
   T.nv?`<span style="--c:${C.not_voting}">${pl(T.nv,'non-votant','non-votants')}</span>`:'',
 ].join('');
-const gauge=()=>`<div class="gw"><svg class="gauge" viewBox="0 0 800 400">${gaugeSvg()}</svg><div class="gin"><b>${nb(T.for)}</b><span>pour</span></div></div>`;
+const gauge=(petit)=>`<div class="gw${petit?' petit':''}"><svg class="gauge" viewBox="0 0 800 400">${gaugeSvg()}</svg><div class="gin"><b>${nb(T.for)}</b><span>pour</span></div></div>`;
 const hemi=()=>`<div class="hemi"><svg viewBox="0 0 237 134">${D.seats.map(([x,y,p])=>`<circle cx="${x}" cy="${y}" r="2" fill="${p?C[p]:VIDE}"/>`).join('')}</svg></div>`;
 
-/* Par groupe : un point par voix tant que ça tient, sinon un tableau avec barre empilée. */
-const POS=[['for','Pour','var(--pour)'],['against','Contre','#c8372c'],['abstention','Abstention','#b97a0e']];
-const KEY={for:'for',against:'against',abstention:'abst'};
+/* Par groupe : une ligne par groupe (logo, sigle), une barre à la longueur de ses votants, coupée
+   par position, et au bout ses chiffres en couleur, dans l'ordre de la barre ; la légende en tête nomme les couleurs.
+   Groupes rangés par position majoritaire (pour, contre, abstention), puis par nombre de votants. */
+const POS=[['for','pour','var(--pour)','for'],['against','contre','#c8372c','against'],['abst','abst.','#b97a0e','abstention']];
 function groupes(r){
-  const sections=POS.map(([p,lab,col])=>({p,lab,col,tot:T[KEY[p]],rows:D.groups.filter(g=>g[KEY[p]]>0).map(g=>[g.abbrev,g[KEY[p]]]).sort((a,b)=>b[1]-a[1])})).filter(s=>s.tot>0);
-  const nrows=sections.reduce((s,x)=>s+x.rows.length,0);
-  const max=Math.max(0,...sections.flatMap(s=>s.rows.map(x=>x[1])));
-  const capRows=r?16:11, capDots=r?24:24;
-  if(nrows<=capRows&&max<=capDots){
-    return sections.map(s=>`<div class="sec"><div class="sech" style="color:${s.col}"><span>${s.lab}</span><span>${nb(s.tot)}</span></div>${s.rows.map(([g,n])=>`<div class="drow"><span class="g">${esc(g)}</span><span class="dots" style="--c:${C[s.p]}">${'<i></i>'.repeat(n)}</span></div>`).join('')}</div>`).join('');
-  }
-  const gs=D.groups.filter(g=>g.for+g.against+g.abst>0).sort((a,b)=>(b.for+b.against+b.abst)-(a.for+a.against+a.abst));
-  const big=Math.max(...gs.map(g=>g.for+g.against+g.abst));
-  const head=`<div class="trow h"><span></span><span></span><span style="color:var(--pour)">Pour</span><span style="color:#c8372c">Contre</span><span style="color:#b97a0e">Abst.</span></div>`;
+  const tous=D.groups.map(g=>({...g,tot:g.for+g.against+g.abst}));
+  const gs=tous.filter(g=>g.tot>0)
+    .map(g=>({...g,maj:POS.reduce((m,[p],k)=>g[p]>g[POS[m][0]]?k:m,0)}))
+    .sort((a,b)=>a.maj-b.maj||b.tot-a.tot);
+  const absents=tous.filter(g=>g.tot===0).map(g=>g.abbrev);
+  const big=Math.max(...gs.map(g=>g.tot));
   /* Hauteur de ligne : ce qui reste sous le dôme, partagé entre les groupes. */
-  const hRow=Math.min(r?72:52,Math.floor((r?880:690)/(gs.length+1)));
-  return '<div>'+head+gs.map(g=>{const tot=g.for+g.against+g.abst;const w=100*tot/big;
-    return `<div class="trow" style="height:${hRow}px"><span class="g">${esc(g.abbrev)}</span><span class="bar" style="width:${Math.max(w,1.5)}%">${[['for',g.for],['against',g.against],['abstention',g.abst]].map(([p,n])=>n?`<i style="width:${100*n/tot}%;background:${C[p]}"></i>`:'').join('')}</span><span class="n" style="color:var(--pour)">${g.for?nb(g.for):''}</span><span class="n" style="color:#c8372c">${g.against?nb(g.against):''}</span><span class="n" style="color:#b97a0e">${g.abst?nb(g.abst):''}</span></div>`;}).join('')+'</div>';
+  const h=Math.min(r?104:84,Math.floor((r?1060:(absents.length?610:690))/gs.length));
+  const leg=`<div class="gleg">${[['Pour','for'],['Contre','against'],['Abstention','abstention']].map(([l,c])=>`<span><i style="background:${C[c]}"></i>${l}</span>`).join('')}</div>`;
+  return '<div class="gl">'+leg+gs.map((g,i)=>{
+    const logo=g.logo?`<span class="glogo"><img src="${g.logo}" alt=""></span>`:`<span class="glogo sans" style="background:${esc(g.color||'#8d949a')}">${esc(g.abbrev)}</span>`;
+        const chiffres=POS.map((x,k)=>({k,n:g[x[0]],c:x[2]})).filter(x=>x.n>0).map(x=>`<span class="gn" style="--c:${x.c}">${nb(x.n)}</span>`).join('<span class="gsep">·</span>');
+    const bar=`<span class="gbar" style="width:calc((100% - 230px) * ${(g.tot/big).toFixed(4)})">${POS.map(([q,,,c])=>g[q]?`<i style="width:${100*g[q]/g.tot}%;background:${C[c]}"></i>`:'').join('')}</span>`;
+    return `<div class="grow${i&&g.maj!==gs[i-1].maj?' sep':''}" style="--h:${h}px">${logo}<span class="gname">${esc(g.abbrev)}</span><span class="gvote">${bar}${chiffres}</span></div>`;
+  }).join('')+(absents.length?`<div class="gabs">N'ont pas pris part au vote : ${absents.map(esc).join(', ')}</div>`:'')+'</div>';
 }
 
+const jour=x=>`<div class="jr"><div class="jt" data-lines="2">${esc(x.title)}</div>${x.pill||x.counts?`<div class="jm">${x.pill?`<span class="pill ${x.pill.cls}">${esc(x.pill.word)}</span>`:''}${x.counts?`<span>${esc(x.counts)}</span>`:''}</div>`:''}${x.text?`<div class="jx" data-lines="1">${esc(x.text)}</div>`:''}</div>`;
 const S=[
- r=>`<div class="sl ${r?'r':''}">${hd(r,1)}
-   <div class="top" style="top:${r?300:200}px"><div class="lab">${esc(D.dateLabel)}${D.kindLabel?' · '+esc(D.kindLabel):''}</div>
+ (r,n)=>`<div class="sl ${r?'r':''}">${hd(r,n)}
+   <div class="top" style="top:${r?300:200}px">${r?`<div class="annonce">Nouveau post dans le fil</div>`:""}<div class="lab">${esc(D.dateLabel)}${D.kindLabel?' · '+esc(D.kindLabel):''}</div>
     <div class="t" data-fit="dome" data-max="${r?124:104}">${esc(D.title)}</div></div>
    ${dome(r?1190:860,`<div class="in" style="top:${r?240:180}px"><div class="am" data-fit="${r?260:150}" data-max="${r?76:68}">${esc(D.item)}</div>${D.itemSub?`<div class="am2">${esc(D.itemSub)}</div>`:''}</div>${r?'':'<div class="go">→</div>'}`)}</div>`,
- r=>`<div class="sl ${r?'r':''} ${cls}">${hd(r,2)}
+ ...(D.amendement?[(r,n)=>`<div class="sl ${r?'r':''}">${hd(r,n)}
+   <div class="top" style="top:${r?280:180}px"><div class="lab">${esc(D.item)}${D.amendement.target?' · '+esc(D.amendement.target):''}</div><div class="t" style="font-size:${r?104:80}px">Ce que propose l'amendement</div></div>
+   ${dome(r?720:480,`<div class="in" style="top:${r?190:140}px;gap:${r?30:22}px"><div class="qt" data-lines="${r?12:9}">« ${esc(D.amendement.text)} »</div><div class="qby">Exposé sommaire de l'amendement, par ${esc(D.amendement.author)}${D.amendement.cosign?` et ${pl(D.amendement.cosign,'cosignataire','cosignataires')}`:''}</div></div>`)}</div>`,]:[]),
+ (r,n)=>`<div class="sl ${r?'r':''} ${cls}">${hd(r,n)}
    <div class="top" style="top:${r?300:190}px"><div class="lab">${esc(D.item)}</div><div class="huge">${esc(D.outcomeWord)}</div></div>
-   ${dome(r?760:545,`<div class="in" style="top:${r?250:200}px;gap:${r?44:26}px">${gauge()}<div class="rest">${restItems(false)}</div></div>`)}</div>`,
- r=>`<div class="sl ${r?'r':''}">${hd(r,3)}
+   ${dome(r?760:545,`<div class="in" style="top:${r?250:D.notes.length?160:200}px;gap:${r?44:D.notes.length?18:26}px">${gauge(!r&&D.notes.length)}<div class="rest">${restItems(false)}</div>${D.notes.map(x=>`<div class="note">${esc(x)}</div>`).join('')}</div>`)}</div>`,
+ (r,n)=>`<div class="sl ${r?'r':''}">${hd(r,n)}
    <div class="top" style="top:${r?300:190}px"><div class="t" style="font-size:${r?124:100}px"><em>${pl(D.voters,'député','députés')}</em><br>${D.voters>1?'ont voté':'a voté'}</div></div>
    ${dome(r?660:460,`<div class="in" style="top:${r?220:190}px;gap:${r?44:24}px">${hemi()}<div class="rest">${restItems(true)}</div>${D.offPlan?`<div class="note">${pl(D.offPlan,'vote sans siège connu, non placé','votes sans siège connu, non placés')}</div>`:''}</div>`)}</div>`,
- r=>`<div class="sl ${r?'r':''}">${hd(r,4)}
+ (r,n)=>`<div class="sl ${r?'r':''}">${hd(r,n)}
    <div class="top" style="top:${r?300:180}px"><div class="t" style="font-size:${r?116:88}px">Par groupe</div></div>
    ${dome(r?560:330,`<div class="in" style="top:${r?200:140}px;gap:${r?18:6}px">${groupes(r)}</div>`)}</div>`,
- r=>`<div class="sl ${r?'r':''}">${hd(r,5)}
+ ...(D.explications.length?[(r,n)=>`<div class="sl ${r?'r':''}">${hd(r,n)}
+   <div class="top" style="top:${r?280:180}px"><div class="lab">Explications de vote en séance</div><div class="t" style="font-size:${r?104:80}px">Pourquoi ils ont voté ainsi</div></div>
+   ${dome(r?620:480,`<div class="in" style="top:${r?170:140}px;gap:0">${D.explications.map(x=>`<div class="qb"><div class="qh"><span class="pill ${({for:'ad',against:'rj',abstention:'ab'})[x.position]??'nt'}">${({for:'Pour',against:'Contre',abstention:'Abstention'})[x.position]??esc(x.position)}</span><span>${esc(x.name)}${x.group?' · '+esc(x.group):''}</span></div><div class="qs" data-lines="${(r?[12,6,3]:[9,5,3])[D.explications.length-1]}">« ${esc(x.text)} »</div></div>`).join('')}</div>`)}</div>`,]:[]),
+ ...D.day.pages.map((rows,k)=>(r,n)=>`<div class="sl ${r?'r':''}">${hd(r,n)}
+   <div class="top" style="top:${r?280:180}px"><div class="lab">${esc(D.day.label)}</div><div class="t" style="font-size:${r?116:88}px">${k?'Et aussi':esc(D.day.title)}</div></div>
+   ${dome(r?580:400,`<div class="in" style="top:${r?170:130}px;gap:0">${rows.map(jour).join('')}</div>`,true)}</div>`),
+ (r,n)=>`<div class="sl ${r?'r':''}">${hd(r,n)}
    <div class="top" style="top:${r?330:200}px;gap:${r?40:30}px"><div class="t">Le vote de<br>chaque député,<br><em>nom par nom</em></div>
    <div class="url">quivotequoi.org</div><div class="bio">Lien en bio</div></div>
    ${dome(r?1330:880,`<svg class="fanbig" viewBox="0 0 200 116">${FAN}</svg>`)}</div>`
 ];
-document.getElementById('post').innerHTML=S.map(f=>f(false)).join('');
-document.getElementById('story').innerHTML=S.map(f=>f(true)).join('');
+N=S.length;
+document.getElementById('post').innerHTML=S.map((f,i)=>f(false,i+1)).join('');
+/* Une seule story : la diapo titre en 9:16, qui annonce le carrousel du fil. */
+document.getElementById('story').innerHTML=S[0](true,1);
 
-/* Titres longs : la taille baisse jusqu'à tenir dans la hauteur réservée. */
-window.ajuster=()=>{
-  const trop=[];
-  document.querySelectorAll('[data-fit]').forEach(e=>{
-    /* « dome » : la place qui reste entre le haut du titre et le dôme. */
-    const lim=e.dataset.fit==='dome'
-      ?e.closest('.sl').querySelector('.dome').getBoundingClientRect().top-e.getBoundingClientRect().top-30
-      :+e.dataset.fit;
-    let s=+e.dataset.max;e.style.fontSize=s+'px';
-    while(e.scrollHeight>lim&&s>44){s-=2;e.style.fontSize=s+'px';}
-    if(e.scrollHeight>lim)trop.push('trop long : '+e.textContent.slice(0,60));
-  });
-  /* Contrôle : rien ne doit déborder de sa diapo. */
-  document.querySelectorAll('.sl').forEach((sl,i)=>{
-    const q=s=>sl.querySelector(s)?.getBoundingClientRect();
-    const top=q('.top'),dome=q('.dome'),inn=q('.in'),f=q('.ft');
-    if(top&&dome&&top.bottom>dome.top-10)trop.push(`${i<5?'post':'story'} ${i%5+1} : le titre touche le dôme`);
-    if(inn&&f&&inn.bottom>f.top-16)trop.push(`${i<5?'post':'story'} ${i%5+1} : le contenu touche la source`);
-  });
-  return trop;
-};
+window.ajuster=()=>ajusterDiapos(N);
 }
 </script>
 </body>
