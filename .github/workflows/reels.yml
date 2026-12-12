@@ -3,8 +3,9 @@ name: Reels
 # Publication Instagram du jour : le carrousel du scrutin de la veille (heure de
 # Paris) qui a réuni le plus de votants, rendu par reels/scripts/carrousel.mjs
 # dans un Chrome sans écran, hébergé dans une Release `reel-<date>`, puis déposé
-# dans Buffer : un carrousel de 5 images programmé pour 18 h et ses 5 diapos en
-# stories quelques minutes après ; une alerte `reels` en cas d'échec. Un jour
+# dans Buffer : un carrousel de 5 à 8 images (5 sur le scrutin, « comprendre le vote », les autres
+# votes du jour en format court) programmé pour 18 h et une story qui l'annonce
+# quelques minutes après ; une alerte `reels` en cas d'échec. Un jour
 # sans scrutin la veille ne publie rien. Plus de Reel vidéo depuis le 09/12/2026.
 # Déclencheur principal : le VPS, à 12 h 30 et 14 h 30 heure de Paris
 # (deploy/systemd/hemicycle-reels-dispatch.timer), car GitHub retarde de
@@ -28,6 +29,11 @@ on:
         required: false
         type: boolean
         default: true
+      remplacer:
+        description: "Remplacer : retire le carrousel et les stories du jour pas encore partis, puis rend et dépose à neuf"
+        required: false
+        type: boolean
+        default: false
 
 concurrency:
   group: reels
@@ -68,6 +74,7 @@ jobs:
           REEL_DATE: ${{ inputs.date }}
           DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
           MANUAL: ${{ github.event_name == 'workflow_dispatch' }}
+          REPLACE: ${{ github.event_name == 'workflow_dispatch' && inputs.remplacer }}
           EDGE_PATH: /usr/bin/google-chrome
         run: node scripts/prepare.mjs
 

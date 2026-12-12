@@ -1,20 +1,20 @@
-// Publication Instagram du jour : le carrousel du scrutin de la veille et ses stories.
+// Publication Instagram du jour : le carrousel du scrutin de la veille et une story qui l'annonce.
 // Porte horaire → posts Buffer du jour → retrait des brouillons périmés → images de la
 // Release `reel-<date>` réutilisées, ou rendues (`scripts/carrousel.mjs`) puis ajoutées →
 // posts manquants, programmés pour 18 h : Buffer les publie seul, l'éditeur peut les
 // corriger ou les retenir d'ici là.
 //
 // Sujet : le scrutin de la veille (heure de Paris) qui a réuni le plus de votants,
-// égalité départagée par le plus petit numéro (README §2). Un carrousel de 5 images 4:5
-// à 18 h, puis les mêmes 5 diapos en 9:16, une story Buffer par image, dans l'ordre,
-// quelques minutes après. Jour sans scrutin la veille : rien n'est publié, sans alerte.
+// égalité départagée par le plus petit numéro (README §2). Un carrousel de 5 à 8 images 4:5
+// (5 sur le scrutin, puis les autres votes du jour en format court) à 18 h, puis une seule story,
+// la diapo titre en 9:16 qui annonce le post, quelques minutes après. Jour sans scrutin la veille : rien n'est publié, sans alerte.
 // Depuis le 09/12/2026 la chaîne ne produit plus de Reel vidéo (Remotion, voix, musique) ;
 // la Release garde son nom `reel-<date>` pour l'idempotence des posts déjà déposés.
 // Toute erreur, dont un texte qui déborde d'une diapo, ouvre ou commente l'issue `reels`.
 //
 // Environnement : PUBLIC_BASE_URL, BUFFER_API_KEY, BUFFER_INSTAGRAM_CHANNEL_ID, GH_TOKEN,
 // GITHUB_REPOSITORY ; REEL_DATE (jour de publication AAAA-MM-JJ, aujourd'hui à Paris par
-// défaut), DRY_RUN=true, MANUAL=true (workflow_dispatch) ; EDGE_PATH, navigateur du rendu.
+// défaut), DRY_RUN=true, MANUAL=true (workflow_dispatch), REPLACE=true (remplacer les posts du jour pas encore partis) ; EDGE_PATH, navigateur du rendu.
 // En exécution à blanc sans BUFFER_API_KEY (essai local), Buffer n'est pas lu : tout est à déposer.
 
 import { execFileSync } from 'node:child_process'
@@ -40,15 +40,15 @@ const HANDLED_STATUSES = ['draft', 'scheduled', 'sending', 'sent', 'error']
 /** Plafond de posts programmés par canal (Plafond de Buffer). */
 const SCHEDULED_CAP = 10
 const ALERT_LABEL = 'reels'
-/** Diapos du carrousel, reprises une à une en story. */
-const SLIDES = 5
+/** Diapos du carrousel : 5 sur le scrutin, plus 0 à 3 (comprendre le vote, votes du jour), 8 au plus. */
+const MIN_SLIDES = 5
 /** Étiquette Buffer du carrousel. */
 const POST_TAG = 'post'
-/** Étiquette Buffer des stories. */
+/** Étiquette Buffer de la story. */
 const STORY_TAG = 'story'
 /** Sujet du jour, seul depuis le 09/12/2026 : étiquettes `post-scrutin` et `story-scrutin`. */
 const KIND = 'scrutin'
-/** Les stories partent après le carrousel, une par minute, dans l'ordre des diapos. */
+/** La story part quelques minutes après le carrousel qu'elle annonce. */
 const STORY_DELAY_MINUTES = 5
 /** Étiquette des anciens Reels : seulement pour retirer leurs brouillons périmés. */
 const LEGACY_REEL_TAG = 'reel'
@@ -56,6 +56,8 @@ const LEGACY_REEL_TAG = 'reel'
 const env = process.env
 const dryRun = env.DRY_RUN === 'true'
 const manual = env.MANUAL === 'true'
+/** REPLACE=true (à la main) : retire le carrousel et les stories du jour pas encore partis, puis rend et dépose à neuf. */
+const replace = env.REPLACE === 'true'
 const base = (env.PUBLIC_BASE_URL ?? '').replace(/\/$/, '')
 
 const log = (message) => console.log(message)
@@ -180,7 +182,7 @@ function uploadToRelease(date, files, notes) {
 /* ------------------------------------------------------------------ images */
 
 /**
- * Rendu complet le plus récent de la Release : 5 diapos post, 5 diapos story et la
+ * Rendu complet le plus récent de la Release : N diapos post, la diapo story n° 1 et la
  * légende de la même marque. La légende est relue de la Release : un nouveau passage
  * reprend exactement le carrousel déjà rendu.
  */
@@ -190,14 +192,14 @@ function reusableRender(date) {
   const stories = rendersOf(assets, date, STORY_IMAGE_NAME)
   const captions = rendersOf(assets, date, CAPTION_NAME)
   const stamp = [...posts.keys()]
-    .filter((key) => posts.get(key).length === SLIDES && stories.get(key)?.length === SLIDES && captions.has(key))
+    .filter((key) => posts.get(key).length >= MIN_SLIDES && stories.get(key)?.[0]?.index === '01' && captions.has(key))
     .sort()
     .at(-1)
   if (stamp === undefined) return null
   const caption = gh(['release', 'download', releaseTag(date), '--pattern', captions.get(stamp)[0].name, '--output', '-'])
   return {
     postUrls: posts.get(stamp).map((file) => assetUrl(date, file.name)),
-    storyUrls: stories.get(stamp).map((file) => assetUrl(date, file.name)),
+    storyUrl: assetUrl(date, stories.get(stamp)[0].name),
     caption: caption.trim(),
     scrutin: null,
   }
@@ -219,36 +221,28 @@ function renderCarousel(date, voteDate) {
     throw error
   }
   const scrutin = JSON.parse(readFileSync(join(dir, 'scrutin.json'), 'utf8'))
+  const slides = scrutin.slides ?? MIN_SLIDES
   const files = []
-  for (const [folder, prefix] of [['post', 'post'], ['story', 'story']]) {
-    for (let index = 1; index <= SLIDES; index++) {
-      const named = join(dir, folder, slideName(prefix, date, index))
-      renameSync(join(dir, folder, `${index}.png`), named)
-      files.push(named)
-    }
+  const slide = (folder, index) => {
+    const named = join(dir, folder, slideName(folder, date, index))
+    renameSync(join(dir, folder, `${index}.png`), named)
+    files.push(named)
   }
+  for (let index = 1; index <= slides; index++) slide('post', index)
+  slide('story', 1)
   const captionFile = join(dir, captionName(date))
   renameSync(join(dir, 'legende.txt'), captionFile)
   files.push(captionFile)
   const caption = readFileSync(captionFile, 'utf8').trim()
   if (dryRun) log(`Images : Release sautée (exécution à blanc), images en artefact du run.`)
   else uploadToRelease(date, files, `Scrutin n° ${scrutin.number} du ${scrutin.date}`)
-  const urls = (prefix) => Array.from({ length: SLIDES }, (_, i) => assetUrl(date, slideName(prefix, date, i + 1)))
-  return { postUrls: urls('post'), storyUrls: urls('story'), caption, scrutin }
+  const urls = (prefix) => Array.from({ length: slides }, (_, i) => assetUrl(date, slideName(prefix, date, i + 1)))
+  return { postUrls: urls('post'), storyUrl: assetUrl(date, slideName('story', date, 1)), caption, scrutin }
 }
 
 function journal(line) {
   log(line)
   if (env.GITHUB_STEP_SUMMARY) appendFileSync(env.GITHUB_STEP_SUMMARY, `${line}\n`)
-}
-
-/** Numéro de diapo (1 à 5) d'une story déposée, lu sur le nom de son image. */
-function storyIndex(post) {
-  for (const asset of post.assets ?? []) {
-    const match = STORY_IMAGE_NAME.exec(asset.source?.split('/').at(-1) ?? '')
-    if (match) return Number(match[3])
-  }
-  return null
 }
 
 /* --------------------------------------------------------------------- run */
@@ -288,11 +282,25 @@ async function run() {
     })
     return keepPreparedFor(date, posts, kind)
   }
-  const postMissing = (await todayTagged(POST_TAG, 'Post')).length === 0
-  const depositedStories = new Set((await todayTagged(STORY_TAG, 'Story')).map(storyIndex))
-  const storiesMissing = Array.from({ length: SLIDES }, (_, i) => i + 1).filter((index) => !depositedStories.has(index))
-  if (!postMissing && storiesMissing.length === 0) {
-    log('Le carrousel et les stories du jour sont déjà déposés.')
+  const depositedPosts = await todayTagged(POST_TAG, 'Post')
+  const depositedStories = await todayTagged(STORY_TAG, 'Story')
+  if (replace) {
+    step = 'remplacement des posts du jour'
+    const deposited = [...depositedPosts, ...depositedStories]
+    const gone = deposited.filter((post) => !['draft', 'scheduled'].includes(post.status))
+    if (gone.length) throw new Error(`remplacement refusé : ${gone.length} post(s) du jour déjà partis ou en cours (${gone.map((p) => p.status).join(', ')})`)
+    for (const post of deposited) {
+      if (dryRun) log(`Remplacement : ${post.id} (${post.status}, ${post.dueAt}) serait retiré (exécution à blanc)`)
+      else {
+        await buffer.deletePost(post.id)
+        log(`Remplacement : ${post.id} (${post.status}, ${post.dueAt}) retiré`)
+      }
+    }
+  }
+  const postMissing = replace || depositedPosts.length === 0
+  const storyMissing = replace || depositedStories.length === 0
+  if (!postMissing && !storyMissing) {
+    log('Le carrousel et la story du jour sont déjà déposés.')
     closeAlert(date)
     return
   }
@@ -318,7 +326,7 @@ async function run() {
 
   step = 'images du carrousel'
   mkdirSync(OUT, { recursive: true })
-  const reused = dryRun ? null : reusableRender(date)
+  const reused = dryRun || replace ? null : reusableRender(date)
   if (reused) log(`Images et légende déjà dans la Release ${releaseTag(date)} : réutilisées.`)
   const carousel = reused ?? renderCarousel(date, voteDate)
   if (!carousel) {
@@ -326,11 +334,11 @@ async function run() {
     return
   }
   journal(
-    `Publication du ${date} : ${carousel.scrutin ? `scrutin n° ${carousel.scrutin.number} du ${carousel.scrutin.date}` : 'rendu de la Release'}, carrousel ${postMissing ? 'à déposer' : 'déjà déposé'}, stories à déposer : ${storiesMissing.join(', ') || 'aucune'}`,
+    `Publication du ${date} : ${carousel.scrutin ? `scrutin n° ${carousel.scrutin.number} du ${carousel.scrutin.date}` : 'rendu de la Release'}, carrousel ${postMissing ? 'à déposer' : 'déjà déposé'}, story ${storyMissing ? 'à déposer' : 'déjà déposée'}`,
   )
 
   step = 'plafond de Buffer'
-  const needed = (postMissing ? 1 : 0) + storiesMissing.length
+  const needed = (postMissing ? 1 : 0) + (storyMissing ? 1 : 0)
   const scheduled = offline ? [] : await buffer.posts(organizationId, { channelIds: [channelId], status: ['scheduled'] }, SCHEDULED_CAP)
   if (scheduled.length + needed > SCHEDULED_CAP) {
     throw new Error(`plafond de ${SCHEDULED_CAP} posts programmés atteint sur Instagram (${scheduled.length} + ${needed}), aucun post déposé`)
@@ -360,26 +368,24 @@ async function run() {
     }
   }
 
-  step = 'dépôt des stories'
-  const storyTags = [STORY_TAG, `${STORY_TAG}-${KIND}`]
-  const storyTagIds = dryRun ? [] : await buffer.ensureTags(organizationId, storyTags, knownTags)
-  for (const index of storiesMissing) {
-    const storyDue = new Date(due.getTime() + (STORY_DELAY_MINUTES + index - 1) * 60_000).toISOString()
-    if (dryRun) {
-      log(`Story ${index}/${SLIDES} pour ${storyDue} : sautée (exécution à blanc), étiquettes ${storyTags.join(', ')}`)
-      continue
+  step = 'dépôt de la story'
+  if (storyMissing) {
+    const storyTags = [STORY_TAG, `${STORY_TAG}-${KIND}`]
+    const storyDue = new Date(due.getTime() + STORY_DELAY_MINUTES * 60_000).toISOString()
+    if (dryRun) log(`Story pour ${storyDue} : sautée (exécution à blanc), étiquettes ${storyTags.join(', ')}`)
+    else {
+      const id = await buffer.schedulePost({
+        channelId,
+        service: 'instagram',
+        text: 'Nouveau post',
+        imageUrls: [carousel.storyUrl],
+        dueAt: storyDue,
+        tagIds: await buffer.ensureTags(organizationId, storyTags, knownTags),
+        draft,
+        story: true,
+      })
+      log(`${deposited} : story pour ${storyDue}, ${id}`)
     }
-    const id = await buffer.schedulePost({
-      channelId,
-      service: 'instagram',
-      text: `Story ${index}/${SLIDES}`,
-      imageUrls: [carousel.storyUrls[index - 1]],
-      dueAt: storyDue,
-      tagIds: storyTagIds,
-      draft,
-      story: true,
-    })
-    log(`${deposited} : story ${index}/${SLIDES} pour ${storyDue}, ${id}`)
   }
   closeAlert(date)
 }
