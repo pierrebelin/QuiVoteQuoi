@@ -119,15 +119,17 @@ const candidates = [
     proposals: [
       {
         familyCode: 'economie-finances-publiques',
-        excerpt: 'L’objectif est clair : zéro déficit en 10 ans maximum.',
-        sourceUrl: 'https://attalpresident.fr/programme/dette-de-letat',
-        sourceLabel: 'Attal Président — Dette de l’État',
+        excerpt: 'Atteindre l\'équilibre des comptes publics en dix ans, en 2037.',
+        sourceUrl: 'https://attalpresident.fr/programme/mesures/zero-deficit-2037',
+        sourceLabel: 'Attal Président — Mesure annoncée : Zéro déficit public en 2037',
+        sourcePublishedOn: '2026-07-03',
       },
       {
         familyCode: 'travail-emploi',
-        excerpt: 'Simplifier notre droit, réformer le code du travail pour en faire une constitution du travail avec les grands principes et donner ensuite plus de liberté au dialogue social pour fixer l’organisation du travail.',
-        sourceUrl: 'https://attalpresident.fr/programme/travail-salaires',
-        sourceLabel: 'Attal Président — Travail & salaires',
+        excerpt: 'Une Constitution du travail de quelques pages, écrite par les partenaires sociaux, qui fixe les grands principes et renvoie le reste à la négociation.',
+        sourceUrl: 'https://attalpresident.fr/programme/mesures/constitution-du-travail',
+        sourceLabel: 'Attal Président — Mesure annoncée : Remplacer le Code du travail par une Constitution du travail',
+        sourcePublishedOn: '2026-08-27',
       },
     ],
   },
@@ -155,13 +157,9 @@ const candidates = [
     declarationSourceUrl: 'https://lesecologistes.fr/posts/4DGpyusxBAU4xQPexfncsx/marine-tondelier-designee-pour-representer-les-ecologistes-a-l-election-presidentielle',
     declarationSourceLabel: 'Les Écologistes — Désignation pour l’élection présidentielle',
     officialSiteUrl: 'https://marinetondelier.fr/',
-    programUrl: 'https://lesecologistes.fr/document/3N4JsAEmq6vsx42IITGNZa/vdef-programme-1.pdf',
-    // Désigné comme programme le 13/11/2026. marinetondelier.fr/programme-2027 y mène par la page
-    // lesecologistes.fr/share/page/6ImK65GKUnvibm33WGkjkj/projet ; lesecologistes.fr refuse les
-    // lectures automatiques (Cloudflare) : extraits à vérifier à la main.
-    officialDocuments: [
-      { url: 'https://lesecologistes.fr/document/3N4JsAEmq6vsx42IITGNZa/vdef-programme-1.pdf', linkedFrom: 'https://marinetondelier.fr/programme-2027' },
-    ],
+    // Programme des Écologistes (557 mesures), hébergé sur le site depuis décembre 2026 et lié
+    // depuis marinetondelier.fr/programme-2027.
+    programUrl: 'https://marinetondelier.fr/s/Programme-2027.pdf',
     organization: {
       id: 'les-ecologistes',
       label: 'Les Écologistes',
@@ -284,48 +282,6 @@ const candidates = [
       sourceLabel: 'juan-branco.fr — « Le mouvement citoyen des Ruches porte cette candidature déclarée »',
     },
     proposals: [],
-  },
-  {
-    id: 'francois-ruffin',
-    displayName: 'François Ruffin',
-    declaredOn: '2026-01-26',
-    declarationSourceUrl: 'https://francoisruffin.fr/je-suis-candidat-a-la-presidence-de-la-republique-francaise/',
-    declarationSourceLabel: 'francoisruffin.fr — « Je suis candidat à la présidence de la République française » (journal de 20h de TF1, 26 janvier 2026)',
-    officialSiteUrl: 'https://nouspresident.fr/',
-    programUrl: 'https://nouspresident.fr/notre-programme/',
-    organization: {
-      id: 'debout',
-      label: 'Debout !',
-      officialUrl: 'https://debout.fr/',
-      sourceUrl: 'https://debout.fr/notre-mouvement/',
-      sourceLabel: 'Debout ! — Notre mouvement, « une plateforme nationale présidée par François Ruffin »',
-    },
-    proposals: [
-      {
-        familyCode: 'travail-emploi',
-        excerpt: 'Nous construirons un « statut des travailleurs essentiels » pour les femmes de ménage, AVS, caristes, agriculteurs et tous les autres qui ont tenu le pays debout pendant le Covid : avec salaires, carrières, horaires et une retraite avancée.',
-        sourceUrl: 'https://nouspresident.fr/notre-programme/',
-        sourceLabel: 'Nous Président ! — Notre programme, cahier 01 « Pour les travailleurs essentiels »',
-      },
-      {
-        familyCode: 'institutions-vie-politique',
-        excerpt: 'Nous mettrons fin aux intérêts personnels liés aux fonctions présidentielles et de ministre. Nos successeurs n’auront plus la liberté de fixer eux-mêmes leur salaire : nous rendrons obligatoire la cohérence du salaire du Président de la République avec l’échelle des salaires.',
-        sourceUrl: 'https://nouspresident.fr/separation-argent-etat/',
-        sourceLabel: 'Nous Président ! — Cahier « Pour une séparation de l’argent et de l’État »',
-      },
-      {
-        familyCode: 'agriculture-alimentation',
-        excerpt: 'Le paysan ne travaillera plus à perte et le citoyen ne mangera plus à l’aveugle. Le juste prix dans les champs, la confiance dans les assiettes : en 2032, la terre nourrit ceux qui la cultivent !',
-        sourceUrl: 'https://nouspresident.fr/notre-programme/',
-        sourceLabel: 'Nous Président ! — Notre programme, cahier 04 « Pour une exception agriculturelle française »',
-      },
-      {
-        familyCode: 'environnement-energie',
-        excerpt: 'Notre projet consiste donc à mettre, à grande échelle, le travail au service d’une reconstruction écologique de la société.',
-        sourceUrl: 'https://nouspresident.fr/travaillisme-ecologique/',
-        sourceLabel: 'Nous Président ! — Cahier « Face au chantier du siècle : pour un travaillisme écologique »',
-      },
-    ],
   },
   {
     id: 'francois-asselineau',
@@ -526,42 +482,6 @@ const candidates = [
     ],
   },
   {
-    id: 'karim-bouamrane',
-    displayName: 'Karim Bouamrane',
-    declaredOn: '2026-06-09',
-    declarationSourceUrl: 'https://karimbouamrane2027.org/manifeste.html',
-    declarationSourceLabel: 'Karim Bouamrane 2027 — Le manifeste : « Je suis candidat à la présidence de la République »',
-    officialSiteUrl: 'https://karimbouamrane2027.org/',
-    programUrl: 'https://karimbouamrane2027.org/manifeste.html',
-    organization: null,
-    proposals: [
-      {
-        familyCode: 'justice-securite',
-        excerpt: 'Une France humaine, c’est une France qui protège. Une France où chacun peut se sentir en sécurité, où les enfants peuvent rentrer chez eux sans traverser des points de deal, où le narcotrafic est combattu avec détermination, où l\'autorité de la République s\'exerce sur tout le territoire.',
-        sourceUrl: 'https://karimbouamrane2027.org/manifeste.html',
-        sourceLabel: 'Karim Bouamrane 2027 — Le manifeste de Karim Bouamrane',
-      },
-      {
-        familyCode: 'logement',
-        excerpt: 'Une France humaine, c’est une France qui loge. Une France qui permet à chacun de vivre dignement, qui construit, qui rénove, qui accompagne les plus fragiles, les familles, les jeunes actifs, les personnes âgées.',
-        sourceUrl: 'https://karimbouamrane2027.org/manifeste.html',
-        sourceLabel: 'Karim Bouamrane 2027 — Le manifeste de Karim Bouamrane',
-      },
-      {
-        familyCode: 'sante',
-        excerpt: 'Une France humaine, c’est une France qui soigne. Une France où chacun peut accéder facilement à des soins de qualité, quels que soient son lieu de résidence, ses revenus, son origine, sa couleur de peau, son orientation sexuelle, son genre, sa religion.',
-        sourceUrl: 'https://karimbouamrane2027.org/manifeste.html',
-        sourceLabel: 'Karim Bouamrane 2027 — Le manifeste de Karim Bouamrane',
-      },
-      {
-        familyCode: 'education-culture',
-        excerpt: 'Je veux que chaque jeune puisse accéder à une formation qui mène à un emploi choisi et non subi.',
-        sourceUrl: 'https://karimbouamrane2027.org/manifeste.html',
-        sourceLabel: 'Karim Bouamrane 2027 — Le manifeste de Karim Bouamrane',
-      },
-    ],
-  },
-  {
     id: 'selma-labib',
     displayName: 'Selma Labib',
     declaredOn: '2026-06-17',
@@ -718,7 +638,7 @@ const candidates = [
     officialSiteUrl: 'https://www.fabienroussel2027.fr/',
     programUrl: null,
     officialDocuments: [
-      { url: 'https://assets.nationbuilder.com/pcf/pages/44609/attachments/original/1791282014/Plan_Jeunesse_2027-2032.pdf', linkedFrom: 'https://www.fabienroussel2027.fr/materiel' },
+      { url: 'https://www.fabienroussel2027.fr/document/1fuogLv0NXDF5MZeXXaYlb/plan-jeunesse-2027-2032.pdf', linkedFrom: 'https://www.fabienroussel2027.fr/materiel' },
     ],
     organization: {
       id: 'parti-communiste-francais',
@@ -933,6 +853,9 @@ function insertProposal(candidate, proposal) {
 
 const sql = [
   'BEGIN;',
+  // Une candidature retirée est enlevée du registre : ses extraits, organisations et groupes
+  // suivent par cascade. Ses extraits ne sont pas journalisés comme retirés de son programme.
+  `DELETE FROM presidential_candidates WHERE id NOT IN (${values(candidates.map((candidate) => sqlText(candidate.id)))});`,
   ...candidates.map(insertCandidate),
   ...candidates.map(insertOrganization).filter(Boolean),
   // Photographie des extraits avant remplacement : la différence nette, sans source_url,

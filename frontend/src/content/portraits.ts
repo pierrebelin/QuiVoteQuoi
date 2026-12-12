@@ -50,11 +50,6 @@ export const PORTRAITS: Record<string, Portrait> = {
     credit: { file: 'Juan Branco Pick.jpg', page: 'https://commons.wikimedia.org/wiki/File:Juan_Branco_Pick.jpg', license: 'CC BY 4.0', author: 'UPOP Marseille' },
     year: '2024',
   },
-  'francois-ruffin': {
-    src: '/candidats/francois-ruffin.jpg',
-    credit: { file: 'François Ruffin (cropped).jpg', page: 'https://commons.wikimedia.org/wiki/File:Fran%C3%A7ois_Ruffin_(cropped).jpg', license: 'CC BY-SA 4.0', author: 'Thinkerview' },
-    year: '2022',
-  },
   'bruno-retailleau': {
     src: '/candidats/bruno-retailleau.jpg',
     credit: { file: 'Bruno Retailleau - Ministre de l\'Intérieur français (cropped).jpg', page: 'https://commons.wikimedia.org/wiki/File:Bruno_Retailleau_-_Ministre_de_l%27Int%C3%A9rieur_fran%C3%A7ais_(cropped).jpg', license: 'CC BY 4.0', author: 'Anthonymontardyfr' },
@@ -94,11 +89,6 @@ export const PORTRAITS: Record<string, Portrait> = {
     src: '/candidats/anasse-kazib.jpg',
     credit: { file: 'Anasse Kazib, décembre 2021.jpg', page: 'https://commons.wikimedia.org/wiki/File:Anasse_Kazib,_d%C3%A9cembre_2021.jpg', license: 'CC BY-SA 4.0', author: 'PabloMorao27' },
     year: '2021',
-  },
-  'karim-bouamrane': {
-    src: '/candidats/karim-bouamrane.jpg',
-    credit: { file: 'Karim Bouamrane en 2026.jpg', page: 'https://commons.wikimedia.org/wiki/File:Karim_Bouamrane_en_2026.jpg', license: 'CC BY 4.0', author: 'Oumma' },
-    year: '2026',
   },
   'marine-le-pen': {
     src: '/candidats/marine-le-pen.jpg',
