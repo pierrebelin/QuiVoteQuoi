@@ -3,7 +3,7 @@ use axum::{middleware, Router};
 use tower_http::cors::CorsLayer;
 
 use crate::api::security::{require_admin_token, AdminGuard};
-use crate::infrastructure::config;
+use crate::config;
 use crate::AppState;
 
 use super::handlers::{
