@@ -306,6 +306,7 @@ function reusableTrialVideo(date) {
 }
 
 const capitalize = (text) => text.charAt(0).toUpperCase() + text.slice(1)
+const lowerFirst = (text) => text.charAt(0).toLowerCase() + text.slice(1)
 
 /** Intitulé du jour du vote, « Mardi 9 décembre », comme l'accroche du carrousel. */
 const voteDayLabel = (voteDate) =>
@@ -354,12 +355,17 @@ function trialProps(detail, voteDate) {
 /** Légende du réel : le texte voté, le résultat tel que publié, « Assemblée nationale » (CU-01 étape 5). */
 function trialCaption(detail, voteDate) {
   const tally = detail.synthesis.tally
-  const text = capitalize(detail.dossier_label ?? detail.subject)
+  const named = capitalize(detail.dossier_label ?? detail.subject)
+  // Une motion de censure porte le nom du texte visé : la légende dit d'abord que c'est une motion.
+  const text = detail.ballot_type_code === 'MOC' ? `Motion de censure : ${lowerFirst(named)}` : named
   const counts = `${tally.votes_for} pour, ${tally.votes_against} contre${tally.abstentions ? `, ${tally.abstentions} abstention${tally.abstentions > 1 ? 's' : ''}` : ''}`
   return [
     text,
     '',
-    `${voteDayLabel(voteDate)}, Assemblée nationale : ${detail.outcome_label.toLowerCase()}, ${counts}.`,
+    // L'annonce publiée nomme déjà l'Assemblée (« L'Assemblée nationale n'a pas adopté »).
+    `${voteDayLabel(voteDate)} : ${lowerFirst(detail.synthesis.announcement || detail.outcome_label)}, ${counts}.${
+      detail.ballot_type_code === 'MOC' && detail.synthesis.required ? ` Il fallait ${detail.synthesis.required} voix pour adopter la motion.` : ''
+    }`,
     '',
     `Source : Assemblée nationale, scrutin n° ${detail.number}`,
     detail.official_url,
