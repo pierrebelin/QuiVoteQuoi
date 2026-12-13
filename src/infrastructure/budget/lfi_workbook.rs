@@ -17,7 +17,7 @@ use std::path::Path;
 
 use calamine::{open_workbook_auto, Data, Reader};
 
-use crate::application::use_cases::import_budget_exercise::BudgetLine;
+use crate::domain::budget::BudgetLine;
 use crate::domain::budget::{
     AccountKind, ActionCode, BudgetYear, CategoryCredit, Euros, ProgrammeAction, ProgrammeNumber,
     SpendingCategory,

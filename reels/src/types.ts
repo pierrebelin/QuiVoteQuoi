@@ -127,8 +127,13 @@ export type ReelProps = {
   capture: string | null
   /** Piste `public/piste.mp3` présente. */
   audio: boolean
-  /** Voix off par scène, dans `public/` (`scripts/narrate.mjs`) ; absente : vidéo sans voix. */
-  voice?: Partial<Record<VoiceScene, VoiceClip>>
+  /** Voix off par scène, dans `public/` (`scripts/narrate.mjs`) ; absente ou `null` : vidéo sans voix. */
+  voice?: Partial<Record<VoiceScene, VoiceClip>> | null
+  /**
+   * Réel d'essai, un seul scrutin : accroche, résultat, groupes, carte finale ;
+   * ni scène de période, ni votes finaux. Vidéo seulement (pas de carrousel).
+   */
+  trial?: boolean
   /** Carrousel du post (images fixes en 4:5) plutôt que vidéo du Reel. */
   post?: boolean
   /** Images du carrousel, posées par `calculateMetadata` des compositions `…Post`. */

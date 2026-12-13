@@ -14,6 +14,7 @@ pub mod handlers;
 pub mod official_text_html;
 pub mod law_progress_dto;
 pub mod reel_dto;
+pub mod trial_reel_dto;
 pub mod routes;
 pub mod scrutin_dto;
 pub mod security;

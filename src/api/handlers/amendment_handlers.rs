@@ -8,7 +8,7 @@ use crate::application::ports::amendment_repository::AmendmentPageRequest;
 use crate::application::use_cases::browse_dossier_amendments::BrowseDossierAmendments;
 use crate::application::use_cases::refresh_amendments::RefreshAmendments;
 use crate::application::use_cases::refresh_dossier_group_summaries::RefreshDossierGroupSummaries;
-use crate::infrastructure::config;
+use crate::config;
 use crate::AppState;
 
 #[derive(Debug, Deserialize)]

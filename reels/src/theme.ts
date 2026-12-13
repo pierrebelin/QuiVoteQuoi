@@ -38,6 +38,20 @@ export const FONT = '"Inter Variable", ui-sans-serif, system-ui, sans-serif'
 export const FONT_DISPLAY = `"Bricolage Grotesque Variable", ${FONT}`
 
 /**
+ * Palette du carrousel Instagram (`scripts/gabarit-commun.css`) : aplats bleu
+ * nuit, dôme crème. Le réel d'essai la reprend : pour et rejet en fonds sous
+ * texte blanc (jamais en texte sur le bleu nuit), crème en accent.
+ */
+export const CARROUSEL = {
+  navy: '#16233f',
+  cream: '#f4ecdc',
+  sand: '#e8d9b8',
+  pour: '#0b7a58',
+  rejet: '#a32a22',
+  txt2: '#2f3a55',
+}
+
+/**
  * Palette du Reel de votes et de la carte finale : le bleu du logo en fond,
  * les tokens du thème sombre de `index.css` pour le reste.
  */

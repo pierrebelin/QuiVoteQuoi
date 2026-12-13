@@ -126,13 +126,22 @@ export function bufferClient(apiKey) {
      * l'éditeur peut le relire, le corriger ou le repasser en brouillon d'ici là
      * (RM-13). Avec `draft`, il reste un brouillon que seul l'éditeur publie.
      * Avec `story`, la première image part en story Instagram, hors du fil.
+     * Avec `trial`, la vidéo part en réel d'essai, montré aux non-abonnés seulement :
+     * partage aux abonnés manuel, que personne ne fait, donc jamais dans la grille (RM-07).
      */
-    async schedulePost({ channelId, service, text, videoUrl, imageUrls, dueAt, tagIds, draft = false, story = false }) {
+    async schedulePost({ channelId, service, text, videoUrl, imageUrls, dueAt, tagIds, draft = false, story = false, trial = false }) {
+      if (trial && (imageUrls || story || service !== 'instagram')) throw new BufferError('réel d\'essai : une vidéo Instagram seulement')
       const assets = imageUrls ? imageUrls.map((url) => ({ image: { url } })) : [{ video: { url: videoUrl } }]
       const instagramType = story ? 'story' : imageUrls ? 'post' : 'reel'
       const metadata =
         service === 'instagram'
-          ? { instagram: { type: instagramType, shouldShareToFeed: !story } }
+          ? {
+              instagram: {
+                type: instagramType,
+                shouldShareToFeed: !story,
+                ...(trial ? { trialReelGraduationStrategy: 'manual' } : {}),
+              },
+            }
           : undefined
       const data = await graphql(
         `mutation CreatePost($input: CreatePostInput!) {
@@ -155,7 +164,7 @@ export function bufferClient(apiKey) {
           },
         },
       )
-      return expect(data.createPost, 'post', `post ${service}${story ? ' (story)' : ''}`).id
+      return expect(data.createPost, 'post', `post ${service}${story ? ' (story)' : trial ? ' (réel d\'essai)' : ''}`).id
     },
 
     async deletePost(id) {

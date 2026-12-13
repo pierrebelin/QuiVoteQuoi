@@ -3,7 +3,7 @@ use axum::{middleware, Router};
 use tower_http::cors::CorsLayer;
 
 use crate::api::security::{require_admin_token, AdminGuard};
-use crate::infrastructure::config;
+use crate::config;
 use crate::AppState;
 
 use super::handlers::{
@@ -71,6 +71,7 @@ fn read_routes() -> Router<AppState> {
         .route("/api/semaine/{date}", get(week_handlers::get_week))
         // Reel de votes prepare un jour donne (CU-01, CU-02).
         .route("/api/reels/methode", get(reel_handlers::get_method))
+        .route("/api/reels/essai/{date}", get(reel_handlers::get_trial_reel))
         .route("/api/reels/{date}", get(reel_handlers::get_reel))
         .route("/api/scrutins", get(scrutin_handlers::list_scrutins))
         // Votes sur l'ensemble d'un texte, groupe par groupe (CU-07).

@@ -104,6 +104,13 @@ impl ScrutinRepository for FakeSittingScrutins {
     ) -> Result<Vec<ScrutinSummary>, RepositoryError> {
         unreachable!()
     }
+    async fn scrutins_between(
+        &self,
+        _from: chrono::NaiveDate,
+        _to: chrono::NaiveDate,
+    ) -> Result<Vec<Scrutin>, RepositoryError> {
+        unreachable!()
+    }
     async fn count_between(
         &self,
         _from: chrono::NaiveDate,

@@ -324,141 +324,98 @@ impl ScrutinRepository for PgScrutinRepository {
     }
 
     async fn by_uid(&self, uid: &ScrutinUid) -> Result<Option<Scrutin>, RepositoryError> {
-        let Some(row) = sqlx::query(
-            "SELECT uid, number, legislature, scrutin_date, session_ref, sitting_ref, place,
-                    ballot_type_code, ballot_type_label, majority_label,
-                    outcome_code, outcome_label, requester, subject,
-                    voters, expressed, required, announcement,
-                    votes_for, votes_against, abstentions, not_voting, voluntary_not_voting,
-                    dossier_uid, dossier_label, source_dossier_uid, source_dossier_label
-             FROM scrutins WHERE uid = $1",
-        )
-        .persistent(false)
-        .bind(uid.as_str())
-        .fetch_optional(&self.pool)
-        .await
-        .map_err(db)?
+        let Some(row) = sqlx::query(&format!("{SCRUTIN_SELECT} WHERE uid = $1"))
+            .persistent(false)
+            .bind(uid.as_str())
+            .fetch_optional(&self.pool)
+            .await
+            .map_err(db)?
         else {
             return Ok(None);
         };
 
-        let tally_rows = sqlx::query(
-            "SELECT group_uid, member_count, majority_position,
-                    votes_for, votes_against, abstentions, not_voting, voluntary_not_voting, origin
-             FROM scrutin_group_tallies WHERE scrutin_uid = $1
-             ORDER BY votes_for + votes_against + abstentions + not_voting DESC, group_uid",
-        )
+        let tally_rows = sqlx::query(&format!(
+            "{TALLY_SELECT} WHERE scrutin_uid = $1 {TALLY_ORDER}"
+        ))
         .persistent(false)
         .bind(uid.as_str())
         .fetch_all(&self.pool)
         .await
         .map_err(db)?;
 
-        let vote_rows = sqlx::query(
-            "SELECT actor_uid, group_uid, position, cause_code, by_delegation, seat
-             FROM scrutin_votes WHERE scrutin_uid = $1 ORDER BY actor_uid",
-        )
+        let vote_rows = sqlx::query(&format!("{VOTE_SELECT} WHERE scrutin_uid = $1 {VOTE_ORDER}"))
+            .persistent(false)
+            .bind(uid.as_str())
+            .fetch_all(&self.pool)
+            .await
+            .map_err(db)?;
+
+        let correction_rows = sqlx::query(&format!(
+            "{CORRECTION_SELECT} WHERE scrutin_uid = $1 {CORRECTION_ORDER}"
+        ))
         .persistent(false)
         .bind(uid.as_str())
         .fetch_all(&self.pool)
         .await
         .map_err(db)?;
 
-        let correction_rows = sqlx::query(
-            "SELECT actor_uid, claimed_position, malfunction
-             FROM scrutin_vote_corrections WHERE scrutin_uid = $1 ORDER BY actor_uid",
-        )
+        scrutin_from_rows(&row, &tally_rows, &vote_rows, &correction_rows).map(Some)
+    }
+
+    async fn scrutins_between(
+        &self,
+        from: chrono::NaiveDate,
+        to: chrono::NaiveDate,
+    ) -> Result<Vec<Scrutin>, RepositoryError> {
+        let rows = sqlx::query(&format!(
+            "{SCRUTIN_SELECT} WHERE scrutin_date BETWEEN $1 AND $2
+             ORDER BY scrutin_date, length(number), number"
+        ))
         .persistent(false)
-        .bind(uid.as_str())
+        .bind(from)
+        .bind(to)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(db)?;
+        let uids: Vec<String> = rows.iter().map(|r| r.get("uid")).collect();
+
+        let tallies = sqlx::query(&format!(
+            "{TALLY_SELECT} WHERE scrutin_uid = ANY($1) {TALLY_ORDER}"
+        ))
+        .persistent(false)
+        .bind(&uids)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(db)?;
+        let votes = sqlx::query(&format!("{VOTE_SELECT} WHERE scrutin_uid = ANY($1) {VOTE_ORDER}"))
+            .persistent(false)
+            .bind(&uids)
+            .fetch_all(&self.pool)
+            .await
+            .map_err(db)?;
+        let corrections = sqlx::query(&format!(
+            "{CORRECTION_SELECT} WHERE scrutin_uid = ANY($1) {CORRECTION_ORDER}"
+        ))
+        .persistent(false)
+        .bind(&uids)
         .fetch_all(&self.pool)
         .await
         .map_err(db)?;
 
-        let group_tallies = tally_rows
-            .iter()
-            .filter_map(|r| {
-                Some(GroupTally {
-                    group_uid: GroupUid::new(r.get::<String, _>("group_uid")).ok()?,
-                    member_count: r.get::<Option<i16>, _>("member_count").map(|c| c as u16),
-                    majority_position: r
-                        .get::<Option<String>, _>("majority_position")
-                        .and_then(|p| VotePosition::parse(&p)),
-                    tally: tally_from_row(r),
-                    origin: TallyOrigin::parse(&r.get::<String, _>("origin"))
-                        .unwrap_or(TallyOrigin::Published),
-                })
+        let mut tallies = group_by_scrutin(tallies);
+        let mut votes = group_by_scrutin(votes);
+        let mut corrections = group_by_scrutin(corrections);
+        rows.iter()
+            .zip(&uids)
+            .map(|(row, uid)| {
+                scrutin_from_rows(
+                    row,
+                    &tallies.remove(uid).unwrap_or_default(),
+                    &votes.remove(uid).unwrap_or_default(),
+                    &corrections.remove(uid).unwrap_or_default(),
+                )
             })
-            .collect();
-
-        let nominal_votes = vote_rows
-            .iter()
-            .filter_map(|r| {
-                Some(NominalVote {
-                    actor_uid: ActorUid::new(r.get::<String, _>("actor_uid")).ok()?,
-                    group_uid: r
-                        .get::<Option<String>, _>("group_uid")
-                        .and_then(|g| GroupUid::new(g).ok()),
-                    position: VotePosition::parse(&r.get::<String, _>("position"))?,
-                    cause: r
-                        .get::<Option<String>, _>("cause_code")
-                        .and_then(|c| NonVotingCause::new(c).ok()),
-                    by_delegation: r.get("by_delegation"),
-                    seat: r.get::<Option<i16>, _>("seat").map(|s| s as u16),
-                })
-            })
-            .collect();
-
-        let corrections = correction_rows
-            .iter()
-            .filter_map(|r| {
-                Some(VoteCorrection {
-                    actor_uid: ActorUid::new(r.get::<String, _>("actor_uid")).ok()?,
-                    claimed_position: VotePosition::parse(&r.get::<String, _>("claimed_position"))?,
-                    malfunction: r.get("malfunction"),
-                })
-            })
-            .collect();
-
-        let scrutin = Scrutin::new(NewScrutin {
-            uid: ScrutinUid::new(row.get::<String, _>("uid")).map_err(|e| {
-                RepositoryError::Database(format!("stored scrutin has an unusable uid: {e}"))
-            })?,
-            number: row.get("number"),
-            legislature: row.get::<i16, _>("legislature") as u16,
-            date: row.get("scrutin_date"),
-            session_ref: row.get("session_ref"),
-            sitting_ref: row.get("sitting_ref"),
-            place: row.get("place"),
-            ballot_type: BallotType::new(
-                row.get("ballot_type_code"),
-                row.get("ballot_type_label"),
-                row.get("majority_label"),
-            )
-            .map_err(|e| RepositoryError::Database(e.to_string()))?,
-            outcome: Outcome::new(row.get("outcome_code"), row.get("outcome_label"))
-                .map_err(|e| RepositoryError::Database(e.to_string()))?,
-            requester: row.get("requester"),
-            subject: row.get("subject"),
-            synthesis: VoteSynthesis {
-                voters: row.get::<i16, _>("voters") as u16,
-                expressed: row.get::<i16, _>("expressed") as u16,
-                required: row.get::<i16, _>("required") as u16,
-                announcement: row.get("announcement"),
-                tally: tally_from_row(&row),
-            },
-            group_tallies,
-            nominal_votes,
-            corrections,
-            dossier: dossier_reference(&row, "dossier_uid", "dossier_label")?,
-        })
-        .map_err(|e| RepositoryError::Database(e.to_string()))?
-        .with_source_dossier(dossier_reference(
-            &row,
-            "source_dossier_uid",
-            "source_dossier_label",
-        )?);
-
-        Ok(Some(scrutin))
+            .collect()
     }
 
     async fn by_dossier(&self, dossier_uid: &str) -> Result<Vec<ScrutinSummary>, RepositoryError> {
@@ -625,6 +582,130 @@ impl ScrutinRepository for PgScrutinRepository {
             dossiers_total,
         })
     }
+}
+
+const SCRUTIN_SELECT: &str = "SELECT uid, number, legislature, scrutin_date, session_ref, sitting_ref, place,
+                    ballot_type_code, ballot_type_label, majority_label,
+                    outcome_code, outcome_label, requester, subject,
+                    voters, expressed, required, announcement,
+                    votes_for, votes_against, abstentions, not_voting, voluntary_not_voting,
+                    dossier_uid, dossier_label, source_dossier_uid, source_dossier_label
+             FROM scrutins";
+const TALLY_SELECT: &str = "SELECT scrutin_uid, group_uid, member_count, majority_position,
+                    votes_for, votes_against, abstentions, not_voting, voluntary_not_voting, origin
+             FROM scrutin_group_tallies";
+const TALLY_ORDER: &str =
+    "ORDER BY votes_for + votes_against + abstentions + not_voting DESC, group_uid";
+const VOTE_SELECT: &str = "SELECT scrutin_uid, actor_uid, group_uid, position, cause_code, by_delegation, seat
+             FROM scrutin_votes";
+const VOTE_ORDER: &str = "ORDER BY actor_uid";
+const CORRECTION_SELECT: &str = "SELECT scrutin_uid, actor_uid, claimed_position, malfunction
+             FROM scrutin_vote_corrections";
+const CORRECTION_ORDER: &str = "ORDER BY actor_uid";
+
+/// Range les lignes d'enfants par scrutin, en gardant l'ordre de lecture.
+fn group_by_scrutin(
+    rows: Vec<sqlx::postgres::PgRow>,
+) -> std::collections::HashMap<String, Vec<sqlx::postgres::PgRow>> {
+    let mut grouped: std::collections::HashMap<String, Vec<sqlx::postgres::PgRow>> =
+        std::collections::HashMap::new();
+    for row in rows {
+        grouped.entry(row.get("scrutin_uid")).or_default().push(row);
+    }
+    grouped
+}
+
+fn scrutin_from_rows(
+    row: &sqlx::postgres::PgRow,
+    tally_rows: &[sqlx::postgres::PgRow],
+    vote_rows: &[sqlx::postgres::PgRow],
+    correction_rows: &[sqlx::postgres::PgRow],
+) -> Result<Scrutin, RepositoryError> {
+    let group_tallies = tally_rows
+        .iter()
+        .filter_map(|r| {
+            Some(GroupTally {
+                group_uid: GroupUid::new(r.get::<String, _>("group_uid")).ok()?,
+                member_count: r.get::<Option<i16>, _>("member_count").map(|c| c as u16),
+                majority_position: r
+                    .get::<Option<String>, _>("majority_position")
+                    .and_then(|p| VotePosition::parse(&p)),
+                tally: tally_from_row(r),
+                origin: TallyOrigin::parse(&r.get::<String, _>("origin"))
+                    .unwrap_or(TallyOrigin::Published),
+            })
+        })
+        .collect();
+
+    let nominal_votes = vote_rows
+        .iter()
+        .filter_map(|r| {
+            Some(NominalVote {
+                actor_uid: ActorUid::new(r.get::<String, _>("actor_uid")).ok()?,
+                group_uid: r
+                    .get::<Option<String>, _>("group_uid")
+                    .and_then(|g| GroupUid::new(g).ok()),
+                position: VotePosition::parse(&r.get::<String, _>("position"))?,
+                cause: r
+                    .get::<Option<String>, _>("cause_code")
+                    .and_then(|c| NonVotingCause::new(c).ok()),
+                by_delegation: r.get("by_delegation"),
+                seat: r.get::<Option<i16>, _>("seat").map(|s| s as u16),
+            })
+        })
+        .collect();
+
+    let corrections = correction_rows
+        .iter()
+        .filter_map(|r| {
+            Some(VoteCorrection {
+                actor_uid: ActorUid::new(r.get::<String, _>("actor_uid")).ok()?,
+                claimed_position: VotePosition::parse(&r.get::<String, _>("claimed_position"))?,
+                malfunction: r.get("malfunction"),
+            })
+        })
+        .collect();
+
+    Scrutin::new(NewScrutin {
+        uid: ScrutinUid::new(row.get::<String, _>("uid")).map_err(|e| {
+            RepositoryError::Database(format!("stored scrutin has an unusable uid: {e}"))
+        })?,
+        number: row.get("number"),
+        legislature: row.get::<i16, _>("legislature") as u16,
+        date: row.get("scrutin_date"),
+        session_ref: row.get("session_ref"),
+        sitting_ref: row.get("sitting_ref"),
+        place: row.get("place"),
+        ballot_type: BallotType::new(
+            row.get("ballot_type_code"),
+            row.get("ballot_type_label"),
+            row.get("majority_label"),
+        )
+        .map_err(|e| RepositoryError::Database(e.to_string()))?,
+        outcome: Outcome::new(row.get("outcome_code"), row.get("outcome_label"))
+            .map_err(|e| RepositoryError::Database(e.to_string()))?,
+        requester: row.get("requester"),
+        subject: row.get("subject"),
+        synthesis: VoteSynthesis {
+            voters: row.get::<i16, _>("voters") as u16,
+            expressed: row.get::<i16, _>("expressed") as u16,
+            required: row.get::<i16, _>("required") as u16,
+            announcement: row.get("announcement"),
+            tally: tally_from_row(row),
+        },
+        group_tallies,
+        nominal_votes,
+        corrections,
+        dossier: dossier_reference(row, "dossier_uid", "dossier_label")?,
+    })
+    .map_err(|e| RepositoryError::Database(e.to_string()))
+    .and_then(|scrutin| {
+        Ok(scrutin.with_source_dossier(dossier_reference(
+            row,
+            "source_dossier_uid",
+            "source_dossier_label",
+        )?))
+    })
 }
 
 fn dossier_reference(

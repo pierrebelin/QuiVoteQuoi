@@ -4,7 +4,10 @@ use chrono::NaiveDate;
 
 use crate::api::error::ApiError;
 use crate::api::reel_dto::{ReelQuery, ReelResponse, ReelsMethodResponse};
+use crate::api::trial_reel_dto::TrialReelResponse;
+use crate::application::use_cases::pick_trial_reel::PickTrialReel;
 use crate::domain::reel::ReelSlot;
+use crate::domain::trial_reel_pick::TrialReelWindow;
 use crate::api::week_dto::requested_date;
 use crate::application::use_cases::prepare_reel::{PrepareReel, PresentedSubjects};
 use crate::AppState;
@@ -53,6 +56,21 @@ pub async fn get_reel(
     .map_err(ApiError::internal)?;
 
     Ok(Json(prepared.into()))
+}
+
+/// Scrutin retenu et scores du jour pour le reel d'essai (RM-11).
+pub async fn get_trial_reel(
+    State(state): State<AppState>,
+    Path(date): Path<String>,
+) -> Result<Json<TrialReelResponse>, ApiError> {
+    let today = requested_date(&date)
+        .ok_or_else(|| ApiError::bad_request(format!("invalid date: {date}")))?;
+    let pick = PickTrialReel::new(state.scrutin_repository.as_ref())
+        .execute(today)
+        .await
+        .map_err(ApiError::internal)?;
+
+    Ok(Json(TrialReelResponse::new(pick, TrialReelWindow::of(today))))
 }
 
 #[cfg(test)]

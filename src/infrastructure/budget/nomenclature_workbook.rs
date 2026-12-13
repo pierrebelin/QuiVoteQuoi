@@ -12,7 +12,7 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use crate::application::use_cases::import_budget_exercise::BudgetLine;
+use crate::domain::budget::BudgetLine;
 use crate::domain::budget::{AccountKind, BudgetYear, Euros, ProgrammeNumber};
 
 use super::lfi_workbook::{

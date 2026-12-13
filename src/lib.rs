@@ -1,6 +1,7 @@
 pub mod api;
 pub mod application;
 pub mod budget_import;
+pub mod config;
 pub mod domain;
 pub mod infrastructure;
 

@@ -24,8 +24,8 @@ use crate::application::use_cases::refresh_dossier_group_summaries::RefreshDossi
 use crate::application::use_cases::refresh_dossiers::RefreshScope;
 use crate::application::use_cases::refresh_text_briefs::RefreshTextBriefs;
 use crate::application::use_cases::save_dossier::SaveDossier;
+use crate::config;
 use crate::domain::dossier::DossierUid;
-use crate::infrastructure::config;
 use crate::AppState;
 
 pub async fn get_recent_dossiers(
