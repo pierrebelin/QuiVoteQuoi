@@ -9,8 +9,15 @@
 // égalité départagée par le plus petit numéro (README §2). Un carrousel de 5 à 8 images 4:5
 // (5 sur le scrutin, puis les autres votes du jour en format court) à 18 h, puis une seule story,
 // la diapo titre en 9:16 qui annonce le post, quelques minutes après. Jour sans scrutin la veille : rien n'est publié, sans alerte.
-// Depuis le 09/12/2026 la chaîne ne produit plus de Reel vidéo (Remotion, voix, musique) ;
-// la Release garde son nom `reel-<date>` pour l'idempotence des posts déjà déposés.
+// Depuis le 09/12/2026 la chaîne ne produit plus de Reel vidéo ordinaire ; la Release garde son nom
+// `reel-<date>` pour l'idempotence des posts déjà déposés.
+//
+// Réel d'essai (SUJET=jour, REEL-ESSAI-PLAN-F2), les lundis, mercredis et vendredis : après le carrousel et la
+// story, et même quand ils sont déjà déposés, le scrutin que choisit `GET /api/reels/essai/<date>` (meilleur score
+// d'intérêt depuis le jour de réel précédent) est rendu en vidéo (Remotion, composition `VotesEssai`, sans voix,
+// musique `piste.mp3`), ajouté à la Release du jour et déposé en réel d'essai jamais partagé aux abonnés à 18 h 30,
+// étiquette `reel-essai`.
+// Ses erreurs sont captées à part : le carrousel n'en dépend jamais, l'alerte reste ouverte tant qu'il est en échec.
 // Toute erreur, dont un texte qui déborde d'une diapo, ouvre ou commente l'issue `reels`.
 //
 // SUJET=semaine : le récap de la semaine de la veille (`scripts/semaine.mjs`), 3 à 10 images programmées
@@ -24,7 +31,7 @@
 // En exécution à blanc sans BUFFER_API_KEY (essai local), Buffer n'est pas lu : tout est à déposer.
 
 import { execFileSync } from 'node:child_process'
-import { appendFileSync, mkdirSync, readFileSync, renameSync, rmSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { bufferClient } from './buffer.mjs'
@@ -45,6 +52,16 @@ const STORY_TAG = 'story'
 const STORY_DELAY_MINUTES = 5
 /** Étiquette des anciens Reels : seulement pour retirer leurs brouillons périmés. */
 const LEGACY_REEL_TAG = 'reel'
+/** Étiquette Buffer du réel d'essai : unicité du jour (RM-10). */
+const TRIAL_TAG = 'reel-essai'
+/** Réel d'essai programmé à 18 h 30 à Paris ; aucun passé cette heure (RM-08, RM-14). */
+const TRIAL_HOUR = 18
+const TRIAL_MINUTE = 30
+/** Jours de réel d'essai : lundi, mercredi, vendredi (`getUTCDay`, RM-04). */
+const TRIAL_WEEKDAYS = [1, 3, 5]
+/** Marque, dans l'issue d'alerte, d'un dépôt en essai refusé : plus aucun essai ce jour-là (RM-09). */
+const trialRefusedMark = (date) => `<!-- reel-essai-refuse ${date} -->`
+const REELS = join(SCRIPTS, '..')
 
 const env = process.env
 
@@ -86,15 +103,16 @@ const parisDate = (instant) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Eur
 const parisHour = (instant) =>
   Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Paris', hour: '2-digit', hourCycle: 'h23' }).format(instant))
 
-/** `hour` heure pile à Paris le jour donné, en instant UTC. */
-function parisTime(date, hour) {
-  const time = `${String(hour).padStart(2, '0')}:00:00`
+/** `hour` h `minute` à Paris le jour donné, en instant UTC. */
+function parisTime(date, hour, minute = 0) {
+  const time = `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}:00`
   for (const offset of ['+01:00', '+02:00']) {
     const instant = new Date(`${date}T${time}${offset}`)
     if (parisDate(instant) === date && parisHour(instant) === hour) return instant
   }
-  throw new Error(`${hour} h introuvable à Paris pour ${date}`)
+  throw new Error(`${hour} h ${minute} introuvable à Paris pour ${date}`)
 }
+
 
 function shiftDay(date, days) {
   const day = new Date(`${date}T12:00:00Z`)
@@ -129,6 +147,13 @@ function closeAlert(date) {
   if (!existing) return
   gh(['issue', 'comment', existing, '--body', `Publication du ${date} préparée : retour à la normale.`])
   gh(['issue', 'close', existing])
+}
+
+/** L'issue d'alerte ouverte porte `mark`, dans son texte ou un commentaire. */
+function alertMentions(mark) {
+  const existing = openAlert()
+  if (dryRun || !existing) return false
+  return gh(['issue', 'view', existing, '--json', 'body,comments', '--jq', '[.body, .comments[].body] | join("\\n")']).includes(mark)
 }
 
 const releaseTag = (date) => `${subject.release}-${date}`
@@ -263,6 +288,203 @@ function journal(line) {
   if (env.GITHUB_STEP_SUMMARY) appendFileSync(env.GITHUB_STEP_SUMMARY, `${line}\n`)
 }
 
+/* ------------------------------------------------------------ réel d'essai */
+
+async function api(path) {
+  const response = await fetch(`${base}${path}`)
+  if (!response.ok) throw new Error(`${path} : le site a répondu ${response.status}`)
+  return response.json()
+}
+
+const TRIAL_VIDEO_NAME = /^reel-essai-(\d{4}-\d{2}-\d{2})-(\d{6})\.mp4$/
+const trialVideoName = (date) => `reel-essai-${date}-${renderStamp}.mp4`
+
+/** Vidéo d'essai du jour déjà dans la Release (rendu d'un passage précédent), la plus récente ; `null` sinon. */
+function reusableTrialVideo(date) {
+  const names = (releaseAssets(date) ?? []).filter((name) => TRIAL_VIDEO_NAME.exec(name)?.[1] === date).sort()
+  return names.length ? assetUrl(date, names.at(-1)) : null
+}
+
+const capitalize = (text) => text.charAt(0).toUpperCase() + text.slice(1)
+
+/** Intitulé du jour du vote, « Mardi 9 décembre », comme l'accroche du carrousel. */
+const voteDayLabel = (voteDate) =>
+  capitalize(new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' }).format(new Date(`${voteDate}T12:00:00Z`)))
+
+/**
+ * Propriétés de `VotesEssai` : le détail publié du scrutin retenu, mis au format du Reel de votes
+ * (scrutin le plus suivi, sans période ni votes sur l'ensemble). Aucun chiffre n'est recalculé (RM-11).
+ */
+function trialProps(detail, voteDate) {
+  const tally = detail.synthesis.tally
+  const nulls = { last_success_at: null, reason: null, empty_week_note: null, reconstructed_note: null, totals: null }
+  return {
+    reel: {
+      status: 'ready',
+      kind: 'veille',
+      ...nulls,
+      period: { from: voteDate, to: voteDate, label: voteDayLabel(voteDate) },
+      due_at: '',
+      days: [],
+      final_votes: [],
+      most_followed: {
+        uid: detail.uid,
+        number: detail.number,
+        date: detail.date,
+        subject: detail.subject,
+        outcome_label: detail.outcome_label,
+        tally: { votes_for: tally.votes_for, votes_against: tally.votes_against, abstentions: tally.abstentions },
+      },
+      programmes: [],
+      site_news: null,
+      theme: null,
+      caption: null,
+      link_path: null,
+      tags: [],
+    },
+    details: { [detail.uid]: detail },
+    themeLabels: {},
+    site: new URL(base).host,
+    capture: null,
+    audio: existsSync(join(REELS, 'public', 'piste.mp3')),
+    trial: true,
+  }
+}
+
+/** Légende du réel : le texte voté, le résultat tel que publié, « Assemblée nationale » (CU-01 étape 5). */
+function trialCaption(detail, voteDate) {
+  const tally = detail.synthesis.tally
+  const text = capitalize(detail.dossier_label ?? detail.subject)
+  const counts = `${tally.votes_for} pour, ${tally.votes_against} contre${tally.abstentions ? `, ${tally.abstentions} abstention${tally.abstentions > 1 ? 's' : ''}` : ''}`
+  return [
+    text,
+    '',
+    `${voteDayLabel(voteDate)}, Assemblée nationale : ${detail.outcome_label.toLowerCase()}, ${counts}.`,
+    '',
+    `Source : Assemblée nationale, scrutin n° ${detail.number}`,
+    detail.official_url,
+  ].join('\n')
+}
+
+/** Rend la vidéo du scrutin ; son chemin local. */
+function renderTrialVideo(date, detail, voteDate) {
+  mkdirSync(OUT, { recursive: true })
+  const propsFile = join(OUT, `props-essai-${date}.json`)
+  writeFileSync(propsFile, JSON.stringify(trialProps(detail, voteDate)))
+  const output = join(OUT, trialVideoName(date))
+  log(`Rendu VotesEssai → ${output}`)
+  execFileSync('npx', ['remotion', 'render', 'src/index.ts', 'VotesEssai', output, `--props=${propsFile}`], {
+    cwd: REELS,
+    stdio: 'inherit',
+    shell: process.platform === 'win32',
+  })
+  return output
+}
+
+/**
+ * Réel d'essai du jour (CU-01), après le carrousel et la story. Rend `true` s'il est en échec (rendu, dépôt
+ * refusé, plafond) : l'alerte reste alors ouverte (RM-15). Aucun réel à faire n'est pas un échec.
+ */
+async function trialReel({ buffer, organizationId, knownTags, channelId, date, offline, todayTagged }) {
+  const fail = (message, mark = '') => {
+    alert(`Réel d'essai du ${date} non déposé, étape « ${step} » : ${message}. Le carrousel et la story n'en dépendent pas.${mark ? `\n\n${mark}` : ''}`)
+    return true
+  }
+  if (!TRIAL_WEEKDAYS.includes(new Date(`${date}T12:00:00Z`).getUTCDay())) {
+    log(`Pas de réel d'essai ce jour : seulement les lundis, mercredis et vendredis (RM-04).`)
+    return false
+  }
+  const due = parisTime(date, TRIAL_HOUR, TRIAL_MINUTE)
+  const late = due.getTime() <= Date.now()
+
+  step = "réel d'essai déjà déposé"
+  const todays = offline ? [] : await todayTagged(TRIAL_TAG, "Réel d'essai")
+  if (todays.length && !replace) {
+    log(`Réel d'essai du jour déjà déposé (${todays.map((post) => `${post.id}, ${post.status}`).join(' ; ')}).`)
+    return false
+  }
+  if (alertMentions(trialRefusedMark(date))) {
+    log(`Réel d'essai refusé plus tôt ce jour : aucun nouvel essai (RM-09).`)
+    return true
+  }
+  if (late) {
+    log(`Passé ${TRIAL_HOUR} h ${TRIAL_MINUTE} à Paris : aucun réel d'essai aujourd'hui (RM-14).`)
+    return false
+  }
+  if (todays.length) {
+    step = "remplacement du réel d'essai"
+    const gone = todays.filter((post) => !['draft', 'scheduled'].includes(post.status))
+    if (gone.length) {
+      log(`Remplacement du réel d'essai refusé : déjà parti ou en cours (${gone.map((p) => p.status).join(', ')}).`)
+      return false
+    }
+    for (const post of todays) {
+      if (dryRun) log(`Remplacement : réel d'essai ${post.id} serait retiré (exécution à blanc)`)
+      else {
+        await buffer.deletePost(post.id)
+        log(`Remplacement : réel d'essai ${post.id} retiré`)
+      }
+    }
+  }
+
+  step = "choix du scrutin du réel d'essai"
+  const pick = await api(`/api/reels/essai/${date}`)
+  if (!pick.chosen) {
+    journal(`Réel d'essai du ${date} : aucun scrutin du ${pick.from} au ${pick.to}, aucun réel.`)
+    return false
+  }
+  const chosen = pick.chosen
+  journal(`Réel d'essai du ${date} : scrutin n° ${chosen.number} parmi ${pick.candidates.length} du ${pick.from} au ${pick.to}, score ${chosen.score} (${chosen.criteria.filter((c) => c.points > 0).map((c) => `${c.criterion} ${c.points}`).join(', ') || 'aucun critère'})`)
+
+  step = "plafond de Buffer pour le réel d'essai"
+  const scheduled = offline ? [] : await buffer.posts(organizationId, { channelIds: [channelId], status: ['scheduled'] }, SCHEDULED_CAP)
+  if (scheduled.length + 1 > SCHEDULED_CAP) {
+    return fail(`plafond de ${SCHEDULED_CAP} posts programmés atteint sur Instagram (${scheduled.length}), le carrousel et la story sont passés d'abord (RM-13)`)
+  }
+
+  step = "vidéo du réel d'essai"
+  const detail = await api(`/api/scrutins/${encodeURIComponent(chosen.uid)}`)
+  // Jour du scrutin retenu : la veille, ou plus tôt dans la période (le vendredi pour un lundi).
+  const voteDate = detail.date.slice(0, 10)
+  const caption = trialCaption(detail, voteDate)
+  let videoUrl = dryRun || replace ? null : reusableTrialVideo(date)
+  if (videoUrl) log(`Vidéo d'essai déjà dans la Release ${releaseTag(date)} : réutilisée.`)
+  else {
+    let file
+    try {
+      file = renderTrialVideo(date, detail, voteDate)
+    } catch (error) {
+      // Le passage suivant du jour retente tant que 18 h 30 n'est pas passé (RM-12).
+      return fail(`rendu de la vidéo raté (${error instanceof Error ? error.message : error}), nouvel essai au prochain passage`)
+    }
+    if (dryRun) log(`Vidéo : Release sautée (exécution à blanc), ${file}`)
+    else uploadToRelease(date, [file], `Scrutin n° ${detail.number} du ${detail.date}`)
+    videoUrl = assetUrl(date, trialVideoName(date))
+  }
+
+  step = "dépôt du réel d'essai"
+  if (dryRun) {
+    log(`Réel d'essai pour ${due.toISOString()} : sauté (exécution à blanc), étiquette ${TRIAL_TAG}\n--- légende ---\n${caption}\n---`)
+    return false
+  }
+  try {
+    const id = await buffer.schedulePost({
+      channelId,
+      service: 'instagram',
+      text: caption,
+      videoUrl,
+      dueAt: due.toISOString(),
+      tagIds: await buffer.ensureTags(organizationId, [TRIAL_TAG], knownTags),
+      trial: true,
+    })
+    log(`Programmé : réel d'essai pour ${due.toISOString()}, ${id}`)
+    return false
+  } catch (error) {
+    // Jamais de réel ordinaire à la place, ni de nouvel essai ce jour-là (RM-09).
+    return fail(`dépôt en réel d'essai refusé (${error instanceof Error ? error.message : error}), aucun nouvel essai aujourd'hui`, trialRefusedMark(date))
+  }
+}
+
 /* --------------------------------------------------------------------- run */
 
 async function run() {
@@ -318,9 +540,28 @@ async function run() {
   }
   const postMissing = replace || depositedPosts.length === 0
   const storyMissing = replace || depositedStories.length === 0
+  /**
+   * Fin d'un passage où le carrousel et la story sont en place : le réel d'essai (sujet `jour`), ses erreurs
+   * captées à part (RM-01), puis l'alerte fermée seulement s'il n'est pas en échec (RM-15).
+   */
+  const finish = async ({ close = true } = {}) => {
+    let trialFailed = false
+    if (subjectName === 'jour') {
+      try {
+        trialFailed = await trialReel({ buffer, organizationId, knownTags, channelId, date, offline, todayTagged })
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error)
+        alert(`Réel d'essai du ${date} non déposé, étape « ${step} » : ${message}. Le carrousel et la story n'en dépendent pas.`)
+        console.error(error)
+        trialFailed = true
+      }
+    }
+    if (close && !trialFailed) closeAlert(date)
+  }
+
   if (!postMissing && !storyMissing) {
     log(`Le ${subject.label} et sa story sont déjà déposés.`)
-    closeAlert(date)
+    await finish()
     return
   }
 
@@ -350,6 +591,8 @@ async function run() {
   const carousel = reused ?? renderCarousel(date, voteDate)
   if (!carousel) {
     journal(`Publication du ${date} : aucun scrutin ${subjectName === 'semaine' ? `la semaine qui contient le ${voteDate}` : `le ${voteDate}`}, rien à publier.`)
+    // Le réel d'essai couvre plusieurs jours (le lundi : vendredi à dimanche) : il peut partir sans carrousel.
+    await finish({ close: false })
     return
   }
   const what = !carousel.scrutin
@@ -415,7 +658,7 @@ async function run() {
       log(`${deposited} : story pour ${storyDue}, ${id}`)
     }
   }
-  closeAlert(date)
+  await finish()
 }
 
 try {

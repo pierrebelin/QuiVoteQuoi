@@ -168,7 +168,7 @@ async fn get_json(db: PgPool, uri: &str) -> (StatusCode, serde_json::Value) {
 
 #[tokio::test]
 #[ignore = "base Postgres jetable à poser dans DATABASE_URL"]
-async fn should_answer_the_solemn_scrutin_of_the_day_before_with_its_criteria_when_date_is_valid() {
+async fn should_answer_the_solemn_scrutin_since_wednesday_with_its_criteria_when_publishing_on_friday() {
     const PREFIX: &str = "TRR";
     let pool = connect().await;
     remove_fixture(&pool, PREFIX).await;
@@ -182,7 +182,7 @@ async fn should_answer_the_solemn_scrutin_of_the_day_before_with_its_criteria_wh
     .await;
     insert_scrutin(&pool, "TRR-AMEND", "2", "SPO", "l'amendement n° 1 de test").await;
 
-    let (status, json) = get_json(pool.clone(), "/api/reels/essai/2095-06-02").await;
+    let (status, json) = get_json(pool.clone(), "/api/reels/essai/2095-06-03").await;
     remove_fixture(&pool, PREFIX).await;
 
     assert_eq!(status, StatusCode::OK, "corps : {json}");
@@ -194,7 +194,8 @@ async fn should_answer_the_solemn_scrutin_of_the_day_before_with_its_criteria_wh
             && c["criteria"].is_array()),
         "corps : {json}"
     );
-    assert!(json["threshold"].is_number(), "corps : {json}");
+    assert_eq!(json["from"], "2095-06-01", "corps : {json}");
+    assert_eq!(json["to"], "2095-06-02", "corps : {json}");
 }
 
 #[tokio::test]

@@ -1,18 +1,49 @@
-//! Choix du scrutin du reel d'essai parmi ceux de la veille (RM-03, RM-05).
+//! Choix du scrutin du reel d'essai : les lundis, mercredis et vendredis, le meilleur
+//! scrutin depuis le jour de publication precedent (RM-03, RM-04, RM-05).
+
+use chrono::{Datelike, Duration, NaiveDate, Weekday};
 
 use super::scrutin::Scrutin;
 
-/// Score minimal du meilleur scrutin pour qu'un reel parte ce jour-la (RM-03).
-pub const PUBLICATION_THRESHOLD: u32 = 5;
+/// Jours de vote que couvre le reel d'essai d'un jour de publication : du jour de
+/// publication precedent a la veille. Lundi : vendredi a dimanche ; mercredi : lundi
+/// et mardi ; vendredi : mercredi et jeudi. Aucun reel les autres jours (RM-04).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TrialReelWindow {
+    from: NaiveDate,
+    to: NaiveDate,
+}
 
-/// Scrutin de la veille et son score d'interet.
+impl TrialReelWindow {
+    pub fn of(publication_day: NaiveDate) -> Option<Self> {
+        let days = match publication_day.weekday() {
+            Weekday::Mon => 3,
+            Weekday::Wed | Weekday::Fri => 2,
+            _ => return None,
+        };
+        Some(Self {
+            from: publication_day - Duration::days(days),
+            to: publication_day - Duration::days(1),
+        })
+    }
+
+    pub fn from(&self) -> NaiveDate {
+        self.from
+    }
+
+    pub fn to(&self) -> NaiveDate {
+        self.to
+    }
+}
+
+/// Scrutin de la periode et son score d'interet.
 #[derive(Debug, Clone)]
 pub struct ScoredScrutin {
     pub scrutin: Scrutin,
     pub score: u32,
 }
 
-/// Scrutins candidats du jour et celui que le reel d'essai retient.
+/// Scrutins candidats de la periode et celui que le reel d'essai retient.
 #[derive(Debug, Clone)]
 pub struct TrialReelPick {
     candidates: Vec<ScoredScrutin>,
@@ -36,11 +67,9 @@ impl TrialReelPick {
         &self.candidates
     }
 
-    /// Le meilleur candidat, s'il atteint le seuil de publication (RM-03).
+    /// Le meilleur candidat, quel que soit son score (RM-03).
     pub fn chosen(&self) -> Option<&ScoredScrutin> {
-        self.candidates
-            .first()
-            .filter(|best| best.score >= PUBLICATION_THRESHOLD)
+        self.candidates.first()
     }
 }
 
@@ -91,38 +120,60 @@ mod tests {
             .map(|picked| picked.scrutin.uid().as_str().to_string())
     }
 
-    #[test]
-    fn should_choose_none_when_the_best_score_is_below_the_threshold() {
-        let below = PUBLICATION_THRESHOLD - 1;
-        let picked = chosen_uid(vec![candidate("1", 100, below), candidate("2", 200, below - 1)]);
-        assert_eq!(picked, None);
+    fn date(y: i32, m: u32, d: u32) -> NaiveDate {
+        NaiveDate::from_ymd_opt(y, m, d).unwrap()
+    }
+
+    fn window_of(day: NaiveDate) -> Option<(NaiveDate, NaiveDate)> {
+        TrialReelWindow::of(day).map(|window| (window.from(), window.to()))
     }
 
     #[test]
-    fn should_choose_the_candidate_when_its_score_equals_the_threshold() {
-        let picked = chosen_uid(vec![
-            candidate("1", 100, PUBLICATION_THRESHOLD - 1),
-            candidate("2", 100, PUBLICATION_THRESHOLD),
-        ]);
+    fn should_cover_friday_to_sunday_when_publishing_on_monday() {
+        assert_eq!(window_of(date(2025, 3, 24)), Some((date(2025, 3, 21), date(2025, 3, 23))));
+    }
+
+    #[test]
+    fn should_cover_monday_to_tuesday_when_publishing_on_wednesday() {
+        assert_eq!(window_of(date(2025, 3, 26)), Some((date(2025, 3, 24), date(2025, 3, 25))));
+    }
+
+    #[test]
+    fn should_cover_wednesday_to_thursday_when_publishing_on_friday() {
+        assert_eq!(window_of(date(2025, 3, 28)), Some((date(2025, 3, 26), date(2025, 3, 27))));
+    }
+
+    #[test]
+    fn should_have_no_window_when_publishing_on_tuesday_thursday_or_the_weekend() {
+        for day in [25, 27, 29, 30] {
+            assert_eq!(window_of(date(2025, 3, day)), None, "le {day} mars 2025");
+        }
+    }
+
+    #[test]
+    fn should_choose_the_best_candidate_whatever_its_score() {
+        let picked = chosen_uid(vec![candidate("1", 100, 0), candidate("2", 200, 1)]);
         assert_eq!(picked.as_deref(), Some("V2"));
+    }
+
+    #[test]
+    fn should_choose_none_when_there_is_no_candidate() {
+        assert_eq!(chosen_uid(vec![]), None);
     }
 
     #[test]
     fn should_choose_the_scrutin_with_most_voters_when_scores_are_equal() {
         let picked = chosen_uid(vec![
-            candidate("1", 100, PUBLICATION_THRESHOLD),
-            candidate("2", 300, PUBLICATION_THRESHOLD),
-            candidate("3", 200, PUBLICATION_THRESHOLD),
+            candidate("1", 100, 5),
+            candidate("2", 300, 5),
+            candidate("3", 200, 5),
         ]);
         assert_eq!(picked.as_deref(), Some("V2"));
     }
 
     #[test]
     fn should_choose_the_lowest_number_as_an_integer_when_scores_and_voters_are_equal() {
-        let picked = chosen_uid(vec![
-            candidate("1000", 100, PUBLICATION_THRESHOLD),
-            candidate("999", 100, PUBLICATION_THRESHOLD),
-        ]);
+        let picked = chosen_uid(vec![candidate("1000", 100, 5), candidate("999", 100, 5)]);
         assert_eq!(picked.as_deref(), Some("V999"));
     }
 }

@@ -1,9 +1,11 @@
 import type { ComponentType } from 'react'
 import { Composition, type CalculateMetadataFunction } from 'remotion'
+import essai from '../samples/essai.json'
 import nouveaute from '../samples/nouveaute.json'
 import programmes from '../samples/programmes.json'
 import theme from '../samples/theme.json'
 import votes from '../samples/votes.json'
+import { Essai, essaiDuration } from './compositions/Essai'
 import { Programmes } from './compositions/Programmes'
 import { SiteNews } from './compositions/SiteNews'
 import { Story } from './compositions/Story'
@@ -53,6 +55,16 @@ export function Root() {
           calculateMetadata={calculateMetadata}
         />
       ))}
+      {/* Réel d'essai : un seul scrutin, choisi par le site, dans la DA du carrousel, en vidéo seulement (RM-06). */}
+      <Composition
+        id="VotesEssai"
+        component={Essai}
+        width={WIDTH}
+        height={HEIGHT}
+        fps={FPS}
+        durationInFrames={essaiDuration()}
+        defaultProps={essai as unknown as ReelProps}
+      />
       {/* Post du jour : mêmes scènes en 4:5, dont `scripts/stills.mjs` tire une image par scène. */}
       {COMPOSITIONS.map(({ id, component, sample }) => (
         <Composition

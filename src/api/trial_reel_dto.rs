@@ -2,7 +2,7 @@
 use serde::Serialize;
 
 use crate::domain::trial_reel::InterestScore;
-use crate::domain::trial_reel_pick::{ScoredScrutin, TrialReelPick, PUBLICATION_THRESHOLD};
+use crate::domain::trial_reel_pick::{ScoredScrutin, TrialReelPick, TrialReelWindow};
 
 #[derive(Debug, Serialize)]
 pub struct CriterionPointsDto {
@@ -23,7 +23,9 @@ pub struct TrialReelCandidateDto {
 pub struct TrialReelResponse {
     pub chosen: Option<TrialReelCandidateDto>,
     pub candidates: Vec<TrialReelCandidateDto>,
-    pub threshold: u32,
+    /// Jours de vote couverts, AAAA-MM-JJ ; absents un jour sans reel d'essai.
+    pub from: Option<String>,
+    pub to: Option<String>,
 }
 
 impl From<&ScoredScrutin> for TrialReelCandidateDto {
@@ -52,12 +54,13 @@ impl From<&ScoredScrutin> for TrialReelCandidateDto {
     }
 }
 
-impl From<TrialReelPick> for TrialReelResponse {
-    fn from(pick: TrialReelPick) -> Self {
+impl TrialReelResponse {
+    pub fn new(pick: TrialReelPick, window: Option<TrialReelWindow>) -> Self {
         Self {
             chosen: pick.chosen().map(Into::into),
             candidates: pick.candidates().iter().map(Into::into).collect(),
-            threshold: PUBLICATION_THRESHOLD,
+            from: window.map(|w| w.from().to_string()),
+            to: window.map(|w| w.to().to_string()),
         }
     }
 }

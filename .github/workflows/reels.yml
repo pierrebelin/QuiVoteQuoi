@@ -6,7 +6,11 @@ name: Reels
 # dans Buffer : un carrousel de 5 à 8 images (5 sur le scrutin, « comprendre le vote », les autres
 # votes du jour en format court) programmé pour 18 h et une story qui l'annonce
 # quelques minutes après ; une alerte `reels` en cas d'échec. Un jour
-# sans scrutin la veille ne publie rien. Plus de Reel vidéo depuis le 09/12/2026.
+# sans scrutin la veille ne publie rien. Plus de Reel vidéo ordinaire depuis le 09/12/2026.
+# Réel d'essai (REEL-ESSAI-PLAN-F2) : après le carrousel et la story, le scrutin de la
+# veille que retient GET /api/reels/essai/<date> est rendu par Remotion (sans voix,
+# musique piste.mp3), ajouté à la Release du jour et déposé en réel d'essai jamais
+# partagé aux abonnés à 18 h 30 (étiquette `reel-essai`, 3 par semaine au plus).
 # Déclencheur principal : le VPS, à 12 h 30 et 14 h 30 heure de Paris
 # (deploy/systemd/hemicycle-reels-dispatch.timer), car GitHub retarde de
 # plusieurs heures ou saute ses crons. Les six passages programmés ci-dessous,
@@ -71,7 +75,7 @@ jobs:
     name: ${{ (inputs.sujet == 'semaine' || github.event.schedule == '23 6,7 * * 6') && 'Récap de la semaine' || 'Carrousel du jour' }}
     if: github.event_name == 'workflow_dispatch' || vars.REELS_ACTIF == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     defaults:
       run:
         working-directory: reels
@@ -81,6 +85,24 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+          cache: npm
+          cache-dependency-path: reels/package-lock.json
+
+      # Remotion rend la vidéo du réel d'essai (sujet `jour`) ; le carrousel n'en a pas besoin.
+      - name: Installer les dépendances
+        if: (inputs.sujet == 'semaine' || github.event.schedule == '23 6,7 * * 6') == false
+        run: npm ci
+
+      - name: Navigateur de Remotion en cache
+        if: (inputs.sujet == 'semaine' || github.event.schedule == '23 6,7 * * 6') == false
+        uses: actions/cache@v4
+        with:
+          path: reels/node_modules/.remotion
+          key: remotion-browser-${{ runner.os }}-${{ hashFiles('reels/package-lock.json') }}
+
+      - name: Préparer le navigateur de Remotion
+        if: (inputs.sujet == 'semaine' || github.event.schedule == '23 6,7 * * 6') == false
+        run: npx remotion browser ensure
 
       # Chrome est déjà installé sur l'image ubuntu-latest : le générateur le pilote
       # en CDP (WebSocket natif de Node 22), sans dépendance npm.
@@ -110,5 +132,6 @@ jobs:
           path: |
             reels/out/carrousel-*/
             reels/out/semaine-*/
+            reels/out/reel-essai-*.mp4
           if-no-files-found: ignore
           retention-days: 14

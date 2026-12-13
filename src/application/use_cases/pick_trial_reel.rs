@@ -1,10 +1,11 @@
-use chrono::{Duration, NaiveDate};
+use chrono::NaiveDate;
 
 use crate::application::ports::scrutin_repository::{RepositoryError, ScrutinRepository};
 use crate::domain::trial_reel::InterestScore;
-use crate::domain::trial_reel_pick::{ScoredScrutin, TrialReelPick};
+use crate::domain::trial_reel_pick::{ScoredScrutin, TrialReelPick, TrialReelWindow};
 
-/// Retient le scrutin du reel d'essai parmi ceux de la veille (CU-01, RM-03, RM-05).
+/// Retient le scrutin du reel d'essai parmi ceux de la periode couverte par le jour de
+/// publication ; aucun candidat un jour sans reel d'essai (CU-01, RM-03, RM-04, RM-05).
 pub struct PickTrialReel<'a> {
     scrutins: &'a dyn ScrutinRepository,
 }
@@ -18,10 +19,12 @@ impl<'a> PickTrialReel<'a> {
         &self,
         publication_day: NaiveDate,
     ) -> Result<TrialReelPick, RepositoryError> {
-        let day_before = publication_day - Duration::days(1);
+        let Some(window) = TrialReelWindow::of(publication_day) else {
+            return Ok(TrialReelPick::from_candidates(Vec::new()));
+        };
         let candidates = self
             .scrutins
-            .scrutins_between(day_before, day_before)
+            .scrutins_between(window.from(), window.to())
             .await?
             .into_iter()
             .map(|scrutin| {
@@ -153,34 +156,51 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn should_choose_the_best_scored_scrutin_of_the_day_before_when_it_reaches_the_threshold()
-    {
+    async fn should_choose_the_best_scored_scrutin_since_the_previous_publication_day_when_publishing_on_wednesday(
+    ) {
         let repository = LocalScrutins {
             scrutins: vec![
-                scrutin_of("V1", day(26), "SPO", "l'amendement n\u{00b0} 1"),
+                scrutin_of("V1", day(25), "SPO", "l'amendement n\u{00b0} 1"),
                 scrutin_of(
                     "V2",
-                    day(26),
+                    day(24),
                     "SPS",
                     "l'ensemble de la proposition de loi visant \u{00e0} agir",
                 ),
-                scrutin_of("V3", day(25), "SPS", "l'ensemble de la proposition de loi"),
+                scrutin_of("V3", day(21), "SPS", "l'ensemble de la proposition de loi"),
             ],
         };
 
-        let pick = PickTrialReel::new(&repository).execute(day(27)).await.unwrap();
+        let pick = PickTrialReel::new(&repository).execute(day(26)).await.unwrap();
 
         assert_eq!(pick.candidates().len(), 2);
-        let chosen = pick.chosen().expect("a scrutin reaches the threshold");
+        let chosen = pick.chosen().expect("a scrutin took place since monday");
         assert_eq!(chosen.scrutin.uid().as_str(), "V2");
     }
 
     #[tokio::test]
-    async fn should_choose_none_when_no_scrutin_took_place_the_day_before() {
+    async fn should_choose_none_when_no_scrutin_took_place_since_the_previous_publication_day() {
         let repository = LocalScrutins {
             scrutins: vec![scrutin_of(
                 "V3",
-                day(25),
+                day(21),
+                "SPS",
+                "l'ensemble de la proposition de loi",
+            )],
+        };
+
+        let pick = PickTrialReel::new(&repository).execute(day(26)).await.unwrap();
+
+        assert!(pick.candidates().is_empty());
+        assert!(pick.chosen().is_none());
+    }
+
+    #[tokio::test]
+    async fn should_choose_none_when_the_day_carries_no_trial_reel() {
+        let repository = LocalScrutins {
+            scrutins: vec![scrutin_of(
+                "V1",
+                day(26),
                 "SPS",
                 "l'ensemble de la proposition de loi",
             )],

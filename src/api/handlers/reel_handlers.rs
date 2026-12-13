@@ -7,6 +7,7 @@ use crate::api::reel_dto::{ReelQuery, ReelResponse, ReelsMethodResponse};
 use crate::api::trial_reel_dto::TrialReelResponse;
 use crate::application::use_cases::pick_trial_reel::PickTrialReel;
 use crate::domain::reel::ReelSlot;
+use crate::domain::trial_reel_pick::TrialReelWindow;
 use crate::api::week_dto::requested_date;
 use crate::application::use_cases::prepare_reel::{PrepareReel, PresentedSubjects};
 use crate::AppState;
@@ -69,7 +70,7 @@ pub async fn get_trial_reel(
         .await
         .map_err(ApiError::internal)?;
 
-    Ok(Json(pick.into()))
+    Ok(Json(TrialReelResponse::new(pick, TrialReelWindow::of(today))))
 }
 
 #[cfg(test)]
