@@ -21,8 +21,15 @@ id_ed25519*
 .agents/
 **/AGENTS.md
 
-# Configuration et worktrees locaux
-.claude/
+# Configuration et worktrees locaux : tout .claude/ sauf la mise en place de cctoolkit,
+# partagée avec les contributeurs (.claude/.gitignore exclut les fichiers d'exécution)
+.claude/*
+!.claude/kit.config.json
+!.claude/settings.json
+!.claude/statusline-command.sh
+!.claude/.gitignore
+!.claude/.gitattributes
+!.claude/rules/
 
 # Sortie locale de graphify
 graphify-out/

@@ -347,47 +347,6 @@ pub struct OfficialTextCapture {
     pub captured_at: DateTime<Utc>,
 }
 
-#[cfg(test)]
-mod official_text_tests {
-    use super::*;
-
-    fn version(license: &str, captured: bool) -> OfficialTextVersion {
-        OfficialTextVersion {
-            document_uid: "PIONANR5L17BTA0029".to_string(),
-            document_title: "Texte adopté n° 29".to_string(),
-            version_label: "Texte adopté n° 29".to_string(),
-            document_published_on: None,
-            official_url: "https://www.assemblee-nationale.fr/dyn/17/textes/l17t0029".to_string(),
-            mapping_source_url: "https://www.assemblee-nationale.fr/dyn/17/scrutins/1".to_string(),
-            source_producer: "Assemblée nationale".to_string(),
-            source_license: license.to_string(),
-            source_metadata_fingerprint: None,
-            source_retrieved_at: DateTime::parse_from_rfc3339("2026-08-16T08:00:00Z")
-                .unwrap()
-                .with_timezone(&Utc),
-            full_text_captured: captured,
-        }
-    }
-
-    #[test]
-    fn a_captured_open_licence_text_is_readable() {
-        assert!(version("Licence Ouverte / Open Licence", true).full_text_readable());
-        assert!(version("Licence Ouverte / Open Licence (Etalab)", true).full_text_readable());
-    }
-
-    #[test]
-    fn a_text_without_capture_is_not_readable() {
-        assert!(!version("Licence Ouverte / Open Licence", false).full_text_readable());
-    }
-
-    #[test]
-    fn a_text_under_an_unverified_licence_is_never_reproduced() {
-        let text = version("Conditions de réutilisation à vérifier", true);
-        assert!(!text.allows_verbatim_reproduction());
-        assert!(!text.full_text_readable());
-    }
-}
-
 impl FinalVote {
     /// Construit le vote. La mention de lecture est calculee ici, depuis l'objet
     /// du scrutin et le libelle du texte: elle ne peut pas diverger de l'objet.
@@ -735,5 +694,41 @@ mod tests {
 
         assert!(vote.adopted());
         assert_eq!(vote.outcome().code(), Outcome::ADOPTED);
+    }
+
+    fn version(license: &str, captured: bool) -> OfficialTextVersion {
+        OfficialTextVersion {
+            document_uid: "PIONANR5L17BTA0029".to_string(),
+            document_title: "Texte adopté n° 29".to_string(),
+            version_label: "Texte adopté n° 29".to_string(),
+            document_published_on: None,
+            official_url: "https://www.assemblee-nationale.fr/dyn/17/textes/l17t0029".to_string(),
+            mapping_source_url: "https://www.assemblee-nationale.fr/dyn/17/scrutins/1".to_string(),
+            source_producer: "Assemblée nationale".to_string(),
+            source_license: license.to_string(),
+            source_metadata_fingerprint: None,
+            source_retrieved_at: DateTime::parse_from_rfc3339("2026-08-16T08:00:00Z")
+                .unwrap()
+                .with_timezone(&Utc),
+            full_text_captured: captured,
+        }
+    }
+
+    #[test]
+    fn a_captured_open_licence_text_is_readable() {
+        assert!(version("Licence Ouverte / Open Licence", true).full_text_readable());
+        assert!(version("Licence Ouverte / Open Licence (Etalab)", true).full_text_readable());
+    }
+
+    #[test]
+    fn a_text_without_capture_is_not_readable() {
+        assert!(!version("Licence Ouverte / Open Licence", false).full_text_readable());
+    }
+
+    #[test]
+    fn a_text_under_an_unverified_licence_is_never_reproduced() {
+        let text = version("Conditions de réutilisation à vérifier", true);
+        assert!(!text.allows_verbatim_reproduction());
+        assert!(!text.full_text_readable());
     }
 }
