@@ -1,0 +1,10 @@
+{
+  "language": { "docs": "fr", "code": "en" },
+  "preset": "hexagonal",
+  "product": "quivotequoi",
+  "testTag": { "framework": "rust" },
+  "commands": {
+    "build": "cargo build --all-targets",
+    "test": "cargo test --test {suite}"
+  }
+}
