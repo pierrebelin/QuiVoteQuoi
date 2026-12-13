@@ -1,0 +1,42 @@
+{
+  "env": {
+    "CLAUDE_CODE_AUTO_COMPACT_WINDOW": "900000",
+    "CLAUDE_CODE_RETRY_WATCHDOG": "1"
+  },
+  "includeCoAuthoredBy": false,
+  "permissions": {
+    "allow": [
+      "WebSearch",
+      "Bash(cctoolkit *)",
+      "Bash(rtk *)",
+      "Bash(gh pr *)",
+      "Bash(git check-ignore *)",
+      "Bash(cargo *)",
+      "Edit(src/**)",
+      "Edit(tests/**)",
+      "Edit(docs/business/**)",
+      "Edit(Cargo.toml)"
+    ],
+    "deny": [
+      "Read(./node_modules/**)",
+      "Read(./obj/**)",
+      "Read(./bin/**)",
+      "Read(./.git/**)",
+      "Read(./target/**)"
+    ]
+  },
+  "enabledPlugins": {
+    "cctoolkit@cctoolkit": true,
+    "context-band@cctoolkit": true,
+    "run-lot-pane@cctoolkit": true,
+    "knowledge-pane@cctoolkit": true
+  },
+  "extraKnownMarketplaces": {
+    "cctoolkit": {
+      "source": {
+        "source": "github",
+        "repo": "pierrebelin/claude-code-toolkit"
+      }
+    }
+  }
+}
