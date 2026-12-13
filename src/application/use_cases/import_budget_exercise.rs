@@ -2,23 +2,10 @@ use std::collections::HashMap;
 
 use crate::application::ports::budget_repository::{BudgetRepository, RepositoryError};
 use crate::domain::budget::{
-    normalize_name, AccountKind, BudgetError, BudgetExercise, BudgetStage, BudgetYear, Euros,
-    Expectations, LawReference, Mission, NatureBreakdown, NewBudgetExercise, Programme,
-    ProgrammeAction, ProgrammeNumber, SourceReference,
+    normalize_name, AccountKind, BudgetError, BudgetExercise, BudgetLine, BudgetStage, BudgetYear,
+    Euros, Expectations, LawReference, Mission, NatureBreakdown, NewBudgetExercise, Programme,
+    SourceReference,
 };
-
-/// Une ligne du fichier officiel, déjà ramenée à un programme : le lecteur du
-/// fichier agrège ses lignes d'action avant d'appeler le use case.
-#[derive(Debug, Clone)]
-pub struct BudgetLine {
-    pub account_kind: AccountKind,
-    pub mission: String,
-    pub programme_number: ProgrammeNumber,
-    pub programme_name: String,
-    pub cp: Euros,
-    /// Vide pour un programme que la nomenclature seule connaît (0 €).
-    pub actions: Vec<ProgrammeAction>,
-}
 
 /// Un exercice à importer : ses références, les lignes du fichier et les
 /// attendus de la loi contre lesquels elles sont vérifiées.
@@ -192,7 +179,10 @@ mod tests {
     use crate::application::use_cases::budget_fakes::{
         euros, law, source, InMemoryBudgetRepository,
     };
-    use crate::domain::budget::{ActionCode, CategoryCredit, OffBudgetAccount, SpendingCategory};
+    use crate::domain::budget::{
+        ActionCode, CategoryCredit, OffBudgetAccount, ProgrammeAction, ProgrammeNumber,
+        SpendingCategory,
+    };
 
     /// Ligne d'un programme doté d'une action unique en fonctionnement.
     fn line(kind: AccountKind, mission: &str, number: u16, name: &str, cp: i64) -> BudgetLine {

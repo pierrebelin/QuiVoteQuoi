@@ -778,6 +778,19 @@ pub struct OffBudgetAccount {
     pub cp: Euros,
 }
 
+/// Une ligne du fichier officiel, déjà ramenée à un programme : le lecteur du
+/// fichier agrège ses lignes d'action avant d'appeler le use case.
+#[derive(Debug, Clone)]
+pub struct BudgetLine {
+    pub account_kind: AccountKind,
+    pub mission: String,
+    pub programme_number: ProgrammeNumber,
+    pub programme_name: String,
+    pub cp: Euros,
+    /// Vide pour un programme que la nomenclature seule connaît (0 €).
+    pub actions: Vec<ProgrammeAction>,
+}
+
 /// Attendus d'un exercice, tirés de la loi (article de crédits, états B et D),
 /// jamais du fichier importé ni d'une maquette.
 ///
