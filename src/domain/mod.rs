@@ -27,5 +27,7 @@ pub mod text_brief;
 pub mod text_version;
 pub mod theme;
 pub mod theme_rules;
+pub mod trial_reel;
+pub mod trial_reel_pick;
 pub mod vote_explanation;
 pub mod week;

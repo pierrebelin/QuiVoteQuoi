@@ -98,6 +98,14 @@ pub trait ScrutinRepository: Send + Sync {
         to: NaiveDate,
     ) -> Result<Vec<ScrutinSummary>, RepositoryError>;
 
+    /// Scrutins complets de la periode (votes nominaux compris), bornes incluses,
+    /// date puis numero, en une lecture.
+    async fn scrutins_between(
+        &self,
+        from: NaiveDate,
+        to: NaiveDate,
+    ) -> Result<Vec<Scrutin>, RepositoryError>;
+
     /// Nombre de scrutins de la periode, bornes incluses.
     async fn count_between(&self, from: NaiveDate, to: NaiveDate) -> Result<i64, RepositoryError>;
 

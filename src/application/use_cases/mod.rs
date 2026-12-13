@@ -31,6 +31,7 @@ pub mod get_deputy_profile;
 pub mod list_scrutins;
 pub mod link_scrutins_to_amendments;
 pub mod list_families;
+pub mod pick_trial_reel;
 pub mod prepare_reel;
 pub mod propose_theme_families;
 pub mod read_official_text;

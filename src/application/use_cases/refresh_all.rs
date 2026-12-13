@@ -446,6 +446,14 @@ mod tests {
             unreachable!()
         }
 
+        async fn scrutins_between(
+            &self,
+            _from: NaiveDate,
+            _to: NaiveDate,
+        ) -> Result<Vec<crate::domain::scrutin::Scrutin>, ScrutinRepositoryError> {
+            unreachable!()
+        }
+
         async fn count_between(
             &self,
             _from: NaiveDate,
