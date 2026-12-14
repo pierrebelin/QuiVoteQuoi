@@ -2,6 +2,7 @@ use async_trait::async_trait;
 
 use crate::domain::actor::ActorUid;
 use crate::domain::deputy::DeputyProfile;
+use crate::domain::deputy_roster::DeputyRoster;
 
 pub use super::RepositoryError;
 
@@ -13,4 +14,7 @@ pub trait DeputyProfileRepository: Send + Sync {
         uid: &ActorUid,
         legislature: u16,
     ) -> Result<Option<DeputyProfile>, RepositoryError>;
+
+    /// Deputes de `legislature`, mandats termines compris.
+    async fn list_deputies(&self, legislature: u16) -> Result<DeputyRoster, RepositoryError>;
 }

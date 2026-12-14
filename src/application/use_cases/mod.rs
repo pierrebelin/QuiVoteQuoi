@@ -30,6 +30,7 @@ pub mod journaling;
 pub mod get_deputy_profile;
 pub mod list_scrutins;
 pub mod link_scrutins_to_amendments;
+pub mod list_deputies;
 pub mod list_families;
 pub mod pick_trial_reel;
 pub mod prepare_reel;

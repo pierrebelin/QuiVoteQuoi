@@ -421,3 +421,97 @@ async fn keeps_the_age_bureau_apart_from_the_bureau() {
         ]
     );
 }
+
+fn roster_uids(roster: &quivotequoi::domain::deputy_roster::DeputyRoster) -> Vec<String> {
+    roster
+        .entries()
+        .iter()
+        .map(|e| e.actor().uid().as_str().to_string())
+        .collect()
+}
+
+#[tokio::test]
+#[ignore = "base Postgres jetable à poser dans DATABASE_URL"]
+async fn lists_every_deputy_of_the_legislature_including_ended_mandates() {
+    let pool = pool().await;
+    let repo = quivotequoi::infrastructure::persistence::pg_actor_repository::PgActorRepository::new(pool.clone());
+    let mut registry = base_registry();
+    registry.mandates.push(mandate(
+        "PM990005",
+        SUBSTITUTE,
+        LEGISLATURE,
+        Some(date(2023, 1, 1)),
+        Some(date(2024, 1, 1)),
+        Some("Démission"),
+        None,
+    ));
+    repo.save_registry(&registry).await.unwrap();
+
+    let roster = repo.list_deputies(LEGISLATURE).await.unwrap();
+    remove_fixture(&pool).await;
+
+    let uids = roster_uids(&roster);
+    assert!(uids.contains(&DEPUTY.to_string()));
+    assert!(uids.contains(&SUBSTITUTE.to_string()));
+}
+
+#[tokio::test]
+#[ignore = "base Postgres jetable à poser dans DATABASE_URL"]
+async fn leaves_out_of_the_list_an_actor_with_mandates_of_older_legislatures_only() {
+    let pool = pool().await;
+    let repo = quivotequoi::infrastructure::persistence::pg_actor_repository::PgActorRepository::new(pool.clone());
+    let mut registry = base_registry();
+    registry.mandates.push(mandate(
+        "PM990006",
+        MINISTER,
+        16,
+        Some(date(2022, 6, 22)),
+        Some(date(2024, 6, 9)),
+        None,
+        None,
+    ));
+    repo.save_registry(&registry).await.unwrap();
+
+    let roster = repo.list_deputies(LEGISLATURE).await.unwrap();
+    remove_fixture(&pool).await;
+
+    let uids = roster_uids(&roster);
+    assert!(uids.contains(&DEPUTY.to_string()));
+    assert!(!uids.contains(&MINISTER.to_string()));
+}
+
+#[tokio::test]
+#[ignore = "base Postgres jetable à poser dans DATABASE_URL"]
+async fn reads_back_dated_group_memberships_including_closed_ones_on_the_profile() {
+    let pool = pool().await;
+    let repo = quivotequoi::infrastructure::persistence::pg_actor_repository::PgActorRepository::new(pool.clone());
+    let mut registry = base_registry();
+    registry.memberships.push(GroupMembership::new(
+        "PM990902".to_string(),
+        uid(DEPUTY),
+        GroupUid::new(GROUP.to_string()).unwrap(),
+        LEGISLATURE,
+        MembershipPeriod::new(date(2022, 6, 22), Some(date(2024, 6, 9))).unwrap(),
+        MembershipQuality::new("Membre".to_string()).unwrap(),
+    ));
+    repo.save_registry(&registry).await.unwrap();
+
+    let profile = repo.load_profile(&uid(DEPUTY), LEGISLATURE).await.unwrap();
+    remove_fixture(&pool).await;
+
+    let profile = profile.expect("profile");
+    let periods: Vec<(NaiveDate, Option<NaiveDate>)> = profile
+        .group_memberships()
+        .iter()
+        .map(|m| (m.period.start(), m.period.end()))
+        .collect();
+    assert_eq!(
+        periods,
+        vec![
+            (date(2025, 1, 10), Some(date(2025, 12, 31))),
+            (date(2022, 6, 22), Some(date(2024, 6, 9))),
+        ]
+    );
+    assert_eq!(profile.group_memberships()[1].group_uid.as_str(), GROUP);
+    assert_eq!(profile.group_memberships()[1].group_label, "Groupe de test");
+}

@@ -33,6 +33,8 @@ fn read_routes() -> Router<AppState> {
             "/api/candidats-2027/sources-modifiees",
             get(candidate_handlers::list_changed_sources),
         )
+        // Liste des députés de la législature (ACTEURS CU-01).
+        .route("/api/deputes", get(deputy_handlers::list_deputies))
         // Fiche d'un député (ACTEURS CU-02).
         .route("/api/deputes/{uid}", get(deputy_handlers::get_deputy))
         // Liste principale : tous les dossiers, paginés (README.md §2).

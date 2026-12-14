@@ -5,9 +5,10 @@ use sqlx::PgPool;
 use super::db;
 use crate::application::ports::deputy_profile_repository::DeputyProfileRepository;
 use crate::domain::deputy::{
-    Body, BodyUid, Constituency, DeputyFunction, DeputyMandate, DeputyProfile, GroupPresidency,
-    MandateUid, NewDeputyMandate, Profession, Substitute,
+    Body, BodyUid, Constituency, DeputyFunction, DeputyGroupMembership, DeputyMandate,
+    DeputyProfile, GroupPresidency, MandateUid, NewDeputyMandate, Profession, Substitute,
 };
+use crate::domain::deputy_roster::{DeputyRoster, RosterEntry};
 use std::collections::HashMap;
 use crate::application::ports::actor_repository::{
     ActorRepository, RegistrySummary, RepositoryError,
@@ -375,6 +376,74 @@ impl ActorRepository for PgActorRepository {
 
 #[async_trait]
 impl DeputyProfileRepository for PgActorRepository {
+    async fn list_deputies(
+        &self,
+        legislature: u16,
+    ) -> Result<DeputyRoster, RepositoryError> {
+        let actor_rows = sqlx::query_as::<_, ActorRow>(
+            "SELECT uid, civility, first_name, last_name, role FROM actors
+             WHERE uid IN (SELECT actor_uid FROM deputy_mandates WHERE legislature = $1)",
+        )
+        .bind(legislature as i16)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(db)?;
+
+        let mandate_rows = sqlx::query_as::<_, MandateRow>(
+            "SELECT m.source_uid, m.actor_uid, m.legislature, m.department_code, m.department_name,
+                    m.constituency_number, m.took_office, m.ended, m.entry_cause, m.end_cause,
+                    m.resumed_mandate_uid, m.substitute_uid, m.substitute_start, m.substitute_end,
+                    s.first_name AS substitute_first_name, s.last_name AS substitute_last_name
+             FROM deputy_mandates m
+             LEFT JOIN actors s ON s.uid = m.substitute_uid
+             WHERE m.legislature = $1",
+        )
+        .bind(legislature as i16)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(db)?;
+
+        let membership_rows = sqlx::query_as::<_, DeputyMembershipRow>(
+            "SELECT ms.actor_uid, g.uid AS group_uid, g.label AS group_label, ms.start_date,
+                    ms.end_date, ms.quality
+             FROM group_memberships ms
+             JOIN parliamentary_groups g ON g.uid = ms.group_uid
+             WHERE ms.legislature = $1",
+        )
+        .bind(legislature as i16)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(db)?;
+
+        let mut mandates: HashMap<ActorUid, Vec<DeputyMandate>> = HashMap::new();
+        for (mandate, _) in mandate_rows.into_iter().filter_map(MandateRow::into_mandate) {
+            mandates
+                .entry(mandate.actor_uid().clone())
+                .or_default()
+                .push(mandate);
+        }
+        let mut memberships: HashMap<ActorUid, Vec<DeputyGroupMembership>> = HashMap::new();
+        for (actor_uid, membership) in membership_rows
+            .into_iter()
+            .filter_map(DeputyMembershipRow::into_membership)
+        {
+            memberships.entry(actor_uid).or_default().push(membership);
+        }
+        let entries = actor_rows
+            .into_iter()
+            .filter_map(ActorRow::into_actor)
+            .filter_map(|actor| {
+                RosterEntry::from_records(
+                    legislature,
+                    actor.clone(),
+                    mandates.remove(actor.uid()).unwrap_or_default(),
+                    memberships.remove(actor.uid()).unwrap_or_default(),
+                )
+            })
+            .collect();
+        Ok(DeputyRoster::from_entries(legislature, entries))
+    }
+
     async fn load_profile(
         &self,
         uid: &ActorUid,
@@ -426,11 +495,12 @@ impl DeputyProfileRepository for PgActorRepository {
         .await
         .map_err(db)?;
 
-        let presidency_rows = sqlx::query_as::<_, PresidencyRow>(
-            "SELECT g.uid AS group_uid, g.label AS group_label, ms.start_date, ms.end_date
+        let membership_rows = sqlx::query_as::<_, DeputyMembershipRow>(
+            "SELECT ms.actor_uid, g.uid AS group_uid, g.label AS group_label, ms.start_date,
+                    ms.end_date, ms.quality
              FROM group_memberships ms
              JOIN parliamentary_groups g ON g.uid = ms.group_uid
-             WHERE ms.actor_uid = $1 AND ms.legislature = $2 AND ms.quality ILIKE 'Pr_sident%'
+             WHERE ms.actor_uid = $1 AND ms.legislature = $2
              ORDER BY ms.start_date DESC, ms.source_uid",
         )
         .bind(uid.as_str())
@@ -439,7 +509,7 @@ impl DeputyProfileRepository for PgActorRepository {
         .await
         .map_err(db)?;
 
-        let rows = mandate_rows.len() + function_rows.len() + presidency_rows.len();
+        let rows = mandate_rows.len() + function_rows.len() + membership_rows.len();
         let mut substitute_names = HashMap::new();
         let mut mandates = Vec::new();
         for row in mandate_rows {
@@ -454,14 +524,24 @@ impl DeputyProfileRepository for PgActorRepository {
             .into_iter()
             .filter_map(FunctionRow::into_function)
             .collect();
-        let group_presidencies: Vec<GroupPresidency> = presidency_rows
+        let memberships: Vec<DeputyGroupMembership> = membership_rows
             .into_iter()
-            .filter_map(PresidencyRow::into_presidency)
+            .filter_map(DeputyMembershipRow::into_membership)
+            .map(|(_, membership)| membership)
             .collect();
-        let dropped = rows - (mandates.len() + functions.len() + group_presidencies.len());
+        let dropped = rows - (mandates.len() + functions.len() + memberships.len());
         if dropped > 0 {
             tracing::warn!(actor = %uid, dropped, "invalid deputy record rows skipped");
         }
+        let group_presidencies: Vec<GroupPresidency> = memberships
+            .iter()
+            .filter(|m| is_presidency(m.quality.as_str()))
+            .map(|m| GroupPresidency {
+                group_uid: m.group_uid.clone(),
+                group_label: m.group_label.clone(),
+                period: m.period.clone(),
+            })
+            .collect();
 
         Ok(DeputyProfile::from_records(
             actor,
@@ -471,8 +551,16 @@ impl DeputyProfileRepository for PgActorRepository {
             functions,
             group_presidencies,
             substitute_names,
-        ))
+        )
+        .map(|profile| profile.with_group_memberships(memberships)))
     }
+}
+
+/// Meme filtre que l'ancien `quality ILIKE 'Pr_sident%'` : la lettre accentuee
+/// est quelconque, la casse ignoree.
+fn is_presidency(quality: &str) -> bool {
+    let lower: Vec<char> = quality.to_lowercase().chars().collect();
+    lower.len() >= 9 && lower[..2] == ['p', 'r'] && lower[3..9] == ['s', 'i', 'd', 'e', 'n', 't']
 }
 
 #[derive(sqlx::FromRow)]
@@ -581,20 +669,26 @@ impl FunctionRow {
 }
 
 #[derive(sqlx::FromRow)]
-struct PresidencyRow {
+struct DeputyMembershipRow {
+    actor_uid: String,
     group_uid: String,
     group_label: String,
     start_date: NaiveDate,
     end_date: Option<NaiveDate>,
+    quality: String,
 }
 
-impl PresidencyRow {
-    fn into_presidency(self) -> Option<GroupPresidency> {
-        Some(GroupPresidency {
-            group_uid: GroupUid::new(self.group_uid).ok()?,
-            group_label: self.group_label,
-            period: MembershipPeriod::new(self.start_date, self.end_date).ok()?,
-        })
+impl DeputyMembershipRow {
+    fn into_membership(self) -> Option<(ActorUid, DeputyGroupMembership)> {
+        Some((
+            ActorUid::new(self.actor_uid).ok()?,
+            DeputyGroupMembership {
+                group_uid: GroupUid::new(self.group_uid).ok()?,
+                group_label: self.group_label,
+                quality: MembershipQuality::new(self.quality).ok()?,
+                period: MembershipPeriod::new(self.start_date, self.end_date).ok()?,
+            },
+        ))
     }
 }
 

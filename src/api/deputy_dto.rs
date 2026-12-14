@@ -2,6 +2,7 @@ use chrono::NaiveDate;
 use serde::Serialize;
 
 use crate::domain::deputy::{DeputyMandate, DeputyProfile};
+use crate::domain::deputy_roster::{DeputyRoster, RosterEntry, RosterGroup};
 
 #[derive(Debug, Serialize)]
 pub struct ProfessionDto {
@@ -56,6 +57,16 @@ pub struct GroupPresidencyDto {
 }
 
 #[derive(Debug, Serialize)]
+pub struct GroupMembershipDto {
+    pub group_uid: String,
+    pub group_label: String,
+    pub quality: String,
+    pub start: NaiveDate,
+    pub end: Option<NaiveDate>,
+    pub ongoing: bool,
+}
+
+#[derive(Debug, Serialize)]
 pub struct DeputyProfileResponse {
     pub uid: String,
     pub full_name: String,
@@ -64,6 +75,109 @@ pub struct DeputyProfileResponse {
     pub mandates: Vec<DeputyMandateDto>,
     pub functions: Vec<DeputyFunctionDto>,
     pub group_presidencies: Vec<GroupPresidencyDto>,
+    pub group_memberships: Vec<GroupMembershipDto>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct ConstituencyDto {
+    pub department_code: String,
+    pub department_name: Option<String>,
+    pub number: Option<u16>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct ListMandateDto {
+    pub ongoing: bool,
+    pub took_office: Option<NaiveDate>,
+    pub ended: Option<NaiveDate>,
+    pub end_cause: Option<String>,
+}
+
+/// `status` : `ongoing`, `ended` ou `unpublished` ; les autres champs sont nuls
+/// quand ils ne s'appliquent pas.
+#[derive(Debug, Serialize)]
+pub struct ListGroupDto {
+    pub status: &'static str,
+    pub uid: Option<String>,
+    pub label: Option<String>,
+    pub ended: Option<NaiveDate>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct DeputyListItemDto {
+    pub uid: String,
+    pub civility: Option<String>,
+    pub first_name: String,
+    pub last_name: String,
+    pub official_url: Option<String>,
+    pub constituency: Option<ConstituencyDto>,
+    pub mandate: ListMandateDto,
+    pub group: ListGroupDto,
+}
+
+#[derive(Debug, Serialize)]
+pub struct DeputyListResponse {
+    pub legislature: u16,
+    pub deputies: Vec<DeputyListItemDto>,
+}
+
+impl From<&DeputyRoster> for DeputyListResponse {
+    fn from(roster: &DeputyRoster) -> Self {
+        Self {
+            legislature: roster.legislature(),
+            deputies: roster.entries().iter().map(list_item).collect(),
+        }
+    }
+}
+
+fn list_item(entry: &RosterEntry) -> DeputyListItemDto {
+    let actor = entry.actor();
+    let mandate = entry.last_mandate();
+    DeputyListItemDto {
+        uid: actor.uid().as_str().to_string(),
+        civility: actor.civility().map(str::to_string),
+        first_name: actor.first_name().to_string(),
+        last_name: actor.last_name().to_string(),
+        official_url: actor.official_url(),
+        constituency: mandate.constituency().map(|c| ConstituencyDto {
+            department_code: c.department_code().to_string(),
+            department_name: c.department_name().map(str::to_string),
+            number: c.number(),
+        }),
+        mandate: ListMandateDto {
+            ongoing: mandate.is_ongoing(),
+            took_office: mandate.took_office(),
+            ended: mandate.ended(),
+            end_cause: mandate.end_cause().map(str::to_string),
+        },
+        group: match entry.group() {
+            RosterGroup::Ongoing {
+                group_uid,
+                group_label,
+            } => ListGroupDto {
+                status: "ongoing",
+                uid: Some(group_uid.as_str().to_string()),
+                label: Some(group_label.clone()),
+                ended: None,
+            },
+            RosterGroup::Ended {
+                group_uid,
+                group_label,
+                ended,
+            } => ListGroupDto {
+                status: "ended",
+                uid: Some(group_uid.as_str().to_string()),
+                label: Some(group_label.clone()),
+                ended: Some(*ended),
+            },
+            RosterGroup::Unpublished => ListGroupDto {
+                status: "unpublished",
+                uid: None,
+                label: None,
+                ended: None,
+            },
+        },
+    }
 }
 
 impl From<&DeputyProfile> for DeputyProfileResponse {
@@ -106,6 +220,18 @@ impl From<&DeputyProfile> for DeputyProfileResponse {
                     start: presidency.period.start(),
                     end: presidency.period.end(),
                     ongoing: presidency.period.is_open(),
+                })
+                .collect(),
+            group_memberships: profile
+                .group_memberships()
+                .iter()
+                .map(|membership| GroupMembershipDto {
+                    group_uid: membership.group_uid.as_str().to_string(),
+                    group_label: membership.group_label.clone(),
+                    quality: membership.quality.as_str().to_string(),
+                    start: membership.period.start(),
+                    end: membership.period.end(),
+                    ongoing: membership.is_ongoing(),
                 })
                 .collect(),
         }

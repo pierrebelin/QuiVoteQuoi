@@ -341,6 +341,21 @@ pub struct GroupPresidency {
     pub period: MembershipPeriod,
 }
 
+/// Appartenance a un groupe, en cours ou terminee, avec sa qualite.
+#[derive(Debug, Clone)]
+pub struct DeputyGroupMembership {
+    pub group_uid: GroupUid,
+    pub group_label: String,
+    pub quality: MembershipQuality,
+    pub period: MembershipPeriod,
+}
+
+impl DeputyGroupMembership {
+    pub fn is_ongoing(&self) -> bool {
+        self.period.end().is_none()
+    }
+}
+
 /// Parcours d'un depute : vue de lecture.
 #[derive(Debug, Clone)]
 pub struct DeputyProfile {
@@ -351,6 +366,7 @@ pub struct DeputyProfile {
     functions: Vec<DeputyFunction>,
     group_presidencies: Vec<GroupPresidency>,
     substitute_names: HashMap<ActorUid, String>,
+    group_memberships: Vec<DeputyGroupMembership>,
 }
 
 impl DeputyProfile {
@@ -386,7 +402,24 @@ impl DeputyProfile {
             functions,
             group_presidencies,
             substitute_names,
+            group_memberships: Vec::new(),
         })
+    }
+
+    /// `RM-11` : de la plus recente a la plus ancienne, aucune appartenance n'est ecartee.
+    pub fn with_group_memberships(mut self, mut memberships: Vec<DeputyGroupMembership>) -> Self {
+        memberships.sort_by(|a, b| {
+            b.period
+                .start()
+                .cmp(&a.period.start())
+                .then_with(|| a.group_uid.as_str().cmp(b.group_uid.as_str()))
+        });
+        self.group_memberships = memberships;
+        self
+    }
+
+    pub fn group_memberships(&self) -> &[DeputyGroupMembership] {
+        &self.group_memberships
     }
 
     pub fn actor(&self) -> &Actor {
@@ -565,6 +598,35 @@ mod tests {
         let profile = profile_of(17, vec![mandate_of("PM1", 16, Some(day(2022, 6, 22)))]);
 
         assert!(profile.is_none());
+    }
+
+    fn group_membership(group: &str, start: NaiveDate) -> DeputyGroupMembership {
+        DeputyGroupMembership {
+            group_uid: GroupUid::new(group.to_string()).unwrap(),
+            group_label: format!("Groupe {group}"),
+            quality: MembershipQuality::new("Membre".to_string()).unwrap(),
+            period: MembershipPeriod::new(start, None).unwrap(),
+        }
+    }
+
+    #[test]
+    fn should_order_group_memberships_from_the_most_recent_when_added_to_a_profile() {
+        let profile = profile_of(17, vec![mandate_of("PM1", 17, Some(day(2024, 7, 8)))])
+            .unwrap()
+            .with_group_memberships(vec![
+                group_membership("PO3", day(2022, 6, 22)),
+                group_membership("PO2", day(2024, 7, 18)),
+                group_membership("PO1", day(2024, 7, 18)),
+                group_membership("PO4", day(2023, 1, 5)),
+            ]);
+
+        let groups: Vec<&str> = profile
+            .group_memberships()
+            .iter()
+            .map(|m| m.group_uid.as_str())
+            .collect();
+
+        assert_eq!(groups, vec!["PO1", "PO2", "PO4", "PO3"]);
     }
 
     #[test]
