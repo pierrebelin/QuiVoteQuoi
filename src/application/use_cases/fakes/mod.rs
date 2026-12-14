@@ -5,6 +5,7 @@
 
 pub mod actor_repository;
 pub mod assembly_source;
+pub mod deputy_initiative_repository;
 pub mod deputy_profile_repository;
 pub mod deputy_vote_repository;
 pub mod dossier_repository;

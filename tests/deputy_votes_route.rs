@@ -330,6 +330,9 @@ fn state() -> AppState {
         actor_repository: Arc::new(PgActorRepository::new(db.clone())),
         deputy_profiles: Arc::new(KnownDeputy),
         deputy_votes: Arc::new(SeededVotes),
+        deputy_initiatives: Arc::new(
+            quivotequoi::infrastructure::persistence::pg_deputy_initiative_repository::PgDeputyInitiativeRepository::new(db.clone()),
+        ),
         scrutin_source: Arc::new(ScrutinClient::new()),
         amendment_source: Arc::new(AmendmentClient::new()),
         scrutin_repository: Arc::new(PgScrutinRepository::new(db.clone())),

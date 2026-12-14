@@ -1,5 +1,6 @@
 pub mod actor_repository;
 pub mod actor_source;
+pub mod deputy_initiative_repository;
 pub mod deputy_profile_repository;
 pub mod deputy_vote_repository;
 pub mod amendment_repository;

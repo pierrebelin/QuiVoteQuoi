@@ -983,12 +983,25 @@ fn is_number_run_filler(token: &str) -> bool {
             .all(|c| c.is_ascii_digit()))
 }
 
+/// Page officielle d'un amendement sur le site de l'Assemblee (RM-08).
+pub fn amendment_official_url(legislature: u16, uid: &AmendmentUid) -> String {
+    format!("https://www.assemblee-nationale.fr/dyn/{legislature}/amendements/{uid}")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::domain::actor::{
         Actor, ActorRole, GroupMembership, MembershipPeriod, MembershipQuality, ParliamentaryGroup,
     };
+
+    #[test]
+    fn should_point_to_the_assembly_amendment_page_when_built_from_its_uid() {
+        assert_eq!(
+            amendment_official_url(17, &uid("AMANR5L17PO59047BTC1376P0D1N000005")),
+            "https://www.assemblee-nationale.fr/dyn/17/amendements/AMANR5L17PO59047BTC1376P0D1N000005"
+        );
+    }
 
     fn uid(raw: &str) -> AmendmentUid {
         AmendmentUid::new(raw.to_string()).unwrap()

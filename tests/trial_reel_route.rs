@@ -94,6 +94,9 @@ fn state(db: PgPool) -> AppState {
         deputy_votes: Arc::new(
             quivotequoi::infrastructure::persistence::pg_deputy_vote_repository::PgDeputyVoteRepository::new(db.clone()),
         ),
+        deputy_initiatives: Arc::new(
+            quivotequoi::infrastructure::persistence::pg_deputy_initiative_repository::PgDeputyInitiativeRepository::new(db.clone()),
+        ),
         deputy_profiles: Arc::new(
             quivotequoi::infrastructure::persistence::pg_actor_repository::PgActorRepository::new(db),
         ),

@@ -48,6 +48,7 @@ pub struct AppState {
     pub actor_repository: Arc<dyn ActorRepository>,
     pub deputy_profiles: Arc<dyn application::ports::deputy_profile_repository::DeputyProfileRepository>,
     pub deputy_votes: Arc<dyn application::ports::deputy_vote_repository::DeputyVoteRepository>,
+    pub deputy_initiatives: Arc<dyn application::ports::deputy_initiative_repository::DeputyInitiativeRepository>,
     pub scrutin_source: Arc<dyn ScrutinSource>,
     pub amendment_source: Arc<dyn AmendmentSource>,
     pub scrutin_repository: Arc<dyn ScrutinRepository>,

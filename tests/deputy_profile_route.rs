@@ -204,6 +204,9 @@ fn state() -> AppState {
         dossier_summary_generator: Arc::new(UnavailableDossierSummaryGenerator),
         actor_source: Arc::new(AmoActorClient::new()),
         actor_repository: Arc::new(PgActorRepository::new(db.clone())),
+        deputy_initiatives: Arc::new(
+            quivotequoi::infrastructure::persistence::pg_deputy_initiative_repository::PgDeputyInitiativeRepository::new(db.clone()),
+        ),
         deputy_profiles: Arc::new(KnownDeputy),
         deputy_votes: Arc::new(
             quivotequoi::infrastructure::persistence::pg_deputy_vote_repository::PgDeputyVoteRepository::new(db.clone()),
