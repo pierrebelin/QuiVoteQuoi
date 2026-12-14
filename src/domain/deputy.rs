@@ -452,6 +452,17 @@ impl DeputyProfile {
     }
 }
 
+/// Groupe sous lequel la source range un votant dans un scrutin.
+/// `Known` sans libelle : groupe publie absent du referentiel des groupes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PublishedGroup {
+    Known {
+        uid: GroupUid,
+        label: Option<String>,
+    },
+    Unpublished,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

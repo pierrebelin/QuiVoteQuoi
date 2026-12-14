@@ -8,6 +8,7 @@ pub mod candidate;
 pub mod cited_article;
 pub mod dataset;
 pub mod deputy;
+pub mod deputy_participation;
 pub mod deputy_roster;
 pub mod dossier;
 pub mod dossier_group_facts;

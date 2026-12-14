@@ -305,6 +305,9 @@ async fn main() {
         budget_repository,
         sitting_record_source,
         vote_explanation_repository,
+        deputy_votes: Arc::new(
+            quivotequoi::infrastructure::persistence::pg_deputy_vote_repository::PgDeputyVoteRepository::new(db.clone()),
+        ),
         deputy_profiles: Arc::new(
             quivotequoi::infrastructure::persistence::pg_actor_repository::PgActorRepository::new(db.clone()),
         ),

@@ -37,6 +37,15 @@ fn read_routes() -> Router<AppState> {
         .route("/api/deputes", get(deputy_handlers::list_deputies))
         // Fiche d'un député (ACTEURS CU-02).
         .route("/api/deputes/{uid}", get(deputy_handlers::get_deputy))
+        // Votes et participation d'un député (DEPUTES-VOTES CU-03, CU-04).
+        .route(
+            "/api/deputes/{uid}/votes",
+            get(deputy_handlers::list_deputy_votes),
+        )
+        .route(
+            "/api/deputes/{uid}/participation",
+            get(deputy_handlers::get_deputy_participation),
+        )
         // Liste principale : tous les dossiers, paginés (README.md §2).
         .route("/api/dossiers", get(dossier_handlers::browse_dossiers))
         // Activité récente, utilisée par la sélection éditoriale.
