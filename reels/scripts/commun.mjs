@@ -92,13 +92,15 @@ export function pageDe(gabarit, data) {
     .readFileSync(path.join(ICI, gabarit), 'utf8')
     .replace('/*COMMUN_CSS*/', () => fs.readFileSync(path.join(ICI, 'gabarit-commun.css'), 'utf8'))
     .replace('/*COMMUN_JS*/', () => fs.readFileSync(path.join(ICI, 'gabarit-commun.js'), 'utf8'))
-    .replace('/*DATA*/', () => JSON.stringify(data))
+    // `<` échappé : un texte libre (sujet de commit) contenant `</script>` fermerait le script de la page.
+    .replace('/*DATA*/', () => JSON.stringify(data).replace(/</g, '\\u003c'))
 }
 
 /**
  * Rend la page dans un navigateur sans écran (CDP, WebSocket natif de Node 22) : `window.ajuster()` d'abord,
  * puis une capture par diapo `.sl` de `#post` puis de `#story`, écrite dans `fichiers[i]`. Renvoie les alertes
- * de débordement de `ajuster()`.
+ * de débordement de `ajuster()`. `fichiers` peut être une fonction du nombre de diapos rendues (post et story),
+ * pour un gabarit qui découpe ses diapos dans `ajuster()`, à la mesure du texte.
  */
 export async function rendre(html, fichiers) {
   if (!EDGE) throw new Error('Navigateur introuvable : passer --edge <chemin de msedge.exe ou chrome>')
@@ -153,21 +155,22 @@ export async function rendre(html, fichiers) {
     for (let k = 0; k < 100 && !(await js('document.readyState==="complete" && !!window.ajuster').catch(() => false)); k++)
       await new Promise((r) => setTimeout(r, 200))
     const polices = await js(
-      `document.fonts.ready.then(()=>Promise.all(["900 100px 'Inter Tight'","800 30px Inter","700 30px Inter"].map(f=>document.fonts.load(f)))).then(()=>document.fonts.check("900 100px 'Inter Tight'"))`,
+      `document.fonts.ready.then(()=>Promise.all(["900 100px 'Inter Tight'","800 34px 'Inter Tight'","800 30px Inter","700 30px Inter"].map(f=>document.fonts.load(f)))).then(()=>document.fonts.check("900 100px 'Inter Tight'"))`,
     )
     if (!polices) console.warn('Attention : police Inter Tight non chargée (réseau ?)')
     const alertes = await js('window.ajuster()')
     const boites = await js(
       `[...document.querySelectorAll('#post .sl, #story .sl')].map(e=>{const b=e.getBoundingClientRect();return [b.left+scrollX,b.top+scrollY,b.width,b.height]})`,
     )
-    if (boites.length !== fichiers.length) throw new Error(`${boites.length} diapos rendues, ${fichiers.length} attendues`)
+    const chemins = typeof fichiers === 'function' ? fichiers(boites.length) : fichiers
+    if (boites.length !== chemins.length) throw new Error(`${boites.length} diapos rendues, ${chemins.length} attendues`)
     for (const [i, [x, y, w, h]] of boites.entries()) {
       const { data } = await cdp('Page.captureScreenshot', {
         format: 'png',
         captureBeyondViewport: true,
         clip: { x, y, width: w, height: h, scale: 1 },
       })
-      fs.writeFileSync(fichiers[i], Buffer.from(data, 'base64'))
+      fs.writeFileSync(chemins[i], Buffer.from(data, 'base64'))
     }
     ws.close()
     return alertes
@@ -179,4 +182,26 @@ export async function rendre(html, fichiers) {
       fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 })
     } catch {}
   }
+}
+
+/* ---------- Heure de Paris, quel que soit le fuseau de la machine ---------- */
+export const parisDate = (instant) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Paris' }).format(instant)
+export const parisHour = (instant) =>
+  Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Paris', hour: '2-digit', hourCycle: 'h23' }).format(instant))
+
+/** `hour` h `minute` à Paris le jour donné, en instant UTC. */
+export function parisTime(date, hour, minute = 0) {
+  const time = `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}:00`
+  for (const offset of ['+01:00', '+02:00']) {
+    const instant = new Date(`${date}T${time}${offset}`)
+    if (parisDate(instant) === date && parisHour(instant) === hour) return instant
+  }
+  throw new Error(`${hour} h ${minute} introuvable à Paris pour ${date}`)
+}
+
+/** Le jour `date` (AAAA-MM-JJ) décalé de `days` jours. */
+export function shiftDay(date, days) {
+  const day = new Date(`${date}T12:00:00Z`)
+  day.setUTCDate(day.getUTCDate() + days)
+  return day.toISOString().slice(0, 10)
 }

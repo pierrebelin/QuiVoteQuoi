@@ -24,6 +24,10 @@ const RULES = [
     title: "D'où viennent les chiffres",
     text: "Tous les chiffres et libellés viennent des données de l'Assemblée nationale, telles que le site les publie ; aucun n'est rédigé à la main. La source et le numéro du scrutin figurent sur chaque image, le lien officiel dans la légende.",
   },
+  {
+    title: 'Le lundi, ce qui a changé',
+    text: "Le lundi à 18 h, un carrousel liste les changements arrivés sur le site la semaine passée : ceux des programmes des candidats s'il y en a, sinon les nouveautés du site. Chaque ligne est le message du journal des modifications du site, repris mot pour mot : c'est la seule publication dont le texte ne vient pas des données de l'Assemblée. Une semaine sans changement ne produit aucune publication.",
+  },
 ]
 
 export default function ReelsMethodPage() {

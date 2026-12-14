@@ -29,6 +29,14 @@ name: Reels
 # le script ne continuant qu'après 8 h. Même chaîne que le post du jour pour le
 # reste : idempotence, plafond de Buffer, alerte `reels`, option remplacer.
 #
+# Le lundi, le post des changements (sujet `lundi`, LUNDI-PLAN-F1) : les changements
+# arrivés sur `main` la semaine passée, repris mot pour mot des sujets de commit
+# (programmes d'abord, sinon site), rendus par reels/scripts/changements.mjs, Release
+# `lundi-<date>`, 18 h comme le post du jour, étiquettes `post-changements` et
+# `story-changements`. Son étape tourne avant celle du post du jour à chaque passage
+# du sujet `jour` (le script s'arrête sans rien faire un autre jour que le lundi), ou
+# seule par un lancement à la main sur `lundi`. Elle lit l'historique git : checkout complet.
+#
 # Les passages programmés ne tournent que si la variable de dépôt REELS_ACTIF
 # vaut `true`.
 
@@ -40,12 +48,13 @@ on:
   workflow_dispatch:
     inputs:
       sujet:
-        description: 'Publication : carrousel du scrutin de la veille (jour) ou récap de la semaine de la veille (semaine)'
+        description: 'Publication : carrousel du scrutin de la veille (jour, suivi du post des changements le lundi), récap de la semaine de la veille (semaine) ou post des changements seul (lundi)'
         required: false
         type: choice
         options:
           - jour
           - semaine
+          - lundi
         default: jour
       date:
         description: "Jour de publication (AAAA-MM-JJ), aujourd'hui à Paris par défaut ; le scrutin, ou la semaine, est celui de la veille"
@@ -72,15 +81,21 @@ permissions:
 
 jobs:
   reel:
-    name: ${{ (inputs.sujet == 'semaine' || github.event.schedule == '23 6,7 * * 6') && 'Récap de la semaine' || 'Carrousel du jour' }}
+    name: ${{ (inputs.sujet == 'semaine' || github.event.schedule == '23 6,7 * * 6') && 'Récap de la semaine' || inputs.sujet == 'lundi' && 'Post des changements' || 'Carrousel du jour' }}
     if: github.event_name == 'workflow_dispatch' || vars.REELS_ACTIF == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    env:
+      # Sujet du passage : semaine, lundi (lancement à la main seul) ou jour.
+      SUJET_PASSAGE: ${{ (inputs.sujet == 'semaine' || github.event.schedule == '23 6,7 * * 6') && 'semaine' || inputs.sujet == 'lundi' && 'lundi' || 'jour' }}
     defaults:
       run:
         working-directory: reels
     steps:
+      # Historique complet : le post des changements lit les commits de la semaine passée.
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - uses: actions/setup-node@v4
         with:
@@ -90,18 +105,18 @@ jobs:
 
       # Remotion rend la vidéo du réel d'essai (sujet `jour`) ; le carrousel n'en a pas besoin.
       - name: Installer les dépendances
-        if: (inputs.sujet == 'semaine' || github.event.schedule == '23 6,7 * * 6') == false
+        if: env.SUJET_PASSAGE == 'jour'
         run: npm ci
 
       - name: Navigateur de Remotion en cache
-        if: (inputs.sujet == 'semaine' || github.event.schedule == '23 6,7 * * 6') == false
+        if: env.SUJET_PASSAGE == 'jour'
         uses: actions/cache@v4
         with:
           path: reels/node_modules/.remotion
           key: remotion-browser-${{ runner.os }}-${{ hashFiles('reels/package-lock.json') }}
 
       - name: Préparer le navigateur de Remotion
-        if: (inputs.sujet == 'semaine' || github.event.schedule == '23 6,7 * * 6') == false
+        if: env.SUJET_PASSAGE == 'jour'
         run: npx remotion browser ensure
 
       # Chrome est déjà installé sur l'image ubuntu-latest : le générateur le pilote
@@ -109,9 +124,28 @@ jobs:
       - name: Navigateur du rendu
         run: /usr/bin/google-chrome --version
 
-      - name: Préparer la publication
+      # Avant le post du jour : sous le plafond de Buffer, carrousel et story passent avant le réel d'essai.
+      # `remplacer` ne le touche que lancé seul (sujet `lundi`).
+      - name: Post des changements
+        if: ${{ !cancelled() && (env.SUJET_PASSAGE == 'jour' || env.SUJET_PASSAGE == 'lundi') }}
         env:
-          SUJET: ${{ (inputs.sujet == 'semaine' || github.event.schedule == '23 6,7 * * 6') && 'semaine' || 'jour' }}
+          SUJET: lundi
+          PUBLIC_BASE_URL: ${{ secrets.PUBLIC_BASE_URL }}
+          BUFFER_API_KEY: ${{ secrets.BUFFER_API_KEY }}
+          BUFFER_INSTAGRAM_CHANNEL_ID: ${{ secrets.BUFFER_INSTAGRAM_CHANNEL_ID }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          REEL_DATE: ${{ inputs.date }}
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
+          MANUAL: ${{ github.event_name == 'workflow_dispatch' }}
+          REPLACE: ${{ github.event_name == 'workflow_dispatch' && inputs.sujet == 'lundi' && inputs.remplacer }}
+          EDGE_PATH: /usr/bin/google-chrome
+        run: node scripts/prepare.mjs
+
+      - name: Préparer la publication
+        if: ${{ !cancelled() && env.SUJET_PASSAGE != 'lundi' }}
+        env:
+          SUJET: ${{ env.SUJET_PASSAGE }}
           PUBLIC_BASE_URL: ${{ secrets.PUBLIC_BASE_URL }}
           BUFFER_API_KEY: ${{ secrets.BUFFER_API_KEY }}
           BUFFER_INSTAGRAM_CHANNEL_ID: ${{ secrets.BUFFER_INSTAGRAM_CHANNEL_ID }}
@@ -128,10 +162,11 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ (inputs.sujet == 'semaine' || github.event.schedule == '23 6,7 * * 6') && 'semaine' || 'carrousel' }}-${{ inputs.date || github.run_id }}
+          name: ${{ env.SUJET_PASSAGE == 'semaine' && 'semaine' || env.SUJET_PASSAGE == 'lundi' && 'changements' || 'carrousel' }}-${{ inputs.date || github.run_id }}
           path: |
             reels/out/carrousel-*/
             reels/out/semaine-*/
+            reels/out/changements-*/
             reels/out/reel-essai-*.mp4
           if-no-files-found: ignore
           retention-days: 14

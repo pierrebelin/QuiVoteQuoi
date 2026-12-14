@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Ce qui a changé QuiVoteQuoi</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@700;800;900&family=Inter:wght@600;700;800&display=swap" rel="stylesheet">
+<style>
+/*COMMUN_CSS*/
+/* Post du lundi (changements.mjs), dans la DA du récap de la semaine. */
+.wk{display:flex;align-items:baseline;gap:22px}
+.wk .huge{color:var(--navy)}
+.wk>span:not(.huge){font:800 44px/1.1 Inter}
+.r .wk>span:not(.huge){font-size:54px}
+.wsub{font:700 32px/1.3 Inter;color:var(--txt2)}
+.r .wsub{font-size:40px}
+.fv{display:grid;grid-template-columns:64px 1fr;gap:0 22px;padding:20px 0;border-top:3px solid #e1d6c0}
+.fv:first-child{border-top:0;padding-top:0}
+.fv .num{width:58px;height:58px;border-radius:50%;background:var(--navy);color:#fff;display:grid;place-items:center;font:900 32px/1 'Inter Tight'}
+.fv .num.plus{background:var(--txt2)}
+.fv .ft2{font:800 34px/1.15 'Inter Tight';letter-spacing:-.01em}
+.fv .jx{margin-top:10px;font-size:26px}
+</style>
+</head>
+<body>
+<div id="post"></div>
+<div id="story"></div>
+<script>
+/*COMMUN_JS*/
+{
+const D=/*DATA*/;
+let N;
+const hd=(r,n)=>`<div class="hd"><div class="brand"><span class="tile">${LOGO}</span><span>QuiVoteQuoi</span></div>${r?'':`<span class="cnt">${n}/${N}</span>`}</div>`;
+const ft=`<div class="ft"><span>Journal des modifications du site</span><b>quivotequoi.org</b></div>`;
+const dome=(top,inner)=>`<div class="dome" style="top:${top}px">${inner}${ft}</div>`;
+const titre=(lab,t,y=180,size=88)=>`<div class="top" style="top:${y}px">${lab?`<div class="lab">${esc(lab)}</div>`:''}<div class="t" style="font-size:${size}px">${t}</div></div>`;
+
+/* Un changement : numéro, sujet du commit tel quel (3 lignes, mots entiers), jour d'arrivée. */
+const row=c=>`<div class="fv"><span class="num${c.plus?' plus':''}">${c.plus?'+':c.i}</span><div><div class="ft2"${c.plus?'':' data-lines="3"'}>${esc(c.text)}</div><div class="jx">${esc(c.when)}</div></div></div>`;
+
+/* Diapo de liste k sur `total` : le titre, puis ses lignes dans le dôme. */
+const liste=(rows,k,total)=>(r,n)=>`<div class="sl">${hd(r,n)}${titre(`Ce qui a changé${total>1?` · ${k+1}/${total}`:''}`,D.sur.charAt(0).toUpperCase()+esc(D.sur.slice(1)))}
+   ${dome(400,`<div class="in" style="top:150px;gap:0">${rows.map(row).join('')}</div>`)}</div>`;
+const plus=n=>({plus:true,text:`Et ${n} ${n>1?'autres changements':'autre changement'}`,when:'Liste complète en légende'});
+
+/* Les lignes tiennent-elles dans une diapo ? Essai dans le fil, mêmes styles, troncature à 3 lignes comprise. */
+const tient=rows=>{
+  const post=document.getElementById('post');
+  post.innerHTML=liste(rows,0,1)(false,1);
+  ajusterLignes();
+  const inn=post.querySelector('.in').getBoundingClientRect(),f=post.querySelector('.ft').getBoundingClientRect();
+  return inn.bottom<=f.top-16;
+};
+/* Texte limité à n lignes : mots entiers retirés, puis « … » (comme ajusterDiapos). */
+const ajusterLignes=()=>document.querySelectorAll('[data-lines]').forEach(e=>{
+  const lim=+e.dataset.lines*parseFloat(getComputedStyle(e).lineHeight)+2;
+  const mots=e.textContent.split(' ');
+  while(e.scrollHeight>lim&&mots.length>1){mots.pop();e.textContent=mots.join(' ').replace(/[\s,;:·–.…-]+$/,'')+'…';}
+});
+
+/* Répartition à la mesure du texte, une fois les polices chargées : `maxPages` diapos de liste au plus. */
+const paginer=()=>{
+  const pages=[];let cur=[];
+  for(const l of D.rows){
+    if(cur.length&&!tient([...cur,l])){pages.push(cur);cur=[];}
+    cur.push(l);
+  }
+  if(cur.length)pages.push(cur);
+  if(pages.length>D.maxPages){
+    const gardees=pages.slice(0,D.maxPages);
+    const der=gardees.at(-1);
+    const montres=()=>gardees.reduce((a,p)=>a+p.length,0);
+    do der.pop(); while(der.length&&!tient([...der,plus(D.rows.length-montres())]));
+    der.push(plus(D.rows.length-montres()));
+    return gardees;
+  }
+  return pages;
+};
+
+const construire=pages=>{
+  const S=[
+   (r,n)=>`<div class="sl ${r?'r':''}">${hd(r,n)}
+     <div class="top" style="top:${r?300:200}px">${r?'<div class="annonce">Nouveau post dans le fil</div>':''}<div class="lab">${esc(D.periode)}</div>
+      <div class="t" data-fit="dome" data-max="${r?124:104}">Ce qui a changé ${esc(D.sur)}</div></div>
+     ${dome(r?900:640,`<div class="in" style="top:${r?220:170}px;gap:${r?34:26}px"><div class="wk"><span class="huge">${nb(D.count)}</span><span>${esc(D.countWord)}</span></div>
+      <div class="wsub">Repris mot pour mot du journal des modifications</div></div>`)}</div>`,
+   ...pages.map((rows,k)=>liste(rows,k,pages.length)),
+   (r,n)=>`<div class="sl">${hd(r,n)}
+     <div class="top" style="top:200px;gap:30px"><div class="t">Le vote de<br>chaque député,<br><em>nom par nom</em></div>
+     <div class="url">quivotequoi.org</div><div class="bio">Lien en bio</div></div>
+     ${dome(880,`<svg class="fanbig" viewBox="0 0 200 116">${FAN}</svg>`)}</div>`
+  ];
+  N=S.length;
+  document.getElementById('post').innerHTML=S.map((f,i)=>f(false,i+1)).join('');
+  /* Une seule story : la diapo titre en 9:16, qui annonce le carrousel du fil. */
+  document.getElementById('story').innerHTML=S[0](true,1);
+};
+window.ajuster=()=>{construire(paginer());return ajusterDiapos(N);};
+}
+</script>
+</body>
+</html>

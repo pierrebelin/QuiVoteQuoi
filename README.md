@@ -53,6 +53,8 @@ Conséquences directes :
 
   Chaque chiffre, chaque libellé et chaque position de groupe vient de l'API du site, avec les intitulés officiels de l'Assemblée ; aucun n'est rédigé à la main ni produit par un modèle de langage (§8), la source (Assemblée nationale, avec le numéro du scrutin sur le carrousel du jour) figure sur chaque image et le lien officiel dans la légende, et les règles de forme du §6 s'y appliquent. La chaîne prépare la publication en début d'après-midi et la **programme** pour 18 h (le récap de la semaine, le samedi à partir de 8 h 30 pour 10 h) : elle paraît seule à l'heure, et l'éditeur garde jusque-là la main pour la relire, la corriger ou la retenir. La règle est publiée sur le site, page `/reels/methode`.
 
+  Le lundi à 18 h paraît en plus le **post des changements** : les changements arrivés sur `main` la semaine passée, du lundi au dimanche, ceux des **programmes** (commits `feat` et `fix` de scope `candidats`) s'il y en a, sinon ceux du **site** (commits `feat` des scopes `dossiers`, `accueil`, `semaine`, `design`, `themes`, `deputes`) ; une semaine sans changement retenu ne publie rien. **Exception nommée** à la règle ci-dessus : chaque ligne est le sujet d'un commit, repris mot pour mot (seuls le préfixe `type(scope):` et le numéro de PR final sont retirés), jamais réécrit ni produit par un modèle de langage ; c'est la seule publication dont le texte ne vient pas de l'API.
+
 ## 3. Modèle politique — les trois pièges
 
 ### 3.1 Groupe parlementaire ≠ parti
