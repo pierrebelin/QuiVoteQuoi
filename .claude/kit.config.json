@@ -2,6 +2,7 @@
   "language": { "docs": "fr", "code": "en" },
   "preset": "hexagonal",
   "product": "quivotequoi",
+  "git": { "mutations": "allow" },
   "testTag": { "framework": "rust" },
   "commands": {
     "build": "cargo build --all-targets",
