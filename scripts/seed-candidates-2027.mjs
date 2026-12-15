@@ -151,25 +151,6 @@ const candidates = [
     proposals: [],
   },
   {
-    id: 'marine-tondelier',
-    displayName: 'Marine Tondelier',
-    declaredOn: '2025-12-08',
-    declarationSourceUrl: 'https://lesecologistes.fr/posts/4DGpyusxBAU4xQPexfncsx/marine-tondelier-designee-pour-representer-les-ecologistes-a-l-election-presidentielle',
-    declarationSourceLabel: 'Les Écologistes — Désignation pour l’élection présidentielle',
-    officialSiteUrl: 'https://marinetondelier.fr/',
-    // Programme des Écologistes (557 mesures), hébergé sur le site depuis décembre 2026 et lié
-    // depuis marinetondelier.fr/programme-2027.
-    programUrl: 'https://marinetondelier.fr/s/Programme-2027.pdf',
-    organization: {
-      id: 'les-ecologistes',
-      label: 'Les Écologistes',
-      officialUrl: 'https://lesecologistes.fr/',
-      sourceUrl: 'https://lesecologistes.fr/posts/4DGpyusxBAU4xQPexfncsx/marine-tondelier-designee-pour-representer-les-ecologistes-a-l-election-presidentielle',
-      sourceLabel: 'Les Écologistes — Désignation pour l’élection présidentielle',
-    },
-    proposals: [],
-  },
-  {
     id: 'bruno-retailleau',
     displayName: 'Bruno Retailleau',
     declaredOn: '2026-02-12',

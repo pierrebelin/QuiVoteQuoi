@@ -40,11 +40,6 @@ export const PORTRAITS: Record<string, Portrait> = {
     credit: { file: 'Nathalie Arthaud (LO) 19-05-2024.jpg', page: 'https://commons.wikimedia.org/wiki/File:Nathalie_Arthaud_(LO)_19-05-2024.jpg', license: 'CC BY-SA 4.0', author: 'Kokluts' },
     year: '2024',
   },
-  'marine-tondelier': {
-    src: '/candidats/marine-tondelier.jpg',
-    credit: { file: 'Huma2023MarineTondelier.jpg', page: 'https://commons.wikimedia.org/wiki/File:Huma2023MarineTondelier.jpg', license: 'CC BY 4.0', author: 'Selbymay' },
-    year: '2023',
-  },
   'juan-branco': {
     src: '/candidats/juan-branco.jpg',
     credit: { file: 'Juan Branco Pick.jpg', page: 'https://commons.wikimedia.org/wiki/File:Juan_Branco_Pick.jpg', license: 'CC BY 4.0', author: 'UPOP Marseille' },
