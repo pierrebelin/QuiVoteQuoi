@@ -35,6 +35,21 @@ RestrictAddressFamilies=AF_INET AF_INET6
 RestrictNamespaces=true
 LockPersonality=true
 MemoryDenyWriteExecute=true
+# Second niveau : aucune capacité, appels système d'un service ordinaire
+# (un appel hors liste échoue en EPERM au lieu de tuer le processus), noyau,
+# horloge et processus des autres comptes hors d'atteinte.
+CapabilityBoundingSet=
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+ProtectKernelLogs=true
+ProtectClock=true
+ProtectHostname=true
+ProtectProc=invisible
+RestrictSUIDSGID=true
+RestrictRealtime=true
+RemoveIPC=true
+UMask=0077
 
 StandardOutput=journal
 StandardError=journal
