@@ -378,7 +378,7 @@ mod tests {
       <point nivpoint="3" id_syceron="11">
         <texte>Explications de vote</texte>
         <paragraphe id_acteur="PA1592" id_mandat="M1" code_grammaire="PAROLE_GENERIQUE" roledebat="" id_syceron="100">
-          <orateurs><orateur><nom>Mme Marine Tondelier</nom><id>PA1592</id><qualite/></orateur></orateurs>
+          <orateurs><orateur><nom>Mme Jeanne Martin</nom><id>PA1592</id><qualite/></orateur></orateurs>
           <texte stime="1">- Je vous remercie,
             monsieur   le président. (Applaudissements sur les bancs du groupe A.) Nous voterons contre.</texte>
         </paragraphe>
