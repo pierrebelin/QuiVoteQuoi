@@ -502,12 +502,13 @@ async function trialReel({ buffer, organizationId, knownTags, channelId, date, o
       videoUrl,
       dueAt: due.toISOString(),
       tagIds: await buffer.ensureTags(organizationId, [TRIAL_TAG], knownTags),
-      trial: true,
+      // Reel ordinaire hors grille : le réel d'essai est refusé par Instagram sous son seuil d'abonnés.
+      hideFromGrid: true,
     })
     log(`Programmé : réel d'essai pour ${due.toISOString()}, ${id}`)
     return false
   } catch (error) {
-    // Jamais de réel ordinaire à la place, ni de nouvel essai ce jour-là (RM-09).
+    // Aucun nouvel essai ce jour-là (RM-09).
     return fail(`dépôt en réel d'essai refusé (${error instanceof Error ? error.message : error}), aucun nouvel essai aujourd'hui`, trialRefusedMark(date))
   }
 }

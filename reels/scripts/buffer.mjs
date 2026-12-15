@@ -127,9 +127,12 @@ export function bufferClient(apiKey) {
      * (RM-13). Avec `draft`, il reste un brouillon que seul l'éditeur publie.
      * Avec `story`, la première image part en story Instagram, hors du fil.
      * Avec `trial`, la vidéo part en réel d'essai, montré aux non-abonnés seulement :
-     * partage aux abonnés manuel, que personne ne fait, donc jamais dans la grille (RM-07).
+     * partage aux abonnés manuel, que personne ne fait, donc jamais dans la grille (RM-07) ;
+     * Instagram le refuse tant que le compte n'a pas assez d'abonnés.
+     * Avec `hideFromGrid`, la vidéo part en Reel ordinaire, visible dans l'onglet Reels
+     * du profil mais pas dans la grille (`shouldShareToFeed: false`).
      */
-    async schedulePost({ channelId, service, text, videoUrl, imageUrls, dueAt, tagIds, draft = false, story = false, trial = false }) {
+    async schedulePost({ channelId, service, text, videoUrl, imageUrls, dueAt, tagIds, draft = false, story = false, trial = false, hideFromGrid = false }) {
       if (trial && (imageUrls || story || service !== 'instagram')) throw new BufferError('réel d\'essai : une vidéo Instagram seulement')
       const assets = imageUrls ? imageUrls.map((url) => ({ image: { url } })) : [{ video: { url: videoUrl } }]
       const instagramType = story ? 'story' : imageUrls ? 'post' : 'reel'
@@ -138,7 +141,7 @@ export function bufferClient(apiKey) {
           ? {
               instagram: {
                 type: instagramType,
-                shouldShareToFeed: !story,
+                shouldShareToFeed: !story && !hideFromGrid,
                 ...(trial ? { trialReelGraduationStrategy: 'manual' } : {}),
               },
             }

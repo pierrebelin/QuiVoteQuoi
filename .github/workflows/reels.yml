@@ -9,8 +9,9 @@ name: Reels
 # sans scrutin la veille ne publie rien. Plus de Reel vidéo ordinaire depuis le 09/12/2026.
 # Réel d'essai (REEL-ESSAI-PLAN-F2) : après le carrousel et la story, le scrutin de la
 # veille que retient GET /api/reels/essai/<date> est rendu par Remotion (sans voix,
-# musique piste.mp3), ajouté à la Release du jour et déposé en réel d'essai jamais
-# partagé aux abonnés à 18 h 30 (étiquette `reel-essai`, 3 par semaine au plus).
+# musique piste.mp3), ajouté à la Release du jour et déposé en Reel ordinaire hors de
+# la grille (onglet Reels seulement : Instagram refuse le réel d'essai sous son seuil
+# d'abonnés) à 18 h 30 (étiquette `reel-essai`, 3 par semaine au plus).
 # Déclencheur principal : le VPS, à 12 h 30 et 14 h 30 heure de Paris
 # (deploy/systemd/hemicycle-reels-dispatch.timer), car GitHub retarde de
 # plusieurs heures ou saute ses crons. Les six passages programmés ci-dessous,
