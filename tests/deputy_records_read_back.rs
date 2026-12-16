@@ -515,3 +515,43 @@ async fn reads_back_dated_group_memberships_including_closed_ones_on_the_profile
     assert_eq!(profile.group_memberships()[1].group_uid.as_str(), GROUP);
     assert_eq!(profile.group_memberships()[1].group_label, "Groupe de test");
 }
+
+#[tokio::test]
+#[ignore = "base Postgres jetable à poser dans DATABASE_URL"]
+async fn removes_a_group_membership_the_source_replaced_under_another_uid() {
+    let pool = pool().await;
+    let repo = quivotequoi::infrastructure::persistence::pg_actor_repository::PgActorRepository::new(pool.clone());
+    let mut registry = base_registry();
+    registry.memberships.push(GroupMembership::new(
+        "PM990901".to_string(),
+        uid(DEPUTY),
+        GroupUid::new(GROUP.to_string()).unwrap(),
+        LEGISLATURE,
+        MembershipPeriod::new(date(2026, 1, 1), None).unwrap(),
+        MembershipQuality::new("Membre".to_string()).unwrap(),
+    ));
+    repo.save_registry(&registry).await.unwrap();
+    assert_eq!(count(&pool, "group_memberships", DEPUTY).await, 2);
+
+    registry.memberships.retain(|m| m.source_uid() != "PM990901");
+    registry.memberships.push(GroupMembership::new(
+        "PM990902".to_string(),
+        uid(DEPUTY),
+        GroupUid::new(GROUP.to_string()).unwrap(),
+        LEGISLATURE,
+        MembershipPeriod::new(date(2026, 1, 1), Some(date(2026, 6, 30))).unwrap(),
+        MembershipQuality::new("Membre".to_string()).unwrap(),
+    ));
+    repo.save_registry(&registry).await.unwrap();
+
+    let open: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM group_memberships WHERE actor_uid = $1 AND end_date IS NULL",
+    )
+    .bind(DEPUTY)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(open, 0);
+    assert_eq!(count(&pool, "group_memberships", DEPUTY).await, 2);
+    remove_fixture(&pool).await;
+}
