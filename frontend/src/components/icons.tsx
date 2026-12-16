@@ -31,6 +31,13 @@ const PATHS = {
       <path d="M17.5 14c2.4 0 4 1.7 4 4.3" />
     </>
   ),
+  deputes: (
+    <>
+      <path d="M3 19a9 9 0 0 1 18 0" />
+      <path d="M7.5 19a4.5 4.5 0 0 1 9 0" />
+      <path d="M3 19h18" />
+    </>
+  ),
   comprendre: (
     <>
       <circle cx="12" cy="12" r="9" />

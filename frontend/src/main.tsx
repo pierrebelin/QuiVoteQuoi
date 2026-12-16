@@ -11,6 +11,8 @@ import DossierDetailPage from './pages/DossierDetailPage.tsx'
 import GroupListPage from './pages/GroupListPage.tsx'
 import GroupDetailPage from './pages/GroupDetailPage.tsx'
 import GroupVotesPage from './pages/GroupVotesPage.tsx'
+import DeputyListPage from './pages/DeputyListPage.tsx'
+import DeputyDetailPage from './pages/DeputyDetailPage.tsx'
 import FinalVotesMethodPage from './pages/FinalVotesMethodPage.tsx'
 import ScrutinListPage from './pages/ScrutinListPage.tsx'
 import ScrutinDetailPage from './pages/ScrutinDetailPage.tsx'
@@ -42,6 +44,8 @@ createRoot(document.getElementById('root')!).render(
             <Route path="groupes" element={<GroupListPage />} />
             <Route path="groupes/:uid" element={<GroupDetailPage />} />
             <Route path="votes-par-groupe" element={<GroupVotesPage />} />
+            <Route path="deputes" element={<DeputyListPage />} />
+            <Route path="deputes/:uid" element={<DeputyDetailPage />} />
             <Route path="candidats-2027" element={<CandidateComparisonPage />} />
             <Route path="votes-par-groupe/methode" element={<FinalVotesMethodPage />} />
             <Route path="scrutins" element={<ScrutinListPage />} />
