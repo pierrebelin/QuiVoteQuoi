@@ -154,14 +154,20 @@ impl DeputyAmendmentsResponse {
 pub struct DeputyExplanationDto {
     pub sitting_record_uid: String,
     pub sitting_date: NaiveDate,
-    pub scrutin_uid: String,
-    pub scrutin_number: Option<String>,
+    /// Un scrutin, ou plusieurs pour une explication de vote commune.
+    pub scrutins: Vec<ExplainedScrutinDto>,
     pub heading: String,
     /// Texte de la source, jamais transforme.
     pub text: String,
     pub group: VoteGroupDto,
     pub group_basis: String,
     pub official_url: String,
+}
+
+#[derive(Debug, Serialize)]
+pub struct ExplainedScrutinDto {
+    pub uid: String,
+    pub number: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -181,8 +187,14 @@ impl DeputyExplanationsResponse {
                 .map(|e| DeputyExplanationDto {
                     sitting_record_uid: e.sitting_record_uid.clone(),
                     sitting_date: e.sitting_date,
-                    scrutin_uid: e.scrutin_uid.clone(),
-                    scrutin_number: e.scrutin_number.clone(),
+                    scrutins: e
+                        .scrutins
+                        .iter()
+                        .map(|s| ExplainedScrutinDto {
+                            uid: s.uid.clone(),
+                            number: s.number.clone(),
+                        })
+                        .collect(),
                     heading: e.heading.clone(),
                     text: e.text.clone(),
                     group: VoteGroupDto::from(&e.group),

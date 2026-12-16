@@ -4,7 +4,7 @@ use sqlx::{PgPool, Row};
 
 use super::{db, invalid_row};
 use crate::application::ports::deputy_initiative_repository::{
-    AmendmentAuthorView, DeputyAmendment, DeputyDossier, DeputyExplanation,
+    AmendmentAuthorView, DeputyAmendment, DeputyDossier, DeputyExplanation, ExplainedScrutin,
     DeputyInitiativeRepository, InitiativePage, InitiativePageRequest, RepositoryError,
 };
 use crate::domain::actor::{ActorUid, GroupUid};
@@ -31,6 +31,21 @@ fn group(row: &PgRow, uid: &str, label: &str) -> Result<PublishedGroup, Reposito
         }),
         None => Ok(PublishedGroup::Unpublished),
     }
+}
+
+/// Les scrutins d'une intervention, regroupes par la requete : uid et numero
+/// agreges dans le meme ordre.
+fn scrutins(row: &PgRow) -> Result<Vec<ExplainedScrutin>, RepositoryError> {
+    let uids: Vec<String> = row.get("scrutin_uids");
+    let numbers: Vec<Option<String>> = row.get("scrutin_numbers");
+    if uids.len() != numbers.len() {
+        return Err(invalid_row("scrutins of an explanation".to_string()));
+    }
+    Ok(uids
+        .into_iter()
+        .zip(numbers)
+        .map(|(uid, number)| ExplainedScrutin { uid, number })
+        .collect())
 }
 
 fn origin(raw: &str) -> Result<GroupOrigin, RepositoryError> {
@@ -61,10 +76,10 @@ impl DeputyInitiativeRepository for PgDeputyInitiativeRepository {
         let rows = sqlx::query(
             "SELECT d.uid, d.title, d.deposit_date, i.group_uid,
                     COALESCE(g.label, i.group_label) AS group_label,
-                    i.reference_date, i.official_url
+                    i.reference_date, d.url AS official_url
              FROM legislative_dossiers d
              JOIN LATERAL (
-                 SELECT group_uid, group_label, reference_date, official_url
+                 SELECT group_uid, group_label, reference_date
                  FROM dossier_initiators
                  WHERE dossier_uid = d.uid AND actor_uid = $1
                  ORDER BY id LIMIT 1) i ON TRUE
@@ -193,14 +208,19 @@ impl DeputyInitiativeRepository for PgDeputyInitiativeRepository {
     ) -> Result<InitiativePage<DeputyExplanation>, RepositoryError> {
         let offset = (page.page() - 1) * page.per_page();
         let rows = sqlx::query(
-            "SELECT e.sitting_record_uid, r.sitting_date, e.scrutin_uid, sc.number AS scrutin_number,
+            "SELECT e.sitting_record_uid, r.sitting_date,
+                    array_agg(e.scrutin_uid ORDER BY length(e.scrutin_uid), e.scrutin_uid) AS scrutin_uids,
+                    array_agg(sc.number ORDER BY length(e.scrutin_uid), e.scrutin_uid) AS scrutin_numbers,
                     e.heading, e.text, e.group_uid, g.label AS group_label, e.group_basis, e.anchor
              FROM vote_explanations e
              JOIN sitting_records r ON r.uid = e.sitting_record_uid
              LEFT JOIN scrutins sc ON sc.uid = e.scrutin_uid
              LEFT JOIN parliamentary_groups g ON g.uid = e.group_uid
              WHERE e.speaker_uid = $1
-             ORDER BY r.sitting_date DESC, e.sitting_record_uid, e.scrutin_uid, e.rank
+             GROUP BY e.sitting_record_uid, r.sitting_date, e.anchor, e.heading, e.text,
+                      e.group_uid, g.label, e.group_basis
+             ORDER BY r.sitting_date DESC, e.sitting_record_uid,
+                      min(length(e.scrutin_uid)), min(e.scrutin_uid), min(e.rank)
              LIMIT $2 OFFSET $3",
         )
         .bind(uid.as_str())
@@ -221,8 +241,7 @@ impl DeputyInitiativeRepository for PgDeputyInitiativeRepository {
                     official_url: record.official_url(Some(&anchor)),
                     sitting_record_uid: raw_record,
                     sitting_date: row.get("sitting_date"),
-                    scrutin_uid: row.get("scrutin_uid"),
-                    scrutin_number: row.get("scrutin_number"),
+                    scrutins: scrutins(row)?,
                     heading: row.get("heading"),
                     text: row.get("text"),
                     group: group(row, "group_uid", "group_label")?,
@@ -232,9 +251,13 @@ impl DeputyInitiativeRepository for PgDeputyInitiativeRepository {
             .collect::<Result<Vec<_>, RepositoryError>>()?;
 
         let total: i64 = sqlx::query_scalar(
-            "SELECT COUNT(*) FROM vote_explanations e
-             JOIN sitting_records r ON r.uid = e.sitting_record_uid
-             WHERE e.speaker_uid = $1",
+            "SELECT COUNT(*) FROM (
+                 SELECT 1 FROM vote_explanations e
+                 JOIN sitting_records r ON r.uid = e.sitting_record_uid
+                 LEFT JOIN parliamentary_groups g ON g.uid = e.group_uid
+                 WHERE e.speaker_uid = $1
+                 GROUP BY e.sitting_record_uid, r.sitting_date, e.anchor, e.heading, e.text,
+                          e.group_uid, g.label, e.group_basis) t",
         )
         .bind(uid.as_str())
         .persistent(false)

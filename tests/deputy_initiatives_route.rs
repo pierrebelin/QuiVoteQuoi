@@ -20,7 +20,7 @@ use tower::ServiceExt;
 use quivotequoi::api::routes::create_router;
 use quivotequoi::api::security::AdminGuard;
 use quivotequoi::application::ports::deputy_initiative_repository::{
-    AmendmentAuthorView, DeputyAmendment, DeputyDossier, DeputyExplanation,
+    AmendmentAuthorView, DeputyAmendment, DeputyDossier, DeputyExplanation, ExplainedScrutin,
     DeputyInitiativeRepository, InitiativePage, InitiativePageRequest, RepositoryError,
 };
 use quivotequoi::application::ports::deputy_profile_repository::DeputyProfileRepository;
@@ -194,8 +194,16 @@ impl DeputyInitiativeRepository for SeededInitiatives {
         Ok(page_of(vec![DeputyExplanation {
             sitting_record_uid: "CRSANR5L17S2025O1N001".to_string(),
             sitting_date: day(2025, 3, 5),
-            scrutin_uid: "VTANR5L17V100".to_string(),
-            scrutin_number: Some("100".to_string()),
+            scrutins: vec![
+                ExplainedScrutin {
+                    uid: "VTANR5L17V100".to_string(),
+                    number: Some("100".to_string()),
+                },
+                ExplainedScrutin {
+                    uid: "VTANR5L17V101".to_string(),
+                    number: Some("101".to_string()),
+                },
+            ],
             heading: "Explications de vote".to_string(),
             text: EXPLANATION_TEXT.to_string(),
             group: known_group("PO800"),
@@ -328,6 +336,8 @@ async fn serves_vote_explanations_verbatim_with_the_sitting_record_link() {
     assert_eq!(explanation["text"], EXPLANATION_TEXT);
     assert_eq!(explanation["group"]["uid"], "PO800");
     assert_eq!(explanation["group_basis"], "scrutin");
+    assert_eq!(explanation["scrutins"][0]["uid"], "VTANR5L17V100");
+    assert_eq!(explanation["scrutins"][1]["number"], "101");
     assert_eq!(
         explanation["official_url"],
         "https://www.assemblee-nationale.fr/dyn/17/comptes-rendus/CRSANR5L17S2025O1N001"

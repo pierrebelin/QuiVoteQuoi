@@ -1,6 +1,7 @@
 use chrono::NaiveDate;
 use serde::Serialize;
 
+use crate::api::deputy_vote_dto::{shown_label, shown_uid};
 use crate::domain::deputy::{DeputyMandate, DeputyProfile};
 use crate::domain::deputy_roster::{DeputyRoster, RosterEntry, RosterGroup};
 
@@ -156,8 +157,8 @@ fn list_item(entry: &RosterEntry) -> DeputyListItemDto {
                 group_label,
             } => ListGroupDto {
                 status: "ongoing",
-                uid: Some(group_uid.as_str().to_string()),
-                label: Some(group_label.clone()),
+                uid: Some(shown_uid(group_uid.as_str())),
+                label: Some(shown_label(group_uid.as_str(), group_label)),
                 ended: None,
             },
             RosterGroup::Ended {
@@ -166,8 +167,8 @@ fn list_item(entry: &RosterEntry) -> DeputyListItemDto {
                 ended,
             } => ListGroupDto {
                 status: "ended",
-                uid: Some(group_uid.as_str().to_string()),
-                label: Some(group_label.clone()),
+                uid: Some(shown_uid(group_uid.as_str())),
+                label: Some(shown_label(group_uid.as_str(), group_label)),
                 ended: Some(*ended),
             },
             RosterGroup::Unpublished => ListGroupDto {
@@ -215,8 +216,8 @@ impl From<&DeputyProfile> for DeputyProfileResponse {
                 .group_presidencies()
                 .iter()
                 .map(|presidency| GroupPresidencyDto {
-                    group_uid: presidency.group_uid.as_str().to_string(),
-                    group_label: presidency.group_label.clone(),
+                    group_uid: shown_uid(presidency.group_uid.as_str()),
+                    group_label: shown_label(presidency.group_uid.as_str(), &presidency.group_label),
                     start: presidency.period.start(),
                     end: presidency.period.end(),
                     ongoing: presidency.period.is_open(),
@@ -226,8 +227,8 @@ impl From<&DeputyProfile> for DeputyProfileResponse {
                 .group_memberships()
                 .iter()
                 .map(|membership| GroupMembershipDto {
-                    group_uid: membership.group_uid.as_str().to_string(),
-                    group_label: membership.group_label.clone(),
+                    group_uid: shown_uid(membership.group_uid.as_str()),
+                    group_label: shown_label(membership.group_uid.as_str(), &membership.group_label),
                     quality: membership.quality.as_str().to_string(),
                     start: membership.period.start(),
                     end: membership.period.end(),
@@ -448,5 +449,28 @@ mod tests {
         assert_eq!(p["start"], "2024-07-18");
         assert_eq!(p["end"], "2025-02-01");
         assert_eq!(p["ongoing"], false);
+    }
+
+    #[test]
+    fn shows_a_renamed_group_under_its_lineage_so_the_rename_is_no_group_change() {
+        let presidency = GroupPresidency {
+            group_uid: GroupUid::new("PO847173".to_string()).unwrap(),
+            group_label: "UDR".to_string(),
+            period: MembershipPeriod::new(day(2024, 9, 12), Some(day(2025, 9, 4))).unwrap(),
+        };
+        let json = response(
+            vec![mandate("PM1", day(2024, 7, 8))],
+            HashMap::new(),
+            None,
+            vec![],
+            vec![presidency],
+        );
+
+        let p = &json["group_presidencies"][0];
+        assert_eq!(p["group_uid"], "PO872880");
+        assert_eq!(
+            p["group_label"],
+            "Union des droites pour la République (anciennement UDR)"
+        );
     }
 }

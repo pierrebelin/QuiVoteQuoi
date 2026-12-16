@@ -80,14 +80,22 @@ pub struct DeputyAmendment {
 pub struct DeputyExplanation {
     pub sitting_record_uid: String,
     pub sitting_date: NaiveDate,
-    pub scrutin_uid: String,
-    pub scrutin_number: Option<String>,
+    /// Scrutins que l'intervention explique. Une explication de vote commune
+    /// en couvre plusieurs : la source la publie une fois par scrutin, elle
+    /// est rendue une fois, avec chacun d'eux.
+    pub scrutins: Vec<ExplainedScrutin>,
     pub heading: String,
     pub text: String,
     pub group: PublishedGroup,
     /// `scrutin`, `membership` ou `undetermined`.
     pub group_basis: String,
     pub official_url: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ExplainedScrutin {
+    pub uid: String,
+    pub number: Option<String>,
 }
 
 #[async_trait]
