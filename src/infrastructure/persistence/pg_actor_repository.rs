@@ -100,8 +100,33 @@ impl ActorRepository for PgActorRepository {
             .map_err(db)?;
         }
 
-        // Aucune suppression: une appartenance close reste consultable, elle
-        // porte les actes de sa periode.
+        // L'historique publie (AMO30) garde les appartenances closes: elles
+        // portent les actes de leur periode. Une ligne absente de la source
+        // est en revanche supprimee: l'Assemblee remplace parfois un mandat
+        // de groupe par un autre uid, et l'ancienne ligne restee ouverte
+        // ferait compter le depute dans deux groupes. La suppression se borne
+        // aux legislatures de l'instantane, et un instantane sans appartenance
+        // ne vide rien.
+        let membership_uids: Vec<&str> =
+            registry.memberships.iter().map(|m| m.source_uid()).collect();
+        let mut membership_legislatures: Vec<i16> = registry
+            .memberships
+            .iter()
+            .map(|m| m.legislature() as i16)
+            .collect();
+        membership_legislatures.sort_unstable();
+        membership_legislatures.dedup();
+        if !membership_uids.is_empty() {
+            sqlx::query(
+                "DELETE FROM group_memberships
+                 WHERE legislature = ANY($1) AND source_uid <> ALL($2)",
+            )
+            .bind(&membership_legislatures)
+            .bind(&membership_uids)
+            .execute(&mut *tx)
+            .await
+            .map_err(db)?;
+        }
         for chunk in registry.memberships.chunks(BATCH_SIZE) {
             let source_uids: Vec<&str> = chunk.iter().map(|m| m.source_uid()).collect();
             let actor_uids: Vec<&str> = chunk.iter().map(|m| m.actor_uid().as_str()).collect();

@@ -14,8 +14,9 @@ pub struct RegistrySummary {
 
 #[async_trait]
 pub trait ActorRepository: Send + Sync {
-    /// Ecrit l'instantane. Les appartenances closes sont conservees: elles
-    /// portent les actes de leur periode.
+    /// Ecrit l'instantane. Les appartenances closes publiees sont conservees:
+    /// elles portent les actes de leur periode. Une appartenance que la source
+    /// ne publie plus est supprimee.
     async fn save_registry(
         &self,
         registry: &ActorRegistry,
