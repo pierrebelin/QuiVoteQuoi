@@ -12,7 +12,7 @@
 
 use chrono::NaiveDate;
 use quivotequoi::application::ports::deputy_initiative_repository::{
-    AmendmentAuthorView, DeputyInitiativeRepository, InitiativePageRequest,
+    AmendmentAuthorView, DeputyInitiativeRepository, ExplainedScrutin, InitiativePageRequest,
 };
 use quivotequoi::domain::actor::{ActorUid, GroupUid};
 use quivotequoi::domain::amendment::{GroupOrigin, SignatoryRole};
@@ -261,9 +261,17 @@ async fn reads_back_dossiers_the_deputy_initiated_with_the_group_at_reference_da
     insert_dossier(&pool, &format!("{prefix}-L1"), "Dossier du député", Some(date(2095, 3, 1))).await;
     insert_dossier(&pool, &format!("{prefix}-L2"), "Dossier d'un autre", Some(date(2095, 3, 2))).await;
     let url = "https://www.assemblee-nationale.fr/dyn/97/dossiers/test";
-    insert_initiator(&pool, &format!("{prefix}-L1"), &me, Some((&group, "Groupe de test")), Some(url)).await;
+    sqlx::query("UPDATE legislative_dossiers SET url = $2 WHERE uid = $1")
+        .bind(format!("{prefix}-L1"))
+        .bind(url)
+        .execute(&pool)
+        .await
+        .unwrap();
+    // Le lien d'un initiateur est celui de sa fiche, jamais celui du dossier.
+    let deputy_url = "https://www.assemblee-nationale.fr/dyn/deputes/test";
+    insert_initiator(&pool, &format!("{prefix}-L1"), &me, Some((&group, "Groupe de test")), Some(deputy_url)).await;
     // Aucune contrainte d'unicité : le même couple dossier × acteur peut revenir.
-    insert_initiator(&pool, &format!("{prefix}-L1"), &me, Some((&group, "Groupe de test")), Some(url)).await;
+    insert_initiator(&pool, &format!("{prefix}-L1"), &me, Some((&group, "Groupe de test")), Some(deputy_url)).await;
     insert_initiator(&pool, &format!("{prefix}-L2"), &other, None, None).await;
     let repository = PgDeputyInitiativeRepository::new(pool.clone());
 
@@ -376,8 +384,10 @@ async fn reads_back_vote_explanations_spoken_by_the_deputy_verbatim_with_group_b
     let item = &result.items[0];
     assert_eq!(item.sitting_record_uid, sitting);
     assert_eq!(item.sitting_date, date(2095, 4, 1));
-    assert_eq!(item.scrutin_uid, scrutin);
-    assert_eq!(item.scrutin_number.as_deref(), Some("42"));
+    assert_eq!(
+        item.scrutins,
+        vec![ExplainedScrutin { uid: scrutin, number: Some("42".to_string()) }]
+    );
     assert_eq!(item.heading, "Explications de vote");
     assert_eq!(item.text, text);
     assert_eq!(item.group, known(&group, "Groupe de test"));
@@ -386,6 +396,35 @@ async fn reads_back_vote_explanations_spoken_by_the_deputy_verbatim_with_group_b
     assert_eq!(
         item.official_url,
         SittingRecordUid::new(sitting).unwrap().official_url(Some(&anchor))
+    );
+}
+
+#[tokio::test]
+#[ignore = "base Postgres jetable à poser dans DATABASE_URL"]
+async fn reads_back_a_joint_vote_explanation_once_with_each_of_its_scrutins() {
+    let prefix = "DIRB9";
+    let pool = pool(prefix).await;
+    let me = format!("{prefix}-D");
+    let sitting = format!("{prefix}-CR1");
+    let (first, second) = (format!("{prefix}-S1"), format!("{prefix}-S2"));
+    insert_sitting(&pool, &sitting, date(2095, 4, 1)).await;
+    insert_scrutin(&pool, &first, "41").await;
+    insert_scrutin(&pool, &second, "42").await;
+    insert_explanation(&pool, &sitting, &second, 0, &me, "undetermined", None, "ANCHOR-1", "Commune.").await;
+    insert_explanation(&pool, &sitting, &first, 0, &me, "undetermined", None, "ANCHOR-1", "Commune.").await;
+    let repository = PgDeputyInitiativeRepository::new(pool.clone());
+
+    let result = repository.explanations_of(&actor_uid(prefix), &page()).await;
+    remove_fixture(&pool, prefix).await;
+    let result = result.unwrap();
+
+    assert_eq!(result.total, 1);
+    assert_eq!(
+        result.items[0].scrutins,
+        vec![
+            ExplainedScrutin { uid: first, number: Some("41".to_string()) },
+            ExplainedScrutin { uid: second, number: Some("42".to_string()) },
+        ]
     );
 }
 

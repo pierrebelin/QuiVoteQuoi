@@ -7,6 +7,7 @@ use crate::application::ports::deputy_vote_repository::DeputyVote;
 use crate::application::use_cases::get_deputy_participation::ParticipationView;
 use crate::application::use_cases::list_deputy_votes::{DeputyVoteItem, DeputyVotesView};
 use crate::domain::deputy::PublishedGroup;
+use crate::domain::group_lineage::lineage_of_uid;
 use crate::domain::deputy_participation::{
     MandatePeriod, MandatePeriods, NotVotingCause, PARTICIPATION_RULE,
 };
@@ -94,6 +95,18 @@ fn period_dtos(periods: &MandatePeriods) -> Vec<MandatePeriodDto> {
     periods.periods().iter().map(MandatePeriodDto::from).collect()
 }
 
+/// Identifiant affiche d'un groupe : sous une lignee, le canonique. Un groupe
+/// renomme garde ainsi une seule identite sur les ecrans d'un depute ; sans
+/// elle, le renommage se lirait comme un changement de groupe.
+pub(crate) fn shown_uid(uid: &str) -> String {
+    lineage_of_uid(uid).map_or(uid, |lineage| lineage.canonical_uid).to_string()
+}
+
+/// Libelle affiche d'un groupe : celui de sa lignee, sinon celui de la ligne.
+pub(crate) fn shown_label(uid: &str, label: &str) -> String {
+    lineage_of_uid(uid).map_or(label, |lineage| lineage.label).to_string()
+}
+
 #[derive(Debug, Serialize)]
 pub struct VoteGroupDto {
     pub published: bool,
@@ -106,8 +119,11 @@ impl From<&PublishedGroup> for VoteGroupDto {
         match group {
             PublishedGroup::Known { uid, label } => Self {
                 published: true,
-                uid: Some(uid.as_str().to_string()),
-                label: label.clone(),
+                uid: Some(shown_uid(uid.as_str())),
+                label: match lineage_of_uid(uid.as_str()) {
+                    Some(lineage) => Some(lineage.label.to_string()),
+                    None => label.clone(),
+                },
             },
             PublishedGroup::Unpublished => Self {
                 published: false,
