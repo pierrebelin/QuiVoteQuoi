@@ -26,6 +26,7 @@ export const NAV_TABS: NavEntry[] = [
 
 export const NAV_MORE: NavEntry[] = [
   { to: '/deputes', label: 'Députés', icon: 'deputes', covers: ['/deputes'] },
+  { to: '/gouvernement', label: 'Gouvernement', icon: 'gouvernement', covers: ['/gouvernement'] },
   { to: '/budget', label: 'Budget de l’État', icon: 'budget', covers: ['/budget'] },
   { to: '/comprendre', label: 'Comprendre', icon: 'comprendre', covers: ['/comprendre'] },
 ]

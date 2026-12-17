@@ -13,6 +13,7 @@ import GroupDetailPage from './pages/GroupDetailPage.tsx'
 import GroupVotesPage from './pages/GroupVotesPage.tsx'
 import DeputyListPage from './pages/DeputyListPage.tsx'
 import DeputyDetailPage from './pages/DeputyDetailPage.tsx'
+import GovernmentPage from './pages/GovernmentPage.tsx'
 import FinalVotesMethodPage from './pages/FinalVotesMethodPage.tsx'
 import ScrutinListPage from './pages/ScrutinListPage.tsx'
 import ScrutinDetailPage from './pages/ScrutinDetailPage.tsx'
@@ -46,6 +47,8 @@ createRoot(document.getElementById('root')!).render(
             <Route path="votes-par-groupe" element={<GroupVotesPage />} />
             <Route path="deputes" element={<DeputyListPage />} />
             <Route path="deputes/:uid" element={<DeputyDetailPage />} />
+            <Route path="gouvernement" element={<GovernmentPage />} />
+            <Route path="gouvernement/:uid" element={<GovernmentPage />} />
             <Route path="candidats-2027" element={<CandidateComparisonPage />} />
             <Route path="votes-par-groupe/methode" element={<FinalVotesMethodPage />} />
             <Route path="scrutins" element={<ScrutinListPage />} />

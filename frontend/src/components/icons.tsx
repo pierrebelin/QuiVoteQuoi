@@ -38,6 +38,13 @@ const PATHS = {
       <path d="M3 19h18" />
     </>
   ),
+  gouvernement: (
+    <>
+      <path d="M3 9.5 12 4l9 5.5" />
+      <path d="M5.5 11v6M10 11v6M14 11v6M18.5 11v6" />
+      <path d="M3 20h18" />
+    </>
+  ),
   comprendre: (
     <>
       <circle cx="12" cy="12" r="9" />
