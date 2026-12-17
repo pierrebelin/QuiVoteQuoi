@@ -333,6 +333,39 @@ impl GovernmentHistory {
     pub fn actor(&self, uid: &ActorUid) -> Option<&Actor> {
         self.actors.get(uid)
     }
+
+    /// Titulaire precedent d'un mandat : le mandat d'une autre personne, sur
+    /// un poste de meme intitule court, termine avant le debut de celui-ci, le
+    /// plus recent. Les postes ne sont rapproches que sur un intitule
+    /// identique : l'Assemblee cree un poste par titulaire, y compris dans un
+    /// meme gouvernement, et ne relie jamais un intitule a celui qu'il
+    /// remplace. `None` quand aucun mandat ne remplit ces conditions.
+    pub fn predecessor_of(&self, member: &GovernmentMember) -> Option<&GovernmentMember> {
+        let label = comparable_label(member.office.short_label());
+        let start = member.period.start();
+        self.members
+            .iter()
+            .filter(|other| other.actor_uid != member.actor_uid)
+            .filter(|other| other.period.end().is_some_and(|end| end < start))
+            .filter(|other| comparable_label(other.office.short_label()) == label)
+            .max_by(|a, b| {
+                a.period
+                    .end()
+                    .cmp(&b.period.end())
+                    .then_with(|| b.source_uid.cmp(&a.source_uid))
+            })
+    }
+}
+
+/// Intitule court rendu comparable entre gouvernements : la source alterne
+/// espaces insecables et ordinaires, apostrophes typographiques et droites.
+fn comparable_label(label: &str) -> String {
+    label
+        .replace('\u{2019}', "'")
+        .split(|c: char| c.is_whitespace())
+        .filter(|word| !word.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 /// Cle de tri protocolaire : le rang publie, un membre sans rang venant apres
@@ -591,5 +624,59 @@ mod tests {
         assert!(history
             .actor(&ActorUid::new("PA2".to_string()).unwrap())
             .is_none());
+    }
+
+    fn history_of(members: Vec<GovernmentMember>) -> GovernmentHistory {
+        GovernmentHistory::new(Vec::new(), members, Vec::new())
+    }
+
+    #[test]
+    fn the_predecessor_is_the_latest_other_holder_of_the_same_label() {
+        let barnier = member("PM1", "PA1", office("PO10", "PO1", "Culture"), None, day(2024, 9, 21), Some(day(2024, 12, 23)));
+        let bayrou = member("PM2", "PA2", office("PO20", "PO2", "Culture"), None, day(2024, 12, 23), Some(day(2026, 2, 26)));
+        let current = member("PM3", "PA3", office("PO30", "PO2", "Culture"), None, day(2026, 2, 27), None);
+        let history = history_of(vec![barnier, bayrou, current.clone()]);
+
+        let predecessor = history.predecessor_of(&current).unwrap();
+
+        assert_eq!(predecessor.source_uid(), "PM2");
+    }
+
+    #[test]
+    fn the_predecessor_skips_an_earlier_term_of_the_same_person() {
+        let other = member("PM1", "PA1", office("PO10", "PO1", "Justice"), None, day(2024, 9, 21), Some(day(2024, 12, 23)));
+        let same_person = member("PM2", "PA2", office("PO20", "PO2", "Justice"), None, day(2024, 12, 23), Some(day(2025, 10, 10)));
+        let current = member("PM3", "PA2", office("PO30", "PO3", "Justice"), None, day(2025, 10, 13), None);
+        let history = history_of(vec![other, same_person, current.clone()]);
+
+        assert_eq!(history.predecessor_of(&current).unwrap().source_uid(), "PM1");
+    }
+
+    #[test]
+    fn labels_match_across_non_breaking_spaces_and_typographic_apostrophes() {
+        let earlier = member("PM1", "PA1", office("PO10", "PO1", "Europe\u{a0}et affaires \u{e9}trang\u{e8}res d\u{2019}abord"), None, day(2024, 1, 11), Some(day(2024, 9, 5)));
+        let current = member("PM2", "PA2", office("PO20", "PO2", "Europe et  affaires \u{e9}trang\u{e8}res d'abord"), None, day(2024, 9, 21), None);
+        let history = history_of(vec![earlier, current.clone()]);
+
+        assert_eq!(history.predecessor_of(&current).unwrap().source_uid(), "PM1");
+    }
+
+    #[test]
+    fn a_renamed_office_has_no_predecessor() {
+        let earlier = member("PM1", "PA1", office("PO10", "PO1", "Arm\u{e9}es"), None, day(2024, 9, 21), Some(day(2025, 10, 10)));
+        let current = member("PM2", "PA2", office("PO20", "PO2", "Arm\u{e9}es et anciens combattants"), None, day(2025, 10, 13), None);
+        let history = history_of(vec![earlier, current.clone()]);
+
+        assert!(history.predecessor_of(&current).is_none());
+    }
+
+    #[test]
+    fn a_term_still_running_or_ending_after_the_start_is_not_a_predecessor() {
+        let overlapping = member("PM1", "PA1", office("PO10", "PO1", "Culture"), None, day(2024, 9, 21), Some(day(2026, 3, 1)));
+        let ongoing = member("PM2", "PA2", office("PO20", "PO1", "Culture"), None, day(2024, 9, 21), None);
+        let current = member("PM3", "PA3", office("PO30", "PO2", "Culture"), None, day(2026, 2, 27), None);
+        let history = history_of(vec![overlapping, ongoing, current.clone()]);
+
+        assert!(history.predecessor_of(&current).is_none());
     }
 }

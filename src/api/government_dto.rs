@@ -1,7 +1,6 @@
 use chrono::NaiveDate;
 use serde::Serialize;
 
-use crate::domain::actor::Actor;
 use crate::domain::government::{Government, GovernmentHistory, GovernmentMember, Office};
 
 #[derive(Debug, Serialize)]
@@ -30,6 +29,40 @@ impl From<&Office> for OfficeDto {
     }
 }
 
+/// Titulaire precedent d'un poste de meme intitule (voir
+/// `GovernmentHistory::predecessor_of`).
+#[derive(Debug, Serialize)]
+pub struct PredecessorDto {
+    pub actor_uid: String,
+    pub first_name: Option<String>,
+    pub last_name: Option<String>,
+    pub official_url: Option<String>,
+    /// Nom court du gouvernement ou il a exerce, tel que publie.
+    pub government_name: Option<String>,
+    pub start: NaiveDate,
+    pub end: Option<NaiveDate>,
+}
+
+impl PredecessorDto {
+    fn new(member: &GovernmentMember, history: &GovernmentHistory) -> Self {
+        let actor = history.actor(member.actor_uid());
+        let government_name = history
+            .governments()
+            .iter()
+            .find(|government| government.uid() == member.office().government_uid())
+            .map(|government| government.name().to_string());
+        Self {
+            actor_uid: member.actor_uid().as_str().to_string(),
+            first_name: actor.map(|actor| actor.first_name().to_string()),
+            last_name: actor.map(|actor| actor.last_name().to_string()),
+            official_url: actor.and_then(|actor| actor.official_url()),
+            government_name,
+            start: member.period().start(),
+            end: member.period().end(),
+        }
+    }
+}
+
 #[derive(Debug, Serialize)]
 pub struct GovernmentMemberDto {
     pub source_uid: String,
@@ -51,10 +84,13 @@ pub struct GovernmentMemberDto {
     /// Date de publication publiee par l'Assemblee nationale, pas celle d'un
     /// decret : le jeu de donnees n'en porte aucun.
     pub publication_date: Option<NaiveDate>,
+    /// `None` quand aucun titulaire precedent ne porte le meme intitule.
+    pub predecessor: Option<PredecessorDto>,
 }
 
 impl GovernmentMemberDto {
-    pub fn new(member: &GovernmentMember, actor: Option<&Actor>) -> Self {
+    pub fn new(member: &GovernmentMember, history: &GovernmentHistory) -> Self {
+        let actor = history.actor(member.actor_uid());
         let (first_name, last_name, official_url) = match actor {
             Some(actor) => (
                 Some(actor.first_name().to_string()),
@@ -77,6 +113,9 @@ impl GovernmentMemberDto {
             end: member.period().end(),
             ongoing: member.is_ongoing(),
             publication_date: member.publication_date(),
+            predecessor: history
+                .predecessor_of(member)
+                .map(|predecessor| PredecessorDto::new(predecessor, history)),
         }
     }
 }
@@ -105,7 +144,7 @@ impl GovernmentDto {
             members: history
                 .members_of(government.uid())
                 .into_iter()
-                .map(|member| GovernmentMemberDto::new(member, history.actor(member.actor_uid())))
+                .map(|member| GovernmentMemberDto::new(member, history))
                 .collect(),
         }
     }
@@ -132,7 +171,7 @@ impl From<&GovernmentHistory> for GovernmentResponse {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::actor::{ActorRole, ActorUid, MembershipPeriod, MembershipQuality};
+    use crate::domain::actor::{Actor, ActorRole, ActorUid, MembershipPeriod, MembershipQuality};
     use crate::domain::government::{GovernmentHistory, GovernmentMember, GovernmentUid, Office, OfficeUid};
 
     fn day(y: i32, m: u32, d: u32) -> NaiveDate {
@@ -265,5 +304,24 @@ mod tests {
         assert_eq!(member["official_url"], serde_json::Value::Null);
         assert_eq!(member["end"], serde_json::Value::Null);
         assert_eq!(member["ongoing"], true);
+    }
+
+    #[test]
+    fn serves_the_previous_holder_of_the_same_office_label_with_its_government() {
+        let response = GovernmentResponse::from(&history(vec![actor("PA1", ActorRole::Deputy)]));
+        let first = &response.governments[0].members[0];
+        let second = &response.governments[0].members[1];
+
+        assert!(first.predecessor.is_none());
+        let predecessor = second.predecessor.as_ref().unwrap();
+        assert_eq!(predecessor.actor_uid, "PA1");
+        assert_eq!(predecessor.last_name.as_deref(), Some("Givernet"));
+        assert_eq!(
+            predecessor.official_url.as_deref(),
+            Some("https://www.assemblee-nationale.fr/dyn/deputes/PA1")
+        );
+        assert_eq!(predecessor.government_name.as_deref(), Some("BARNIER"));
+        assert_eq!(predecessor.start, day(2024, 9, 22));
+        assert_eq!(predecessor.end, Some(day(2024, 12, 13)));
     }
 }
