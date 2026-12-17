@@ -17,7 +17,12 @@ use super::archive_fetcher::ArchiveFetcher;
 use super::deputy_records_parsing::{
     parse_body, parse_deputy_functions, parse_deputy_mandates, parse_deputy_profession,
 };
+use super::government_parsing::{
+    parse_government, parse_government_members, parse_office, OFFICE_ORGANE_CODE,
+};
 use crate::domain::deputy::{Body, DeputyFunction, DeputyMandate, DeputyProfession};
+use crate::domain::government::{Government, GovernmentMember, Office};
+use crate::domain::legislature::CURRENT_LEGISLATURE_OPENING;
 
 /// Jeu historique: tous les acteurs, tous leurs mandats, tous les organes.
 ///
@@ -37,11 +42,28 @@ struct DeputyRecords {
     skipped: usize,
 }
 
+#[derive(Default)]
+struct GovernmentRecords {
+    offices: Vec<Office>,
+    members: Vec<GovernmentMember>,
+    skipped: usize,
+    missions: usize,
+}
+
 struct ParsedActors {
     actors: Vec<Actor>,
     memberships: Vec<GroupMembership>,
     orphan_memberships: usize,
     records: DeputyRecords,
+    government: GovernmentRecords,
+}
+
+/// Groupes, organes de fonction, gouvernements et postes de l'archive.
+struct ParsedBodies {
+    groups: Vec<ParliamentaryGroup>,
+    bodies: Vec<Body>,
+    governments: Vec<Government>,
+    offices: Vec<Office>,
 }
 
 pub struct AmoActorClient {
@@ -59,16 +81,25 @@ impl AmoActorClient {
         self.archive.fetch().await
     }
 
-    /// Groupes parlementaires de la legislature demandee (RM-07).
+    /// Groupes parlementaires de la legislature demandee (RM-07), organes de
+    /// fonction, et gouvernements en fonction pendant la legislature avec leurs
+    /// postes.
     ///
     /// Les non-inscrits en font partie: la source les publie comme un organe de
     /// type GP a part entiere (RM-03).
-    fn parse_groups(
+    ///
+    /// Les postes sont lus en deux temps: chaque poste se rattache a son
+    /// gouvernement, et l'ordre des fichiers dans l'archive ne garantit pas
+    /// que le gouvernement vient avant.
+    fn parse_bodies(
         archive: &mut zip::ZipArchive<Cursor<&[u8]>>,
         legislature: u16,
-    ) -> (Vec<ParliamentaryGroup>, Vec<Body>) {
+        opening: chrono::NaiveDate,
+    ) -> ParsedBodies {
         let mut groups = Vec::new();
         let mut bodies = Vec::new();
+        let mut governments: HashMap<String, Government> = HashMap::new();
+        let mut office_files: Vec<String> = Vec::new();
 
         for i in 0..archive.len() {
             let Ok(mut file) = archive.by_index(i) else {
@@ -89,10 +120,19 @@ impl AmoActorClient {
                 bodies.push(body);
             }
 
+            if let Some(government) = parse_government(&content, opening) {
+                governments.insert(government.uid().as_str().to_string(), government);
+            }
+
             let Ok(wrapper) = serde_json::from_str::<RawOrganeWrapper>(&content) else {
                 continue;
             };
             let raw = wrapper.organe;
+
+            // Les postes sont relus une fois tous les gouvernements connus.
+            if raw.code_type.as_deref() == Some(OFFICE_ORGANE_CODE) {
+                office_files.push(content);
+            }
 
             if raw.code_type.as_deref() != Some(GROUP_ORGANE_CODE) {
                 continue;
@@ -141,7 +181,24 @@ impl AmoActorClient {
             }
         }
 
-        (groups, bodies)
+        let offices = office_files
+            .iter()
+            .filter_map(|content| parse_office(content, &governments))
+            .collect::<Vec<Office>>();
+        let governments = governments.into_values().collect::<Vec<Government>>();
+
+        tracing::info!(
+            "Government composition parsed: {} governments, {} offices",
+            governments.len(),
+            offices.len()
+        );
+
+        ParsedBodies {
+            groups,
+            bodies,
+            governments,
+            offices,
+        }
     }
 
     /// Acteurs et appartenances.
@@ -155,11 +212,13 @@ impl AmoActorClient {
         legislature: u16,
         known_groups: &HashSet<String>,
         bodies: &[Body],
+        offices: &HashMap<String, Office>,
     ) -> ParsedActors {
         let mut records = DeputyRecords::default();
         let mut actors = Vec::new();
         let mut memberships = Vec::new();
         let mut orphan_memberships = 0;
+        let mut government = GovernmentRecords::default();
         let target = legislature.to_string();
 
         for i in 0..archive.len() {
@@ -208,6 +267,11 @@ impl AmoActorClient {
 
             let mandats = mandates(&raw.mandats);
             let role = Self::infer_role(mandats, &target);
+
+            let members = parse_government_members(&content, offices);
+            government.skipped += members.skipped;
+            government.missions += members.missions;
+            government.members.extend(members.members);
 
             match Actor::new(uid.clone(), civility, first_name, last_name, role) {
                 Ok(actor) => actors.push(actor),
@@ -283,6 +347,7 @@ impl AmoActorClient {
             memberships,
             orphan_memberships,
             records,
+            government,
         }
     }
 
@@ -317,10 +382,19 @@ impl AmoActorClient {
         let mut archive =
             zip::ZipArchive::new(cursor).map_err(|e| SourceError::Parse(e.to_string()))?;
 
-        let (groups, bodies) = Self::parse_groups(&mut archive, legislature);
+        let ParsedBodies {
+            groups,
+            bodies,
+            governments,
+            offices,
+        } = Self::parse_bodies(&mut archive, legislature, CURRENT_LEGISLATURE_OPENING);
         let known_groups: HashSet<String> = groups
             .iter()
             .map(|g| g.uid().as_str().to_string())
+            .collect();
+        let offices: HashMap<String, Office> = offices
+            .into_iter()
+            .map(|office| (office.uid().as_str().to_string(), office))
             .collect();
 
         let ParsedActors {
@@ -328,12 +402,20 @@ impl AmoActorClient {
             memberships,
             orphan_memberships: orphans,
             records,
-        } = Self::parse_actors(&mut archive, legislature, &known_groups, &bodies);
+            government,
+        } = Self::parse_actors(&mut archive, legislature, &known_groups, &bodies, &offices);
 
         if records.skipped > 0 {
             tracing::warn!(
                 "{} deputy records skipped: unusable at the source",
                 records.skipped
+            );
+        }
+
+        if government.skipped > 0 {
+            tracing::warn!(
+                "{} government memberships skipped: unusable at the source",
+                government.skipped
             );
         }
 
@@ -357,6 +439,12 @@ impl AmoActorClient {
             by_group.len(),
         );
 
+        tracing::info!(
+            "Government composition parsed: {} members ({} mission mandates ignored)",
+            government.members.len(),
+            government.missions,
+        );
+
         Ok(ActorRegistry {
             actors,
             groups,
@@ -364,6 +452,9 @@ impl AmoActorClient {
             mandates: records.mandates,
             functions: records.functions,
             professions: records.professions,
+            governments,
+            offices: government.offices,
+            members: government.members,
         })
     }
 }

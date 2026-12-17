@@ -111,6 +111,9 @@ mod tests {
             mandates: vec![],
             functions: vec![],
             professions: vec![],
+            governments: vec![],
+            offices: vec![],
+            members: vec![],
         }
     }
 
@@ -153,6 +156,12 @@ mod tests {
                 groups: registry.groups.len(),
                 memberships: registry.memberships.len(),
             })
+        }
+
+        async fn load_government_history(
+            &self,
+        ) -> Result<crate::domain::government::GovernmentHistory, RepositoryError> {
+            unreachable!()
         }
 
         async fn load_directory_for(

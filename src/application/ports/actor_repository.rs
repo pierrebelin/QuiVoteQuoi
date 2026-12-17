@@ -1,6 +1,7 @@
 use async_trait::async_trait;
 
 use crate::domain::actor::{ActorDirectory, ActorRegistry, ActorUid};
+use crate::domain::government::GovernmentHistory;
 
 pub use super::RepositoryError;
 
@@ -29,4 +30,8 @@ pub trait ActorRepository: Send + Sync {
         &self,
         actor_uids: &[ActorUid],
     ) -> Result<ActorDirectory, RepositoryError>;
+
+    /// Composition des gouvernements de la legislature : gouvernements du plus
+    /// recent au plus ancien, leurs membres et les acteurs du referentiel.
+    async fn load_government_history(&self) -> Result<GovernmentHistory, RepositoryError>;
 }

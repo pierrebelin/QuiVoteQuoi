@@ -1,5 +1,6 @@
 //! Fake d'etat du port `ActorRepository`: un referentiel d'acteurs en memoire.
 
+use crate::domain::government::GovernmentHistory;
 use std::sync::Mutex;
 
 use async_trait::async_trait;
@@ -68,6 +69,9 @@ impl InMemoryActorRepository {
                 mandates: vec![],
                 functions: vec![],
                 professions: vec![],
+                governments: vec![],
+                offices: vec![],
+                members: vec![],
             }),
             requested_uids: Mutex::new(vec![]),
         }
@@ -116,6 +120,15 @@ impl ActorRepository for InMemoryActorRepository {
             actors,
             registry.groups.clone(),
             memberships,
+        ))
+    }
+
+    async fn load_government_history(&self) -> Result<GovernmentHistory, RepositoryError> {
+        let registry = self.registry.lock().unwrap();
+        Ok(GovernmentHistory::new(
+            registry.governments.clone(),
+            registry.members.clone(),
+            registry.actors.clone(),
         ))
     }
 }

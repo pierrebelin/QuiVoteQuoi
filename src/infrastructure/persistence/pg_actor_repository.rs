@@ -17,6 +17,7 @@ use crate::domain::actor::{
     Actor, ActorDirectory, ActorRegistry, ActorRole, ActorUid, GroupMembership, GroupUid,
     MembershipPeriod, MembershipQuality, ParliamentaryGroup,
 };
+use crate::domain::government::{Government, GovernmentHistory, GovernmentMember, GovernmentUid, Office, OfficeUid};
 
 /// Taille des lots d'ecriture. Le referentiel complet tient en quelques lots:
 /// il est ecrit par insertion groupee, pas ligne a ligne.
@@ -30,6 +31,160 @@ impl PgActorRepository {
     pub fn new(pool: PgPool) -> Self {
         Self { pool }
     }
+
+    /// Gouvernements, postes et membres: l'instantane publie, rien de plus.
+    /// Une ligne absente de la source est supprimee ; un gouvernement absent
+    /// de la source emporte ses postes et ses membres.
+    async fn save_government_composition(
+        registry: &ActorRegistry,
+        tx: &mut sqlx::PgConnection,
+    ) -> Result<(), RepositoryError> {
+        let government_uids: Vec<&str> = registry
+            .governments
+            .iter()
+            .map(|g| g.uid().as_str())
+            .collect();
+        sqlx::query("DELETE FROM governments WHERE uid <> ALL($1)")
+            .bind(&government_uids)
+            .execute(&mut *tx)
+            .await
+            .map_err(db)?;
+
+        for chunk in registry.governments.chunks(BATCH_SIZE) {
+            let uids: Vec<&str> = chunk.iter().map(|g| g.uid().as_str()).collect();
+            let names: Vec<&str> = chunk.iter().map(|g| g.name()).collect();
+            let starts: Vec<NaiveDate> = chunk.iter().map(|g| g.period().start()).collect();
+            let ends: Vec<Option<NaiveDate>> =
+                chunk.iter().map(|g| g.period().end()).collect();
+
+            sqlx::query(
+                "INSERT INTO governments (uid, name, start_date, end_date)
+                 SELECT * FROM UNNEST($1::text[], $2::text[], $3::date[], $4::date[])
+                 ON CONFLICT (uid) DO UPDATE SET
+                    name = EXCLUDED.name,
+                    start_date = EXCLUDED.start_date,
+                    end_date = EXCLUDED.end_date,
+                    updated_at = NOW()",
+            )
+            .bind(&uids)
+            .bind(&names)
+            .bind(&starts)
+            .bind(&ends)
+            .execute(&mut *tx)
+            .await
+            .map_err(db)?;
+        }
+
+        let office_uids: Vec<&str> = registry.offices.iter().map(|o| o.uid().as_str()).collect();
+        sqlx::query("DELETE FROM government_offices WHERE uid <> ALL($1)")
+            .bind(&office_uids)
+            .execute(&mut *tx)
+            .await
+            .map_err(db)?;
+
+        for chunk in registry.offices.chunks(BATCH_SIZE) {
+            let uids: Vec<&str> = chunk.iter().map(|o| o.uid().as_str()).collect();
+            let government_uids: Vec<&str> = chunk
+                .iter()
+                .map(|o| o.government_uid().as_str())
+                .collect();
+            let labels: Vec<&str> = chunk.iter().map(|o| o.label()).collect();
+            let short_labels: Vec<&str> = chunk.iter().map(|o| o.short_label()).collect();
+            let precedences: Vec<Option<i16>> = chunk
+                .iter()
+                .map(|o| o.precedence().map(|p| p as i16))
+                .collect();
+            let starts: Vec<NaiveDate> = chunk.iter().map(|o| o.period().start()).collect();
+            let ends: Vec<Option<NaiveDate>> =
+                chunk.iter().map(|o| o.period().end()).collect();
+
+            sqlx::query(
+                "INSERT INTO government_offices
+                    (uid, government_uid, label, short_label, precedence, start_date, end_date)
+                 SELECT * FROM UNNEST($1::text[], $2::text[], $3::text[], $4::text[], $5::smallint[], $6::date[], $7::date[])
+                 ON CONFLICT (uid) DO UPDATE SET
+                    government_uid = EXCLUDED.government_uid,
+                    label = EXCLUDED.label,
+                    short_label = EXCLUDED.short_label,
+                    precedence = EXCLUDED.precedence,
+                    start_date = EXCLUDED.start_date,
+                    end_date = EXCLUDED.end_date,
+                    updated_at = NOW()",
+            )
+            .bind(&uids)
+            .bind(&government_uids)
+            .bind(&labels)
+            .bind(&short_labels)
+            .bind(&precedences)
+            .bind(&starts)
+            .bind(&ends)
+            .execute(&mut *tx)
+            .await
+            .map_err(db)?;
+        }
+
+        let member_uids: Vec<&str> = registry
+            .members
+            .iter()
+            .map(|m| m.source_uid())
+            .collect();
+        sqlx::query("DELETE FROM government_memberships WHERE source_uid <> ALL($1)")
+            .bind(&member_uids)
+            .execute(&mut *tx)
+            .await
+            .map_err(db)?;
+
+        for chunk in registry.members.chunks(BATCH_SIZE) {
+            let source_uids: Vec<&str> = chunk.iter().map(|m| m.source_uid()).collect();
+            let actor_uids: Vec<&str> = chunk.iter().map(|m| m.actor_uid().as_str()).collect();
+            let office_uids: Vec<&str> =
+                chunk.iter().map(|m| m.office().uid().as_str()).collect();
+            let qualities: Vec<&str> = chunk.iter().map(|m| m.quality().as_str()).collect();
+            let labels: Vec<&str> = chunk.iter().map(|m| m.label()).collect();
+            let precedences: Vec<Option<i16>> = chunk
+                .iter()
+                .map(|m| m.precedence().map(|p| p as i16))
+                .collect();
+            let starts: Vec<NaiveDate> = chunk.iter().map(|m| m.period().start()).collect();
+            let ends: Vec<Option<NaiveDate>> =
+                chunk.iter().map(|m| m.period().end()).collect();
+            let publication_dates: Vec<Option<NaiveDate>> =
+                chunk.iter().map(|m| m.publication_date()).collect();
+
+            sqlx::query(
+                "INSERT INTO government_memberships
+                    (source_uid, actor_uid, office_uid, quality, label, precedence,
+                     start_date, end_date, publication_date)
+                 SELECT * FROM UNNEST($1::text[], $2::text[], $3::text[], $4::text[], $5::text[], $6::smallint[],
+                     $7::date[], $8::date[], $9::date[])
+                 ON CONFLICT (source_uid) DO UPDATE SET
+                    actor_uid = EXCLUDED.actor_uid,
+                    office_uid = EXCLUDED.office_uid,
+                    quality = EXCLUDED.quality,
+                    label = EXCLUDED.label,
+                    precedence = EXCLUDED.precedence,
+                    start_date = EXCLUDED.start_date,
+                    end_date = EXCLUDED.end_date,
+                    publication_date = EXCLUDED.publication_date,
+                    updated_at = NOW()",
+            )
+            .bind(&source_uids)
+            .bind(&actor_uids)
+            .bind(&office_uids)
+            .bind(&qualities)
+            .bind(&labels)
+            .bind(&precedences)
+            .bind(&starts)
+            .bind(&ends)
+            .bind(&publication_dates)
+            .execute(&mut *tx)
+            .await
+            .map_err(db)?;
+        }
+
+        Ok(())
+    }
+
 }
 
 #[async_trait]
@@ -334,6 +489,8 @@ impl ActorRepository for PgActorRepository {
             .map_err(db)?;
         }
 
+        Self::save_government_composition(registry, &mut tx).await?;
+
         tx.commit().await.map_err(db)?;
 
         Ok(RegistrySummary {
@@ -341,6 +498,78 @@ impl ActorRepository for PgActorRepository {
             groups: registry.groups.len(),
             memberships: registry.memberships.len(),
         })
+    }
+
+    async fn load_government_history(
+        &self,
+    ) -> Result<GovernmentHistory, RepositoryError> {
+        let government_rows = sqlx::query_as::<_, GovernmentRow>(
+            "SELECT uid, name, start_date, end_date FROM governments",
+        )
+        .fetch_all(&self.pool)
+        .await
+        .map_err(db)?;
+
+        let office_rows = sqlx::query_as::<_, OfficeRow>(
+            "SELECT uid, government_uid, label, short_label, precedence, start_date, end_date
+             FROM government_offices
+             ORDER BY uid",
+        )
+        .fetch_all(&self.pool)
+        .await
+        .map_err(db)?;
+
+        let member_rows = sqlx::query_as::<_, MemberRow>(
+            "SELECT source_uid, actor_uid, office_uid, quality, label, precedence,
+                    start_date, end_date, publication_date
+             FROM government_memberships
+             ORDER BY source_uid",
+        )
+        .fetch_all(&self.pool)
+        .await
+        .map_err(db)?;
+
+        let governments: Vec<Government> = government_rows
+            .into_iter()
+            .filter_map(GovernmentRow::into_government)
+            .collect();
+        let offices: HashMap<String, Office> = office_rows
+            .into_iter()
+            .filter_map(OfficeRow::into_office)
+            .map(|office| (office.uid().as_str().to_string(), office))
+            .collect();
+        let rows = member_rows.len();
+        let mut members = Vec::new();
+        let mut actor_uids = Vec::new();
+        for row in member_rows {
+            if let Some(member) = row.into_member(&offices) {
+                actor_uids.push(member.actor_uid().as_str().to_string());
+                members.push(member);
+            }
+        }
+        let dropped = rows - members.len();
+        if dropped > 0 {
+            tracing::warn!(dropped, "invalid government membership rows skipped");
+        }
+
+        // Identite des membres: lue au referentiel, qui conserve tout acteur.
+        let actor_rows = if actor_uids.is_empty() {
+            Vec::new()
+        } else {
+            sqlx::query_as::<_, ActorRow>(
+                "SELECT uid, civility, first_name, last_name, role FROM actors WHERE uid = ANY($1)",
+            )
+            .bind(&actor_uids)
+            .fetch_all(&self.pool)
+            .await
+            .map_err(db)?
+        };
+
+        Ok(GovernmentHistory::new(
+            governments,
+            members,
+            actor_rows.into_iter().filter_map(ActorRow::into_actor).collect(),
+        ))
     }
 
     async fn load_directory_for(
@@ -756,6 +985,79 @@ impl GroupRow {
             self.color,
             self.start_date,
             self.end_date,
+        )
+        .ok()
+    }
+}
+
+#[derive(sqlx::FromRow)]
+struct GovernmentRow {
+    uid: String,
+    name: String,
+    start_date: NaiveDate,
+    end_date: Option<NaiveDate>,
+}
+
+impl GovernmentRow {
+    fn into_government(self) -> Option<Government> {
+        Government::new(
+            GovernmentUid::new(self.uid).ok()?,
+            self.name,
+            MembershipPeriod::new(self.start_date, self.end_date).ok()?,
+        )
+        .ok()
+    }
+}
+
+#[derive(sqlx::FromRow)]
+struct OfficeRow {
+    uid: String,
+    government_uid: String,
+    label: String,
+    short_label: String,
+    precedence: Option<i16>,
+    start_date: NaiveDate,
+    end_date: Option<NaiveDate>,
+}
+
+impl OfficeRow {
+    fn into_office(self) -> Option<Office> {
+        Office::new(
+            OfficeUid::new(self.uid).ok()?,
+            GovernmentUid::new(self.government_uid).ok()?,
+            self.label,
+            self.short_label,
+            self.precedence.map(|p| p as u16),
+            MembershipPeriod::new(self.start_date, self.end_date).ok()?,
+        )
+        .ok()
+    }
+}
+
+#[derive(sqlx::FromRow)]
+struct MemberRow {
+    source_uid: String,
+    actor_uid: String,
+    office_uid: String,
+    quality: String,
+    label: String,
+    precedence: Option<i16>,
+    start_date: NaiveDate,
+    end_date: Option<NaiveDate>,
+    publication_date: Option<NaiveDate>,
+}
+
+impl MemberRow {
+    fn into_member(self, offices: &HashMap<String, Office>) -> Option<GovernmentMember> {
+        GovernmentMember::new(
+            self.source_uid,
+            ActorUid::new(self.actor_uid).ok()?,
+            offices.get(&self.office_uid)?.clone(),
+            MembershipQuality::new(self.quality).ok()?,
+            self.label,
+            self.precedence.map(|p| p as u16),
+            MembershipPeriod::new(self.start_date, self.end_date).ok()?,
+            self.publication_date,
         )
         .ok()
     }

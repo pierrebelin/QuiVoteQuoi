@@ -7,7 +7,8 @@ use crate::config;
 use crate::AppState;
 
 use super::handlers::{
-    amendment_handlers, budget_handlers, candidate_handlers, deputy_handlers, dossier_handlers, final_vote_handlers, group_handlers,
+    amendment_handlers, budget_handlers, candidate_handlers, deputy_handlers, dossier_handlers, final_vote_handlers,
+    government_handlers, group_handlers,
     guide_handlers, health_handlers, reel_handlers, scrutin_handlers, theme_handlers,
     week_handlers,
 };
@@ -58,6 +59,11 @@ fn read_routes() -> Router<AppState> {
         .route(
             "/api/deputes/{uid}/explications",
             get(deputy_handlers::list_deputy_explanations),
+        )
+        // Composition datée des gouvernements de la législature (#1520).
+        .route(
+            "/api/gouvernement",
+            get(government_handlers::get_government),
         )
         // Liste principale : tous les dossiers, paginés (README.md §2).
         .route("/api/dossiers", get(dossier_handlers::browse_dossiers))

@@ -133,6 +133,9 @@ fn base_registry() -> ActorRegistry {
                 Some("Cadres".to_string()),
             ),
         }],
+        governments: vec![],
+        offices: vec![],
+        members: vec![],
     }
 }
 

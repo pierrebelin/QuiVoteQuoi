@@ -10,6 +10,7 @@ pub mod dto;
 pub mod error;
 pub mod final_vote_dto;
 pub mod freshness_dto;
+pub mod government_dto;
 pub mod group_dto;
 pub mod guide_dto;
 pub mod handlers;

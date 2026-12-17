@@ -462,6 +462,10 @@ pub struct ActorRegistry {
     pub mandates: Vec<super::deputy::DeputyMandate>,
     pub functions: Vec<super::deputy::DeputyFunction>,
     pub professions: Vec<super::deputy::DeputyProfession>,
+    /// Gouvernements de la legislature, leurs postes et leurs membres.
+    pub governments: Vec<super::government::Government>,
+    pub offices: Vec<super::government::Office>,
+    pub members: Vec<super::government::GovernmentMember>,
 }
 
 /// Vue de lecture du referentiel, indexee pour resoudre les rattachements.

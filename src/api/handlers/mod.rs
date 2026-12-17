@@ -4,6 +4,7 @@ pub mod candidate_handlers;
 pub mod deputy_handlers;
 pub mod dossier_handlers;
 pub mod final_vote_handlers;
+pub mod government_handlers;
 pub mod group_handlers;
 pub mod guide_handlers;
 pub mod health_handlers;

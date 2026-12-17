@@ -590,6 +590,9 @@ mod tests {
                 mandates: vec![],
                 functions: vec![],
                 professions: vec![],
+                governments: vec![],
+                offices: vec![],
+                members: vec![],
             })
         }
     }

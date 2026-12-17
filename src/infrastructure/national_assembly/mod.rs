@@ -6,6 +6,7 @@ mod deputy_records_parsing;
 mod archive_fetcher;
 pub mod client;
 pub mod committees;
+mod government_parsing;
 pub mod html_text;
 mod law_text_parsing;
 mod parsing;

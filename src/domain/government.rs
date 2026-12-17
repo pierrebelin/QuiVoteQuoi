@@ -1,0 +1,595 @@
+//! Composition datee des gouvernements, telle que l'Assemblee la publie.
+//!
+//! Trois notions, chacune issue d'un objet distinct du jeu officiel : le
+//! gouvernement (organe `GOUVERNEMENT`), le poste (organe `MINISTERE` :
+//! ministere, secretariat d'Etat) et le mandat d'un membre (mandat rattache a
+//! un poste). Chaque mandat porte sa propre periode : un interim, une
+//! nomination en affaires courantes ou un changement d'intitule sont des
+//! mandats distincts, jamais l'ecrasement du precedent.
+//!
+//! Le jeu de donnees ne porte aucun decret : ni son numero NOR, ni sa date.
+//! Ces elements relevent du Journal officiel et ne sont pas deduits ici.
+
+use std::collections::HashMap;
+
+use chrono::NaiveDate;
+use serde::Serialize;
+
+use super::actor::{Actor, ActorUid, MembershipPeriod, MembershipQuality};
+
+#[derive(Debug, thiserror::Error, PartialEq, Eq)]
+pub enum GovernmentError {
+    #[error("government uid must not be empty")]
+    EmptyGovernmentUid,
+    #[error("government name must not be empty")]
+    EmptyGovernmentName,
+    #[error("office uid must not be empty")]
+    EmptyOfficeUid,
+    #[error("office label must not be empty")]
+    EmptyOfficeLabel,
+    #[error("government membership uid must not be empty")]
+    EmptyMembershipUid,
+    #[error("government membership label must not be empty")]
+    EmptyMembershipLabel,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize)]
+pub struct GovernmentUid(String);
+
+impl GovernmentUid {
+    pub fn new(raw: String) -> Result<Self, GovernmentError> {
+        if raw.trim().is_empty() {
+            return Err(GovernmentError::EmptyGovernmentUid);
+        }
+        Ok(Self(raw))
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl std::fmt::Display for GovernmentUid {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize)]
+pub struct OfficeUid(String);
+
+impl OfficeUid {
+    pub fn new(raw: String) -> Result<Self, GovernmentError> {
+        if raw.trim().is_empty() {
+            return Err(GovernmentError::EmptyOfficeUid);
+        }
+        Ok(Self(raw))
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl std::fmt::Display for OfficeUid {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+/// Gouvernement forme a une date, sous le nom court que l'Assemblee lui donne.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Government {
+    uid: GovernmentUid,
+    name: String,
+    period: MembershipPeriod,
+}
+
+impl Government {
+    pub fn new(
+        uid: GovernmentUid,
+        name: String,
+        period: MembershipPeriod,
+    ) -> Result<Self, GovernmentError> {
+        if name.trim().is_empty() {
+            return Err(GovernmentError::EmptyGovernmentName);
+        }
+        Ok(Self {
+            uid,
+            name,
+            period,
+        })
+    }
+
+    pub fn uid(&self) -> &GovernmentUid {
+        &self.uid
+    }
+
+    /// Nom court publie (« LECORNU II »), jamais un nom reconstruit.
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+
+    pub fn period(&self) -> &MembershipPeriod {
+        &self.period
+    }
+
+    pub fn is_ongoing(&self) -> bool {
+        self.period.is_open()
+    }
+}
+
+/// Poste occu par un membre : ministere, secretariat d'Etat, Premiere
+/// ministere. Un intitule change crée un nouveau poste, l'ancien garde le sien.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Office {
+    uid: OfficeUid,
+    government_uid: GovernmentUid,
+    label: String,
+    short_label: String,
+    /// Rang publie du poste dans l'ordre protocolaire ; absent a la source.
+    precedence: Option<u16>,
+    period: MembershipPeriod,
+}
+
+impl Office {
+    pub fn new(
+        uid: OfficeUid,
+        government_uid: GovernmentUid,
+        label: String,
+        short_label: String,
+        precedence: Option<u16>,
+        period: MembershipPeriod,
+    ) -> Result<Self, GovernmentError> {
+        if label.trim().is_empty() {
+            return Err(GovernmentError::EmptyOfficeLabel);
+        }
+        Ok(Self {
+            uid,
+            government_uid,
+            label,
+            short_label,
+            precedence,
+            period,
+        })
+    }
+
+    pub fn uid(&self) -> &OfficeUid {
+        &self.uid
+    }
+
+    pub fn government_uid(&self) -> &GovernmentUid {
+        &self.government_uid
+    }
+
+    /// Intitule complet tel que publie.
+    pub fn label(&self) -> &str {
+        &self.label
+    }
+
+    /// Intitule court tel que publie ; vide quand la source ne le donne pas.
+    pub fn short_label(&self) -> &str {
+        &self.short_label
+    }
+
+    pub fn precedence(&self) -> Option<u16> {
+        self.precedence
+    }
+
+    pub fn period(&self) -> &MembershipPeriod {
+        &self.period
+    }
+
+    pub fn is_ongoing(&self) -> bool {
+        self.period.is_open()
+    }
+}
+
+/// Mandat d'un membre du Gouvernement sur un poste, pour une periode.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GovernmentMember {
+    source_uid: String,
+    actor_uid: ActorUid,
+    office: Office,
+    quality: MembershipQuality,
+    label: String,
+    precedence: Option<u16>,
+    period: MembershipPeriod,
+    publication_date: Option<NaiveDate>,
+}
+
+impl GovernmentMember {
+    #[allow(clippy::too_many_arguments)]
+    pub fn new(
+        source_uid: String,
+        actor_uid: ActorUid,
+        office: Office,
+        quality: MembershipQuality,
+        label: String,
+        precedence: Option<u16>,
+        period: MembershipPeriod,
+        publication_date: Option<NaiveDate>,
+    ) -> Result<Self, GovernmentError> {
+        if source_uid.trim().is_empty() {
+            return Err(GovernmentError::EmptyMembershipUid);
+        }
+        if label.trim().is_empty() {
+            return Err(GovernmentError::EmptyMembershipLabel);
+        }
+        Ok(Self {
+            source_uid,
+            actor_uid,
+            office,
+            quality,
+            label,
+            precedence,
+            period,
+            publication_date,
+        })
+    }
+
+    pub fn source_uid(&self) -> &str {
+        &self.source_uid
+    }
+
+    pub fn actor_uid(&self) -> &ActorUid {
+        &self.actor_uid
+    }
+
+    pub fn office(&self) -> &Office {
+        &self.office
+    }
+
+    /// Rang publie du membre (« Ministre », « Ministre delegue », « Secretaire
+    /// d'Etat »), tel que l'Assemblee l'ecrit.
+    pub fn quality(&self) -> &MembershipQuality {
+        &self.quality
+    }
+
+    /// Libelle publie accorde selon la personne (« Ministre deleguee »).
+    pub fn label(&self) -> &str {
+        &self.label
+    }
+
+    /// Rang publie du membre dans l'ordre protocolaire du Gouvernement.
+    pub fn precedence(&self) -> Option<u16> {
+        self.precedence
+    }
+
+    pub fn period(&self) -> &MembershipPeriod {
+        &self.period
+    }
+
+    /// Date de publication publiee par l'Assemblee ; ce n'est pas celle d'un
+    /// decret, que le jeu de donnees ne porte pas.
+    pub fn publication_date(&self) -> Option<NaiveDate> {
+        self.publication_date
+    }
+
+    /// Pas de date de fin : le membre est en fonction.
+    pub fn is_ongoing(&self) -> bool {
+        self.period.is_open()
+    }
+}
+
+/// Composition des gouvernements d'une legislature, vue de lecture : les
+/// gouvernements du plus recent au plus ancien, leurs membres, et les acteurs
+/// du referentiel qui les incarnent.
+#[derive(Debug, Clone)]
+pub struct GovernmentHistory {
+    governments: Vec<Government>,
+    members: Vec<GovernmentMember>,
+    actors: HashMap<ActorUid, Actor>,
+}
+
+impl GovernmentHistory {
+    pub fn new(
+        mut governments: Vec<Government>,
+        members: Vec<GovernmentMember>,
+        actors: Vec<Actor>,
+    ) -> Self {
+        governments.sort_by(|a, b| {
+            b.period
+                .start()
+                .cmp(&a.period.start())
+                .then_with(|| a.uid.cmp(&b.uid))
+        });
+        let actors = actors
+            .into_iter()
+            .map(|actor| (actor.uid().clone(), actor))
+            .collect();
+        Self {
+            governments,
+            members,
+            actors,
+        }
+    }
+
+    /// Du plus recent au plus ancien.
+    pub fn governments(&self) -> &[Government] {
+        &self.governments
+    }
+
+    /// Membres d'un gouvernement, dans l'ordre protocolaire publie, puis par
+    /// intitule du poste et identifiant de mandat pour rester deterministe
+    /// entre membres de meme rang. Un membre nomme deux fois (interim, affaires
+    /// courantes) apparait une fois par mandat.
+    pub fn members_of(&self, government: &GovernmentUid) -> Vec<&GovernmentMember> {
+        let mut members: Vec<&GovernmentMember> = self
+            .members
+            .iter()
+            .filter(|m| m.office.government_uid == *government)
+            .collect();
+        members.sort_by(|a, b| {
+            rank(a)
+                .cmp(&rank(b))
+                .then_with(|| a.office.label().cmp(b.office.label()))
+                .then_with(|| a.source_uid.cmp(&b.source_uid))
+        });
+        members
+    }
+
+    /// Acteur du referentiel : `None` si la source le cite sans le publier.
+    pub fn actor(&self, uid: &ActorUid) -> Option<&Actor> {
+        self.actors.get(uid)
+    }
+}
+
+/// Cle de tri protocolaire : le rang publie, un membre sans rang venant apres
+/// tous les autres.
+fn rank(member: &GovernmentMember) -> (bool, u16) {
+    match member.precedence {
+        Some(value) => (false, value),
+        None => (true, 0),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::domain::actor::ActorRole;
+
+    fn day(y: i32, m: u32, d: u32) -> NaiveDate {
+        NaiveDate::from_ymd_opt(y, m, d).unwrap()
+    }
+
+    fn government(uid: &str, name: &str, start: NaiveDate, end: Option<NaiveDate>) -> Government {
+        Government::new(
+            GovernmentUid::new(uid.to_string()).unwrap(),
+            name.to_string(),
+            MembershipPeriod::new(start, end).unwrap(),
+        )
+        .unwrap()
+    }
+
+    fn office(uid: &str, government: &str, label: &str) -> Office {
+        Office::new(
+            OfficeUid::new(uid.to_string()).unwrap(),
+            GovernmentUid::new(government.to_string()).unwrap(),
+            label.to_string(),
+            label.to_string(),
+            None,
+            MembershipPeriod::new(day(2024, 9, 22), None).unwrap(),
+        )
+        .unwrap()
+    }
+
+    fn member(
+        source: &str,
+        actor: &str,
+        office: Office,
+        precedence: Option<u16>,
+        start: NaiveDate,
+        end: Option<NaiveDate>,
+    ) -> GovernmentMember {
+        GovernmentMember::new(
+            source.to_string(),
+            ActorUid::new(actor.to_string()).unwrap(),
+            office,
+            MembershipQuality::new("Ministre".to_string()).unwrap(),
+            "Ministre".to_string(),
+            precedence,
+            MembershipPeriod::new(start, end).unwrap(),
+            None,
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn government_uid_rejects_a_blank_value() {
+        assert_eq!(
+            GovernmentUid::new("  ".to_string()).unwrap_err(),
+            GovernmentError::EmptyGovernmentUid
+        );
+    }
+
+    #[test]
+    fn office_uid_rejects_a_blank_value() {
+        assert_eq!(
+            OfficeUid::new(String::new()).unwrap_err(),
+            GovernmentError::EmptyOfficeUid
+        );
+    }
+
+    #[test]
+    fn government_rejects_a_blank_name() {
+        let error = Government::new(
+            GovernmentUid::new("PO1".to_string()).unwrap(),
+            " ".to_string(),
+            MembershipPeriod::new(day(2024, 9, 6), None).unwrap(),
+        )
+        .unwrap_err();
+        assert_eq!(error, GovernmentError::EmptyGovernmentName);
+    }
+
+    #[test]
+    fn office_rejects_a_blank_label() {
+        let error = Office::new(
+            OfficeUid::new("PO2".to_string()).unwrap(),
+            GovernmentUid::new("PO1".to_string()).unwrap(),
+            String::new(),
+            "Court".to_string(),
+            None,
+            MembershipPeriod::new(day(2024, 9, 22), None).unwrap(),
+        )
+        .unwrap_err();
+        assert_eq!(error, GovernmentError::EmptyOfficeLabel);
+    }
+
+    #[test]
+    fn member_rejects_a_blank_source_uid_or_label() {
+        let office = office("PO2", "PO1", "Justice");
+        let blank_uid = GovernmentMember::new(
+            String::new(),
+            ActorUid::new("PA1".to_string()).unwrap(),
+            office.clone(),
+            MembershipQuality::new("Ministre".to_string()).unwrap(),
+            "Ministre".to_string(),
+            None,
+            MembershipPeriod::new(day(2024, 9, 22), None).unwrap(),
+            None,
+        )
+        .unwrap_err();
+        assert_eq!(blank_uid, GovernmentError::EmptyMembershipUid);
+
+        let blank_label = GovernmentMember::new(
+            "PM1".to_string(),
+            ActorUid::new("PA1".to_string()).unwrap(),
+            office,
+            MembershipQuality::new("Ministre".to_string()).unwrap(),
+            " ".to_string(),
+            None,
+            MembershipPeriod::new(day(2024, 9, 22), None).unwrap(),
+            None,
+        )
+        .unwrap_err();
+        assert_eq!(blank_label, GovernmentError::EmptyMembershipLabel);
+    }
+
+    #[test]
+    fn a_member_without_end_date_is_ongoing() {
+        let ongoing = member(
+            "PM1",
+            "PA1",
+            office("PO2", "PO1", "Justice"),
+            None,
+            day(2025, 10, 13),
+            None,
+        );
+        let ended = member(
+            "PM2",
+            "PA1",
+            office("PO2", "PO1", "Justice"),
+            None,
+            day(2025, 10, 5),
+            Some(day(2025, 10, 10)),
+        );
+        assert!(ongoing.is_ongoing());
+        assert!(!ended.is_ongoing());
+    }
+
+    #[test]
+    fn a_government_without_end_date_is_ongoing() {
+        assert!(government("PO1", "LECORNU II", day(2025, 10, 11), None).is_ongoing());
+        assert!(!government("PO2", "BARNIER", day(2024, 9, 6), Some(day(2024, 12, 13))).is_ongoing());
+    }
+
+    #[test]
+    fn history_orders_governments_from_the_most_recent() {
+        let history = GovernmentHistory::new(
+            vec![
+                government("PO3", "BARNIER", day(2024, 9, 6), Some(day(2024, 12, 13))),
+                government("PO1", "LECORNU II", day(2025, 10, 11), None),
+                government("PO2", "BAYROU", day(2024, 12, 14), Some(day(2025, 9, 9))),
+            ],
+            Vec::new(),
+            Vec::new(),
+        );
+
+        let names: Vec<&str> = history.governments().iter().map(Government::name).collect();
+        assert_eq!(names, vec!["LECORNU II", "BAYROU", "BARNIER"]);
+    }
+
+    #[test]
+    fn history_orders_members_by_published_rank_then_office() {
+        let justice = office("PO10", "PO1", "Justice");
+        let culture = office("PO11", "PO1", "Culture");
+        let interieur = office("PO12", "PO1", "Intérieur");
+        let history = GovernmentHistory::new(
+            vec![government("PO1", "LECORNU II", day(2025, 10, 11), None)],
+            vec![
+                member("PM3", "PA3", justice, Some(30), day(2025, 10, 13), None),
+                member("PM4", "PA4", culture, Some(30), day(2025, 10, 13), None),
+                member("PM5", "PA5", interieur.clone(), None, day(2025, 10, 13), None),
+                member("PM1", "PA1", interieur, Some(1), day(2025, 10, 11), None),
+                // Membre du gouvernement precedent : absent de celui-ci.
+                member(
+                    "PM9",
+                    "PA9",
+                    office("PO20", "PO2", "Justice"),
+                    Some(30),
+                    day(2024, 12, 24),
+                    Some(day(2025, 9, 9)),
+                ),
+            ],
+            Vec::new(),
+        );
+
+        let members = history.members_of(&GovernmentUid::new("PO1".to_string()).unwrap());
+        let uids: Vec<&str> = members
+            .iter()
+            .map(|m| m.source_uid())
+            .collect();
+        assert_eq!(uids, vec!["PM1", "PM4", "PM3", "PM5"]);
+    }
+
+    #[test]
+    fn history_keeps_one_entry_per_mandate_of_the_same_person_on_the_same_office() {
+        let justice = office("PO10", "PO1", "Justice");
+        let history = GovernmentHistory::new(
+            vec![government("PO1", "LECORNU II", day(2025, 10, 11), None)],
+            vec![
+                member(
+                    "PM1",
+                    "PA1",
+                    justice.clone(),
+                    Some(20),
+                    day(2025, 10, 5),
+                    Some(day(2025, 10, 10)),
+                ),
+                member("PM2", "PA1", justice, Some(20), day(2025, 10, 13), None),
+            ],
+            Vec::new(),
+        );
+
+        let members = history.members_of(&GovernmentUid::new("PO1".to_string()).unwrap());
+        assert_eq!(members.len(), 2);
+        assert_eq!(members[0].source_uid(), "PM1");
+        assert_eq!(members[0].period().end(), Some(day(2025, 10, 10)));
+        assert_eq!(members[1].source_uid(), "PM2");
+        assert!(members[1].is_ongoing());
+    }
+
+    #[test]
+    fn history_names_an_actor_known_to_the_registry_only() {
+        let actor = Actor::new(
+            ActorUid::new("PA1".to_string()).unwrap(),
+            None,
+            "Gerald".to_string(),
+            "Darmanin".to_string(),
+            ActorRole::Deputy,
+        )
+        .unwrap();
+        let history = GovernmentHistory::new(Vec::new(), Vec::new(), vec![actor]);
+
+        assert_eq!(
+            history
+                .actor(&ActorUid::new("PA1".to_string()).unwrap())
+                .map(Actor::last_name),
+            Some("Darmanin")
+        );
+        assert!(history
+            .actor(&ActorUid::new("PA2".to_string()).unwrap())
+            .is_none());
+    }
+}

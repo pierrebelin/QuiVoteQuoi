@@ -138,6 +138,11 @@ pub struct RawOrgane {
     pub couleur_associee: Option<RawText>,
     #[serde(rename = "viMoDe")]
     pub vie_mode: Option<RawVieMode>,
+    /// Gouvernement auquel un poste ministériel est rattaché.
+    #[serde(rename = "organeParent")]
+    pub organe_parent: Option<RawText>,
+    /// Rang publié dans l'ordre protocolaire.
+    pub preseance: Option<RawText>,
 }
 
 #[derive(Deserialize)]

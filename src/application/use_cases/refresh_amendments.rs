@@ -388,6 +388,12 @@ mod tests {
             unreachable!()
         }
 
+        async fn load_government_history(
+            &self,
+        ) -> Result<crate::domain::government::GovernmentHistory, RepositoryError> {
+            unreachable!()
+        }
+
         async fn load_directory_for(
             &self,
             actor_uids: &[ActorUid],
