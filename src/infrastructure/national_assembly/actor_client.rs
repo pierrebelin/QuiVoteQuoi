@@ -44,7 +44,6 @@ struct DeputyRecords {
 
 #[derive(Default)]
 struct GovernmentRecords {
-    offices: Vec<Office>,
     members: Vec<GovernmentMember>,
     skipped: usize,
     missions: usize,
@@ -392,9 +391,9 @@ impl AmoActorClient {
             .iter()
             .map(|g| g.uid().as_str().to_string())
             .collect();
-        let offices: HashMap<String, Office> = offices
-            .into_iter()
-            .map(|office| (office.uid().as_str().to_string(), office))
+        let offices_by_uid: HashMap<String, Office> = offices
+            .iter()
+            .map(|office| (office.uid().as_str().to_string(), office.clone()))
             .collect();
 
         let ParsedActors {
@@ -403,7 +402,7 @@ impl AmoActorClient {
             orphan_memberships: orphans,
             records,
             government,
-        } = Self::parse_actors(&mut archive, legislature, &known_groups, &bodies, &offices);
+        } = Self::parse_actors(&mut archive, legislature, &known_groups, &bodies, &offices_by_uid);
 
         if records.skipped > 0 {
             tracing::warn!(
@@ -453,7 +452,7 @@ impl AmoActorClient {
             functions: records.functions,
             professions: records.professions,
             governments,
-            offices: government.offices,
+            offices,
             members: government.members,
         })
     }
@@ -462,6 +461,36 @@ impl AmoActorClient {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn zip_of(files: &[(&str, &str)]) -> Vec<u8> {
+        use std::io::Write;
+        let mut writer = zip::ZipWriter::new(Cursor::new(Vec::new()));
+        for (name, content) in files {
+            writer
+                .start_file(*name, zip::write::SimpleFileOptions::default())
+                .unwrap();
+            writer.write_all(content.as_bytes()).unwrap();
+        }
+        writer.finish().unwrap().into_inner()
+    }
+
+    /// Les membres referencent leur poste en base: un registre qui perd les
+    /// postes lus fait echouer l'ecriture de toute la composition.
+    #[test]
+    fn the_registry_carries_the_offices_read_from_the_archive() {
+        let government = r#"{"organe":{"uid":"PO873634","codeType":"GOUVERNEMENT","libelleAbrege":"LECORNU II","viMoDe":{"dateDebut":"2025-10-11","dateFin":null}}}"#;
+        let office = r#"{"organe":{"uid":"PO873637","codeType":"MINISTERE","libelle":"Europe et affaires etrangeres","libelleAbrege":"Europe","organeParent":"PO873634","preseance":"30","viMoDe":{"dateDebut":"2025-10-11","dateFin":null}}}"#;
+        let data = zip_of(&[
+            ("json/organe/PO873634.json", government),
+            ("json/organe/PO873637.json", office),
+        ]);
+
+        let registry = AmoActorClient::parse_registry(&data, 17).unwrap();
+
+        assert_eq!(registry.governments.len(), 1);
+        let offices: Vec<&str> = registry.offices.iter().map(|o| o.uid().as_str()).collect();
+        assert_eq!(offices, vec!["PO873637"]);
+    }
 
     /// Verifie le parseur contre l'archive officielle.
     ///
@@ -501,6 +530,47 @@ mod tests {
             .memberships
             .iter()
             .all(|m| known.contains(m.group_uid().as_str())));
+    }
+
+    /// Verifie la composition des gouvernements contre l'archive officielle.
+    ///
+    /// Meme lecture de `AMO30_ZIP` que `parses_the_official_archive`.
+    #[test]
+    #[ignore]
+    fn parses_government_composition_from_the_official_archive() {
+        let path = std::env::var("AMO30_ZIP").expect("AMO30_ZIP must point to the archive");
+        let data = std::fs::read(path).expect("archive must be readable");
+
+        let registry = AmoActorClient::parse_registry(&data, 17).unwrap();
+
+        for government in &registry.governments {
+            let members = registry
+                .members
+                .iter()
+                .filter(|m| m.office().government_uid() == government.uid())
+                .count();
+            eprintln!("{} | {} | {members} members", government.uid().as_str(), government.name());
+        }
+
+        assert!(!registry.governments.is_empty());
+        assert!(!registry.offices.is_empty());
+        assert!(!registry.members.is_empty());
+        // Au moins un gouvernement en fonction aujourd'hui.
+        assert!(registry.governments.iter().any(|g| g.is_ongoing()));
+
+        // Contraintes de la base: chaque membre pointe vers un acteur et un
+        // poste ecrits dans le meme registre.
+        let actors: HashSet<&str> = registry.actors.iter().map(|a| a.uid().as_str()).collect();
+        let offices: HashSet<&str> = registry.offices.iter().map(|o| o.uid().as_str()).collect();
+        let orphans: Vec<&str> = registry
+            .members
+            .iter()
+            .filter(|m| !actors.contains(m.actor_uid().as_str()) || !offices.contains(m.office().uid().as_str()))
+            .map(|m| m.source_uid())
+            .collect();
+        assert!(orphans.is_empty(), "members without actor or office: {orphans:?}");
+        let governments: HashSet<&str> = registry.governments.iter().map(|g| g.uid().as_str()).collect();
+        assert!(registry.offices.iter().all(|o| governments.contains(o.government_uid().as_str())));
     }
 
     /// Verifie mandats, fonctions et professions contre l'archive officielle.
