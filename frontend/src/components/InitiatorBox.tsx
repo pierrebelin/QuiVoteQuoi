@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { PoliticalLogo } from './PoliticalLogo'
 import { GROUP_LOGOS } from '../content/logos'
 import type { InitiatorDto } from '../types/dossiers'
+import DeputyLink from './DeputyLink'
 
 
 /** « Proposition de loi déposée par », « Projet de loi déposé par ». */
@@ -86,18 +87,14 @@ export function InitiatorBox({
     >
       <p className="text-xs text-ink-faint">{depositedBy(kind)}</p>
       <p>
-        {initiator.official_url ? (
-          <a
-            href={initiator.official_url}
-            target="_blank"
-            rel="noreferrer"
-            className="font-semibold hover:link"
-          >
-            {initiator.full_name}
-          </a>
-        ) : (
-          <span className="font-semibold">{initiator.full_name}</span>
-        )}
+        <DeputyLink
+          uid={initiator.actor_uid}
+          officialUrl={initiator.official_url}
+          className="font-semibold"
+          linkClassName="hover:link"
+        >
+          {initiator.full_name}
+        </DeputyLink>
         {group && <span className="text-ink-soft"> · {group.label}</span>}
       </p>
       {group && initiator.reference_date && (
@@ -154,21 +151,15 @@ export function InitiatorsBox({
           return (
             <span key={i}>
               {i > 0 && ', '}
-              {initiator.official_url ? (
-                <a
-                  href={initiator.official_url}
-                  target="_blank"
-                  rel="noreferrer"
-                  title={initiator.role ?? undefined}
-                  className="font-semibold hover:link"
-                >
-                  {initiator.full_name}
-                </a>
-              ) : (
-                <span className="font-semibold" title={initiator.role ?? undefined}>
-                  {initiator.full_name}
-                </span>
-              )}
+              <DeputyLink
+                uid={initiator.actor_uid}
+                officialUrl={initiator.official_url}
+                className="font-semibold"
+                linkClassName="hover:link"
+                title={initiator.role ?? undefined}
+              >
+                {initiator.full_name}
+              </DeputyLink>
               {group && (
                 <span className="text-ink-soft" title={group.label}>
                   {' '}

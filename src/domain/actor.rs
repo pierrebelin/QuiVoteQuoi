@@ -166,10 +166,16 @@ impl Actor {
     /// Emise uniquement pour les deputes: la page n'existe pas pour les autres
     /// acteurs et un lien mort serait une information fausse (RM-04).
     pub fn official_url(&self) -> Option<String> {
-        match self.role {
+        Self::official_url_of(&self.uid, self.role)
+    }
+
+    /// Meme regle pour une lecture qui n'instancie pas l'acteur (jointure SQL
+    /// sur `actors`): l'URL ne se construit qu'avec le role lu au referentiel,
+    /// jamais depuis l'identifiant seul.
+    pub fn official_url_of(uid: &ActorUid, role: ActorRole) -> Option<String> {
+        match role {
             ActorRole::Deputy => Some(format!(
-                "https://www.assemblee-nationale.fr/dyn/deputes/{}",
-                self.uid
+                "https://www.assemblee-nationale.fr/dyn/deputes/{uid}"
             )),
             _ => None,
         }
@@ -655,6 +661,18 @@ mod tests {
         )
         .unwrap();
         assert_eq!(minister.official_url(), None);
+    }
+
+    #[test]
+    fn official_page_follows_the_role_read_from_the_referentiel() {
+        let uid = ActorUid::new("PA720916".into()).unwrap();
+
+        assert_eq!(
+            Actor::official_url_of(&uid, ActorRole::Deputy).as_deref(),
+            Some("https://www.assemblee-nationale.fr/dyn/deputes/PA720916")
+        );
+        assert_eq!(Actor::official_url_of(&uid, ActorRole::Senator), None);
+        assert_eq!(Actor::official_url_of(&uid, ActorRole::Other), None);
     }
 
     #[test]

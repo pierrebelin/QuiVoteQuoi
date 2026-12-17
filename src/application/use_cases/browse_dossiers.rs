@@ -79,6 +79,11 @@ pub struct BrowseDossiers<'a> {
 /// celui de la date de dépôt (RM-01) — aux couleurs publiées de ce groupe.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct InitiatorView {
+    /// Identifiant publie par la source; `None` pour un initiateur sans acteur
+    /// (gouvernement, organe).
+    pub actor_uid: Option<String>,
+    /// Fiche du depute; `None` tant que l'acteur n'est pas un depute du referentiel.
+    pub official_url: Option<String>,
     pub full_name: String,
     pub role: Option<ActorRole>,
     pub group_abbrev: Option<String>,
@@ -152,6 +157,11 @@ fn initiator_view(initiator: &Initiator, directory: &ActorDirectory) -> Initiato
     let stored = initiator.group();
     let published = stored.and_then(|group| directory.group(&group.uid));
     InitiatorView {
+        actor_uid: initiator.actor_uid().map(|uid| uid.as_str().to_string()),
+        official_url: initiator
+            .actor_uid()
+            .and_then(|uid| directory.actor(uid))
+            .and_then(|actor| actor.official_url()),
         full_name: initiator.full_name().to_string(),
         role: initiator.role(),
         group_abbrev: stored.map(|group| group.abbrev.clone()),
@@ -471,6 +481,61 @@ mod tests {
         assert_eq!(initiator.full_name, "Claude Martin");
         assert_eq!(initiator.role, None);
         assert_eq!(initiator.group_abbrev, None);
+    }
+
+    /// Un député du référentiel porte son identifiant et sa fiche officielle.
+    #[tokio::test]
+    async fn initiator_known_in_the_referentiel_carries_uid_and_deputy_page() {
+        let repo = repo_with_initiators(vec![deputy_of_group_a()]);
+        let page = BrowseDossiers::new(&repo, &NO_COLOR)
+            .execute(query(1, 20))
+            .await
+            .unwrap();
+
+        let initiator = &page.items[0].initiators[0];
+        assert_eq!(initiator.actor_uid.as_deref(), Some("PA1"));
+        assert_eq!(
+            initiator.official_url.as_deref(),
+            Some("https://www.assemblee-nationale.fr/dyn/deputes/PA1")
+        );
+    }
+
+    /// Un identifiant que le référentiel ne connaît pas ne mène à aucune fiche:
+    /// l'URL n'est jamais construite à partir de l'identifiant seul.
+    #[tokio::test]
+    async fn initiator_absent_from_the_referentiel_keeps_uid_but_has_no_page() {
+        let absent = Initiator::resolved(
+            "Paul Absent".into(),
+            ActorUid::new("PX9".into()).unwrap(),
+            crate::domain::actor::ActorRole::Deputy,
+            None,
+            None,
+            None,
+        )
+        .unwrap();
+        let repo = repo_with_initiators(vec![absent]);
+        let page = BrowseDossiers::new(&repo, &NO_COLOR)
+            .execute(query(1, 20))
+            .await
+            .unwrap();
+
+        let initiator = &page.items[0].initiators[0];
+        assert_eq!(initiator.actor_uid.as_deref(), Some("PX9"));
+        assert_eq!(initiator.official_url, None);
+    }
+
+    #[tokio::test]
+    async fn unresolved_initiator_has_neither_uid_nor_page() {
+        let repo =
+            repo_with_initiators(vec![Initiator::unresolved("Claude Martin".into()).unwrap()]);
+        let page = BrowseDossiers::new(&repo, &NO_COLOR)
+            .execute(query(1, 20))
+            .await
+            .unwrap();
+
+        let initiator = &page.items[0].initiators[0];
+        assert_eq!(initiator.actor_uid, None);
+        assert_eq!(initiator.official_url, None);
     }
 
     fn tally(count: i64, adopted: i64, month: u32, day: u32) -> DossierScrutinTally {

@@ -12,7 +12,7 @@ use chrono::{DateTime, NaiveDate, TimeZone, Utc};
 use quivotequoi::application::ports::vote_explanation_repository::{
     StoredSitting, VoteExplanationRepository,
 };
-use quivotequoi::domain::actor::ActorUid;
+use quivotequoi::domain::actor::{ActorUid, GroupUid};
 use quivotequoi::domain::scrutin::ScrutinUid;
 use quivotequoi::domain::sitting_record::{
     AnnouncedResult, AttachmentCounters, ExplanationCounters, ScrutinSittingKey,
@@ -27,6 +27,7 @@ const RECORD_A: &str = "CRREADBACKA";
 const RECORD_B: &str = "CRREADBACKB";
 const RECORD_C: &str = "CRREADBACKC";
 const RECORD_D: &str = "CRREADBACKD";
+const RECORD_E: &str = "CRREADBACKE";
 const SITTING_REF: &str = "RUREADBACK1";
 
 /// Un compteur de la table entière se lit sans qu'un autre test la remplisse en parallèle.
@@ -50,7 +51,13 @@ fn key(scrutin: &str, voters: u32) -> ScrutinSittingKey {
     )
 }
 
-fn explanation(record: &str, scrutin: &str, rank: u16, anchor: &str, text: &str) -> VoteExplanation {
+fn explanation(
+    record: &str,
+    scrutin: &str,
+    rank: u16,
+    anchor: &str,
+    text: &str,
+) -> VoteExplanation {
     VoteExplanation::new(NewVoteExplanation {
         scrutin_uid: ScrutinUid::new(scrutin.into()).unwrap(),
         sitting_record_uid: SittingRecordUid::new(record.into()).unwrap(),
@@ -225,5 +232,76 @@ async fn a_speaker_without_group_in_a_shared_block_counts_once_across_its_scruti
     assert_eq!(
         after.speakers_without_group - before.speakers_without_group,
         1
+    );
+}
+
+fn grouped_explanation(record: &str, rank: u16, speaker: &str, anchor: &str) -> VoteExplanation {
+    VoteExplanation::new(NewVoteExplanation {
+        scrutin_uid: ScrutinUid::new("VTREADBACKM".into()).unwrap(),
+        sitting_record_uid: SittingRecordUid::new(record.into()).unwrap(),
+        rank,
+        speaker_uid: ActorUid::new(speaker.into()).unwrap(),
+        speaker_name: Some("Orateur".into()),
+        group: SpeakerGroup::FromScrutin(GroupUid::new("POREADBACK".into()).unwrap()),
+        anchor: SpeechAnchor::new(anchor.into()).unwrap(),
+        heading: "Explications de vote".into(),
+        text: "Texte.".into(),
+    })
+}
+
+/// La fiche d'un orateur ne se lit qu'au référentiel: un député connu en a une,
+/// un ministre ou un identifiant absent de `actors` n'en ont pas.
+#[tokio::test]
+#[ignore = "base Postgres jetable à poser dans DATABASE_URL"]
+async fn a_mention_carries_the_deputy_page_only_for_a_deputy_known_in_the_referentiel() {
+    let pool = connect([RECORD_E, RECORD_E]).await;
+    for (uid, role) in [("PAREADBACKDEP", "deputy"), ("PAREADBACKMIN", "minister")] {
+        sqlx::query(
+            "INSERT INTO actors (uid, first_name, last_name, role) VALUES ($1, 'Test', 'Acteur', $2)
+             ON CONFLICT (uid) DO UPDATE SET role = EXCLUDED.role",
+        )
+        .bind(uid)
+        .bind(role)
+        .execute(&pool)
+        .await
+        .unwrap();
+    }
+    let repository = PgVoteExplanationRepository::new(pool.clone());
+    repository
+        .replace_sitting(&sitting(
+            RECORD_E,
+            at(9),
+            SittingKeysFingerprint::of(&[key("VTREADBACKM", 10)]),
+            vec![("VTREADBACKM", true)],
+            vec![
+                grouped_explanation(RECORD_E, 0, "PAREADBACKDEP", "ANCHOR-M-0"),
+                grouped_explanation(RECORD_E, 1, "PAREADBACKMIN", "ANCHOR-M-1"),
+                grouped_explanation(RECORD_E, 2, "PAREADBACKABSENT", "ANCHOR-M-2"),
+            ],
+        ))
+        .await
+        .unwrap();
+
+    let mentions = repository
+        .mentions_for(&[ScrutinUid::new("VTREADBACKM".into()).unwrap()])
+        .await
+        .unwrap();
+    remove_fixture(&pool, [RECORD_E, RECORD_E]).await;
+    sqlx::query("DELETE FROM actors WHERE uid IN ('PAREADBACKDEP', 'PAREADBACKMIN')")
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let urls: Vec<Option<&str>> = mentions
+        .iter()
+        .map(|m| m.speaker_official_url.as_deref())
+        .collect();
+    assert_eq!(
+        urls,
+        vec![
+            Some("https://www.assemblee-nationale.fr/dyn/deputes/PAREADBACKDEP"),
+            None,
+            None,
+        ]
     );
 }

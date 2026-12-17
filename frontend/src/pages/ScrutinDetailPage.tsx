@@ -39,6 +39,7 @@ import {
   leadingPosition,
   positionLabels,
 } from '../types/scrutins'
+import DeputyLink from '../components/DeputyLink'
 
 /** Ce que la page lit du dossier : qui l'a déposé, où il en est. */
 interface DossierContextDto {
@@ -303,7 +304,13 @@ function ExplanationBlock({ explanation }: { explanation: Explanation }) {
   return (
     <div id={anchor} ref={blockRef} className="scroll-mt-20 pb-3.5 sm:px-2">
       <p className="text-xs text-ink-faint">
-        {explanation.speaker_name ?? explanation.speaker_uid}
+        <DeputyLink
+          uid={explanation.speaker_uid}
+          officialUrl={explanation.speaker_official_url}
+          linkClassName="text-ink-soft hover:underline"
+        >
+          {explanation.speaker_name ?? explanation.speaker_uid}
+        </DeputyLink>
         {explanation.group_uid == null && ' (groupe non établi)'}
         {', '}
         {position ? (
@@ -507,14 +514,9 @@ function GroupRow({
               <div key={v.actor_uid} className="flex items-center justify-between gap-3 px-3 py-1.5">
                 <span className="truncate text-sm">
                   {v.official_url ? (
-                    <a
-                      href={v.official_url}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="hover:link"
-                    >
+                    <DeputyLink uid={v.actor_uid} officialUrl={v.official_url} linkClassName="hover:link">
                       {v.full_name}
-                    </a>
+                    </DeputyLink>
                   ) : (
                     /* Acteur absent du référentiel : identifiant brut, aucun nom deviné. */
                     v.full_name ?? (
@@ -921,8 +923,12 @@ export default function ScrutinDetailPage() {
                 {data.corrections.map((c) => (
                   <div key={c.actor_uid} className="flex min-h-12 items-center justify-between gap-3 py-1.5">
                     <span className="min-w-0 text-[15px] font-semibold">
-                      {c.full_name ?? (
-                        <span className="font-mono text-xs text-ink-faint">{c.actor_uid}</span>
+                      {c.full_name && c.official_url ? (
+                        <DeputyLink uid={c.actor_uid} officialUrl={c.official_url} linkClassName="hover:link">
+                          {c.full_name}
+                        </DeputyLink>
+                      ) : (
+                        c.full_name ?? <span className="font-mono text-xs text-ink-faint">{c.actor_uid}</span>
                       )}
                       {c.malfunction && (
                         <span className="ml-2 text-xs font-normal text-ink-faint">dysfonctionnement signalé</span>

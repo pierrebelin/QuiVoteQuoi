@@ -12,7 +12,7 @@ use crate::application::ports::vote_explanation_repository::{
     StoredReport, StoredSitting, StoredVersion, VoteExplanationRepository,
 };
 use crate::application::ports::RepositoryError;
-use crate::domain::actor::{ActorUid, GroupUid};
+use crate::domain::actor::{Actor, ActorRole, ActorUid, GroupUid};
 use crate::domain::scrutin::{ScrutinUid, VotePosition};
 use crate::domain::sitting_record::{
     SittingKeysFingerprint, SittingRecordUid, SittingRef, SpeechAnchor,
@@ -138,24 +138,33 @@ impl VoteExplanationRepository for PgVoteExplanationRepository {
         scrutins: &[ScrutinUid],
     ) -> Result<Vec<ExplanationMention>, RepositoryError> {
         let uids: Vec<&str> = scrutins.iter().map(ScrutinUid::as_str).collect();
-        let rows: Vec<(String, String, i32, String, Option<String>)> = sqlx::query_as(
-            "SELECT scrutin_uid, group_uid, rank, speaker_uid, speaker_name
-             FROM vote_explanations
-             WHERE scrutin_uid = ANY($1) AND group_uid IS NOT NULL
-             ORDER BY scrutin_uid, rank",
-        )
-        .bind(uids)
-        .fetch_all(&self.pool)
-        .await
-        .map_err(db)?;
+        // Le role vient du referentiel: un orateur absent de `actors` n'a pas de fiche.
+        let rows: Vec<(String, String, i32, String, Option<String>, Option<String>)> =
+            sqlx::query_as(
+                "SELECT e.scrutin_uid, e.group_uid, e.rank, e.speaker_uid, e.speaker_name, a.role
+                 FROM vote_explanations e
+                 LEFT JOIN actors a ON a.uid = e.speaker_uid
+                 WHERE e.scrutin_uid = ANY($1) AND e.group_uid IS NOT NULL
+                 ORDER BY e.scrutin_uid, e.rank",
+            )
+            .bind(uids)
+            .fetch_all(&self.pool)
+            .await
+            .map_err(db)?;
         rows.into_iter()
-            .map(|(scrutin, group, rank, speaker, speaker_name)| {
+            .map(|(scrutin, group, rank, speaker, speaker_name, role)| {
+                let speaker_uid = ActorUid::new(speaker).map_err(corrupt)?;
+                let speaker_official_url = role
+                    .as_deref()
+                    .and_then(ActorRole::parse)
+                    .and_then(|role| Actor::official_url_of(&speaker_uid, role));
                 Ok(ExplanationMention {
                     scrutin_uid: ScrutinUid::new(scrutin).map_err(corrupt)?,
                     group_uid: GroupUid::new(group).map_err(corrupt)?,
                     rank: u16::try_from(rank).map_err(corrupt)?,
-                    speaker_uid: ActorUid::new(speaker).map_err(corrupt)?,
+                    speaker_uid,
                     speaker_name,
+                    speaker_official_url,
                 })
             })
             .collect()

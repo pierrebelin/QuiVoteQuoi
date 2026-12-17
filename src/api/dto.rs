@@ -274,6 +274,9 @@ impl From<DossierCard> for DossierListItemDto {
 /// couleur, il s'affiche en texte.
 #[derive(Serialize)]
 pub struct DossierInitiatorDto {
+    pub actor_uid: Option<String>,
+    /// Fiche du depute; `null` quand l'initiateur n'est pas un depute du referentiel.
+    pub official_url: Option<String>,
     pub full_name: String,
     /// `deputy`, `minister`, `senator`, `other` ; absent si non résolu.
     pub role: Option<String>,
@@ -286,6 +289,8 @@ pub struct DossierInitiatorDto {
 impl From<InitiatorView> for DossierInitiatorDto {
     fn from(view: InitiatorView) -> Self {
         Self {
+            actor_uid: view.actor_uid,
+            official_url: view.official_url,
             full_name: view.full_name,
             role: view.role.map(|role| role.as_str().to_string()),
             group_abbrev: view.group_abbrev,
@@ -764,6 +769,48 @@ mod tests {
         assert!(DossierCriteria::from(&page_query(None, false))
             .law_states
             .is_empty());
+    }
+
+    fn initiator_view(actor_uid: Option<&str>, official_url: Option<&str>) -> InitiatorView {
+        InitiatorView {
+            actor_uid: actor_uid.map(str::to_string),
+            official_url: official_url.map(str::to_string),
+            full_name: "Jean Dupont".into(),
+            role: None,
+            group_abbrev: None,
+            group_label: None,
+            group_color: None,
+            text_tone: None,
+        }
+    }
+
+    #[test]
+    fn a_known_deputy_initiator_serves_its_uid_and_page() {
+        let json = serde_json::to_value(DossierInitiatorDto::from(initiator_view(
+            Some("PA1"),
+            Some("https://www.assemblee-nationale.fr/dyn/deputes/PA1"),
+        )))
+        .unwrap();
+
+        assert_eq!(json["actor_uid"], "PA1");
+        assert_eq!(
+            json["official_url"],
+            "https://www.assemblee-nationale.fr/dyn/deputes/PA1"
+        );
+    }
+
+    #[test]
+    fn an_initiator_absent_from_the_referentiel_serves_a_null_page() {
+        let unknown =
+            serde_json::to_value(DossierInitiatorDto::from(initiator_view(Some("PX9"), None)))
+                .unwrap();
+        let unresolved =
+            serde_json::to_value(DossierInitiatorDto::from(initiator_view(None, None))).unwrap();
+
+        assert_eq!(unknown["actor_uid"], "PX9");
+        assert!(unknown["official_url"].is_null());
+        assert!(unresolved["actor_uid"].is_null());
+        assert!(unresolved["official_url"].is_null());
     }
 
     #[test]

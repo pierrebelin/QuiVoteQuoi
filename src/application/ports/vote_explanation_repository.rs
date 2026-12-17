@@ -61,6 +61,9 @@ pub struct ExplanationMention {
     pub rank: u16,
     pub speaker_uid: ActorUid,
     pub speaker_name: Option<String>,
+    /// Fiche du député orateur; `None` quand l'orateur n'est pas un député du
+    /// référentiel des acteurs.
+    pub speaker_official_url: Option<String>,
 }
 
 /// Explication d'un groupe telle que la liste des votes sur l'ensemble la lit.

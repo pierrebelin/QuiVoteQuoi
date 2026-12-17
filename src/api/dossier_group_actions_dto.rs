@@ -102,6 +102,8 @@ pub struct FinalVoteDto {
 pub struct ExplanationMentionDto {
     pub speaker_uid: String,
     pub speaker_name: Option<String>,
+    /// Fiche du depute orateur; `null` quand il n'est pas un depute du referentiel.
+    pub speaker_official_url: Option<String>,
     pub scrutin_uid: String,
     pub rank: u16,
 }
@@ -144,6 +146,7 @@ impl From<&ExplanationMention> for ExplanationMentionDto {
         Self {
             speaker_uid: value.speaker_uid.to_string(),
             speaker_name: value.speaker_name.clone(),
+            speaker_official_url: value.speaker_official_url.clone(),
             scrutin_uid: value.scrutin_uid.to_string(),
             rank: value.rank,
         }
@@ -325,6 +328,9 @@ mod tests {
             rank,
             speaker_uid: ActorUid::new(speaker.to_string()).unwrap(),
             speaker_name: Some(format!("Orateur {speaker}")),
+            // Seul `PA1` est un depute du referentiel.
+            speaker_official_url: (speaker == "PA1")
+                .then(|| "https://www.assemblee-nationale.fr/dyn/deputes/PA1".to_string()),
         }
     }
 
@@ -366,6 +372,24 @@ mod tests {
         let first = &response.groups[0].final_votes[0].explanations[0];
         assert_eq!(first.scrutin_uid, "S1");
         assert_eq!(first.speaker_name.as_deref(), Some("Orateur PA1"));
+    }
+
+    #[test]
+    fn a_known_deputy_speaker_carries_his_page_and_an_unknown_one_a_null_url() {
+        let known =
+            serde_json::to_value(ExplanationMentionDto::from(&mention("S1", "G1", 1, "PA1")))
+                .unwrap();
+        let unknown =
+            serde_json::to_value(ExplanationMentionDto::from(&mention("S1", "G1", 2, "PX9")))
+                .unwrap();
+
+        assert_eq!(
+            known["speaker_official_url"],
+            "https://www.assemblee-nationale.fr/dyn/deputes/PA1"
+        );
+        assert_eq!(known["speaker_uid"], "PA1");
+        assert_eq!(unknown["speaker_uid"], "PX9");
+        assert_eq!(unknown["speaker_official_url"], serde_json::Value::Null);
     }
 
     #[test]

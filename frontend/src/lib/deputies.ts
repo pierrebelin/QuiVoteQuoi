@@ -81,3 +81,8 @@ export function periodLabel(start: string | null, end: string | null) {
 export function capitalize(text: string) {
   return text.charAt(0).toLocaleUpperCase('fr') + text.slice(1)
 }
+
+/** Route de la fiche d'un député, par son uid de l'Assemblée. */
+export function deputyPath(uid: string) {
+  return `/deputes/${encodeURIComponent(uid)}`
+}

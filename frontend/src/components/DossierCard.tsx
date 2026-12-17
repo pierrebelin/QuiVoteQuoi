@@ -3,9 +3,13 @@ import { Icon } from './icons'
 import { formatShortDate } from '../lib/dossierStatus'
 import type { LawState, LawStateCounts, OutcomeDto } from '../types/dossiers'
 import type { AssignedFamilyDto } from '../types/themes'
+import DeputyLink from './DeputyLink'
 
 export interface DossierCardInitiatorDto {
   full_name: string
+  actor_uid: string | null
+  /** URL officielle du député ; null hors référentiel ou hors députés. */
+  official_url: string | null
   /** `deputy`, `minister`, `senator`, `other` ; absent si non résolu. */
   role: string | null
   group_abbrev: string | null
@@ -115,7 +119,9 @@ export default function DossierCard({
       {first ? (
         <>
           <InitiatorTag initiator={first} />
-          <span className="text-ink">{first.full_name}</span>
+          <DeputyLink uid={first.actor_uid} officialUrl={first.official_url} className="relative z-10 text-ink">
+            {first.full_name}
+          </DeputyLink>
           {others.length > 0 && (
             <span className="text-ink-faint">
               et {others.length} autre{others.length > 1 ? 's' : ''}

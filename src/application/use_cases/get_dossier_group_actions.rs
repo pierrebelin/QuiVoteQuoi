@@ -358,6 +358,7 @@ mod tests {
             rank,
             speaker_uid: ActorUid::new(speaker.to_string()).unwrap(),
             speaker_name: Some(format!("Orateur {speaker}")),
+            speaker_official_url: None,
         }
     }
 

@@ -52,6 +52,8 @@ pub struct GroupBreakdown {
 pub struct CorrectionView {
     pub actor_uid: String,
     pub full_name: Option<String>,
+    /// Fiche du député; `None` quand l'acteur n'est pas un député du référentiel.
+    pub official_url: Option<String>,
     pub claimed_position: VotePosition,
     pub malfunction: bool,
 }
@@ -71,6 +73,8 @@ pub struct ExplanationView {
     pub rank: u16,
     pub speaker_uid: String,
     pub speaker_name: Option<String>,
+    /// Fiche du député orateur; `None` quand il n'est pas un député du référentiel.
+    pub speaker_official_url: Option<String>,
     /// `None`: groupe non établi.
     pub group_uid: Option<String>,
     /// Provenance du groupe: `scrutin`, `membership` ou `undetermined` (RM-06).
@@ -242,6 +246,7 @@ impl<'a> GetScrutinDetail<'a> {
                 CorrectionView {
                     actor_uid: view.0,
                     full_name: view.1,
+                    official_url: view.2,
                     claimed_position: c.claimed_position,
                     malfunction: c.malfunction,
                 }
@@ -326,6 +331,19 @@ impl<'a> GetScrutinDetail<'a> {
         let mut explanations = read.explanations;
         explanations.sort_by_key(|explanation| explanation.rank());
 
+        // Un orateur n'a pas forcément voté: son lien se lit au référentiel,
+        // pas dans l'annuaire des votants.
+        let mut speaker_uids: Vec<ActorUid> = explanations
+            .iter()
+            .map(|explanation| explanation.speaker_uid().clone())
+            .collect();
+        speaker_uids.sort();
+        speaker_uids.dedup();
+        let speakers = self
+            .actor_repository
+            .load_directory_for(&speaker_uids)
+            .await?;
+
         let items: Vec<ExplanationView> = explanations
             .iter()
             .map(|explanation| {
@@ -335,6 +353,9 @@ impl<'a> GetScrutinDetail<'a> {
                     rank: explanation.rank(),
                     speaker_uid: explanation.speaker_uid().as_str().to_string(),
                     speaker_name: explanation.speaker_name().map(str::to_string),
+                    speaker_official_url: speakers
+                        .actor(explanation.speaker_uid())
+                        .and_then(|actor| actor.official_url()),
                     group_uid: group_uid.map(|group| group.as_str().to_string()),
                     group_basis: explanation.group().as_str(),
                     speaker_position: scrutin
@@ -524,11 +545,19 @@ mod tests {
                     seat: None,
                 },
             ],
-            corrections: vec![VoteCorrection {
-                actor_uid: ActorUid::new("PA1".into()).unwrap(),
-                claimed_position: VotePosition::Against,
-                malfunction: false,
-            }],
+            corrections: vec![
+                VoteCorrection {
+                    actor_uid: ActorUid::new("PA1".into()).unwrap(),
+                    claimed_position: VotePosition::Against,
+                    malfunction: false,
+                },
+                // Acteur absent du referentiel.
+                VoteCorrection {
+                    actor_uid: ActorUid::new("PA_UNKNOWN".into()).unwrap(),
+                    claimed_position: VotePosition::For,
+                    malfunction: true,
+                },
+            ],
             dossier: Some(DossierReference {
                 uid: DossierUid::new(DOSSIER_UID.into()).unwrap(),
                 label: "Projet de loi".into(),
@@ -1186,7 +1215,8 @@ mod tests {
             .unwrap();
         assert!(unknown.full_name.is_none());
         assert!(unknown.official_url.is_none());
-        assert_eq!(detail.unknown_actors, 1);
+        // Une position et une correction portent l'acteur inconnu.
+        assert_eq!(detail.unknown_actors, 2);
     }
 
     #[tokio::test]
@@ -1205,7 +1235,7 @@ mod tests {
     async fn lists_corrections_apart_from_the_counts() {
         let detail = detail().await;
 
-        assert_eq!(detail.corrections.len(), 1);
+        assert_eq!(detail.corrections.len(), 2);
         assert_eq!(
             detail.corrections[0].full_name.as_deref(),
             Some("Jean Dupont")
@@ -1217,5 +1247,42 @@ mod tests {
         // RM-05: la synthese et la ventilation restent celles de la source.
         assert_eq!(detail.scrutin.synthesis().tally.votes_for, 2);
         assert_eq!(detail.groups[0].tally.votes_for, 2);
+    }
+
+    #[tokio::test]
+    async fn gives_the_deputy_page_of_a_known_corrector_and_none_for_an_unknown_one() {
+        let detail = detail().await;
+
+        assert_eq!(
+            detail.corrections[0].official_url.as_deref(),
+            Some("https://www.assemblee-nationale.fr/dyn/deputes/PA1")
+        );
+        assert_eq!(detail.corrections[1].actor_uid, "PA_UNKNOWN");
+        assert_eq!(detail.corrections[1].official_url, None);
+    }
+
+    #[tokio::test]
+    async fn gives_the_deputy_page_of_a_known_speaker_and_none_for_one_absent_from_the_referentiel()
+    {
+        let view = explained(
+            "avant_JO",
+            vec![
+                explanation(0, "PA1", group_a(), "Connu."),
+                explanation(1, "PA_UNKNOWN", SpeakerGroup::Undetermined, "Inconnu."),
+            ],
+        )
+        .await;
+
+        assert_eq!(
+            view.items[0].speaker_official_url.as_deref(),
+            Some("https://www.assemblee-nationale.fr/dyn/deputes/PA1")
+        );
+        assert_eq!(view.items[1].speaker_uid, "PA_UNKNOWN");
+        assert_eq!(view.items[1].speaker_official_url, None);
+        // L'URL du compte rendu reste distincte de la fiche du depute.
+        assert_ne!(
+            view.items[0].speaker_official_url.as_deref(),
+            Some(view.items[0].url.as_str())
+        );
     }
 }

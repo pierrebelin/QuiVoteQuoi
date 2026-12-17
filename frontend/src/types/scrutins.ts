@@ -116,6 +116,8 @@ export interface GroupBreakdownDto {
 export interface CorrectionDto {
   actor_uid: string
   full_name: string | null
+  /** URL officielle du député ; null quand l'uid est absent du référentiel. */
+  official_url: string | null
   claimed_position: 'for' | 'against' | 'abstention' | 'not_voting'
   malfunction: boolean
 }
@@ -138,6 +140,9 @@ export interface CitedAmendmentDto {
   summary_preview: string | null
   summary_preview_truncated: boolean
   author_name: string | null
+  author_actor_uid: string | null
+  /** URL officielle du premier signataire ; null quand il est absent du référentiel. */
+  author_official_url: string | null
   author_group_abbrev: string | null
   /** Couleur publiée du groupe au dépôt (RM-10), null si le groupe n'en publie pas. */
   author_group_color: string | null
@@ -205,6 +210,8 @@ export interface Explanation {
   rank: number
   speaker_uid: string
   speaker_name: string | null
+  /** Fiche du député à l'Assemblée ; null quand l'orateur est absent du référentiel. */
+  speaker_official_url: string | null
   /** `null` : groupe non établi, jamais deviné. */
   group_uid: string | null
   group_basis: GroupBasis

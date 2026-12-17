@@ -239,6 +239,8 @@ pub struct GroupBreakdownDto {
 pub struct CorrectionDto {
     pub actor_uid: String,
     pub full_name: Option<String>,
+    /// Fiche du depute; `null` quand l'acteur n'est pas un depute du referentiel.
+    pub official_url: Option<String>,
     pub claimed_position: String,
     /// Vrai quand la source la classe en dysfonctionnement du materiel de vote.
     pub malfunction: bool,
@@ -265,7 +267,10 @@ pub struct CitedAmendmentDto {
     /// Apercu (RM-05); `None` quand la source ne publie pas d'expose.
     pub summary_preview: Option<String>,
     pub summary_preview_truncated: bool,
+    pub author_actor_uid: Option<String>,
     pub author_name: Option<String>,
+    /// Fiche du depute auteur; `null` quand il n'est pas un depute du referentiel.
+    pub author_official_url: Option<String>,
     pub author_group_abbrev: Option<String>,
     /// Couleur publiee du groupe au depot (RM-10); `None` quand il n'en publie pas.
     pub author_group_color: Option<String>,
@@ -287,7 +292,9 @@ impl From<CitedAmendmentView> for CitedAmendmentDto {
             summary: view.summary,
             summary_preview,
             summary_preview_truncated,
+            author_actor_uid: view.author.actor_uid,
             author_name: view.author.name,
+            author_official_url: view.author.official_url,
             author_group_abbrev: view.author.group_abbrev,
             author_group_color: view.author.group_color,
             author_text_tone: view.author.text_tone.map(|tone| tone.as_str().to_string()),
@@ -384,6 +391,9 @@ pub struct ExplanationDto {
     pub rank: u16,
     pub speaker_uid: String,
     pub speaker_name: Option<String>,
+    /// Fiche du depute orateur; `null` quand il n'est pas un depute du
+    /// referentiel. Distincte de `official_url`, le compte rendu.
+    pub speaker_official_url: Option<String>,
     pub group_uid: Option<String>,
     pub group_basis: String,
     pub speaker_position: Option<String>,
@@ -423,6 +433,7 @@ impl From<&ExplanationView> for ExplanationDto {
             rank: view.rank,
             speaker_uid: view.speaker_uid.clone(),
             speaker_name: view.speaker_name.clone(),
+            speaker_official_url: view.speaker_official_url.clone(),
             group_uid: view.group_uid.clone(),
             group_basis: view.group_basis.to_string(),
             speaker_position: view.speaker_position.map(|p| p.as_str().to_string()),
@@ -531,6 +542,7 @@ impl From<ScrutinDetail> for ScrutinDetailDto {
                 .map(|c| CorrectionDto {
                     actor_uid: c.actor_uid,
                     full_name: c.full_name,
+                    official_url: c.official_url,
                     claimed_position: c.claimed_position.as_str().to_string(),
                     malfunction: c.malfunction,
                 })
@@ -707,8 +719,11 @@ mod tests {
             number: number.to_string(),
             target_title: "Article 3".to_string(),
             author: AuthorView {
+                actor_uid: Some("PA1".to_string()),
                 name: Some("Marie Dupont".to_string()),
-                official_url: None,
+                official_url: Some(
+                    "https://www.assemblee-nationale.fr/dyn/deputes/PA1".to_string(),
+                ),
                 group_label: Some("Gauche democrate".to_string()),
                 group_abbrev: Some("GDR".to_string()),
                 group_color: Some("#8c1c13".to_string()),
@@ -744,6 +759,11 @@ mod tests {
         assert_eq!(cited[0]["dossier_uid"], "DLR5L17N1");
         assert_eq!(cited[0]["target_title"], "Article 3");
         assert_eq!(cited[0]["author_name"], "Marie Dupont");
+        assert_eq!(cited[0]["author_actor_uid"], "PA1");
+        assert_eq!(
+            cited[0]["author_official_url"],
+            "https://www.assemblee-nationale.fr/dyn/deputes/PA1"
+        );
         assert_eq!(cited[0]["author_group_abbrev"], "GDR");
         assert_eq!(cited[0]["author_text_tone"], "white");
         assert_eq!(cited[0]["cosignatory_count"], 3);
@@ -751,6 +771,26 @@ mod tests {
         assert_eq!(cited[0]["summary_preview_truncated"], false);
         assert!(cited[0]["summary"].is_null());
         assert_eq!(json["scrutins"][1]["cited"], serde_json::json!([]));
+    }
+
+    #[test]
+    fn should_serve_a_null_author_url_when_cited_author_is_not_in_the_referentiel() {
+        let mut view = cited_view(0, "12");
+        view.author.actor_uid = Some("PX9".to_string());
+        view.author.name = None;
+        view.author.official_url = None;
+        let mut linked = item("S1", "l'amendement n° 12");
+        linked.cited = vec![view];
+        let page = ScrutinListPage {
+            items: vec![linked],
+            total: 1,
+        };
+
+        let json = serde_json::to_value(ScrutinListResponse::from((page, 0))).unwrap();
+
+        let cited = &json["scrutins"][0]["cited"][0];
+        assert_eq!(cited["author_actor_uid"], "PX9");
+        assert!(cited["author_official_url"].is_null());
     }
 
     #[test]
@@ -842,6 +882,7 @@ mod tests {
             rank: 1,
             speaker_uid: "PA1".into(),
             speaker_name: Some("Marie Dupont".into()),
+            speaker_official_url: Some("https://www.assemblee-nationale.fr/dyn/deputes/PA1".into()),
             group_uid: Some("PO_A".into()),
             group_basis: "membership",
             speaker_position: Some(VotePosition::Against),
@@ -882,6 +923,10 @@ mod tests {
         let item = &explanations["items"][0];
         assert_eq!(item["rank"], 1);
         assert_eq!(item["speaker_name"], "Marie Dupont");
+        assert_eq!(
+            item["speaker_official_url"],
+            "https://www.assemblee-nationale.fr/dyn/deputes/PA1"
+        );
         assert_eq!(item["group_uid"], "PO_A");
         assert_eq!(item["group_basis"], "membership");
         assert_eq!(item["speaker_position"], "against");
@@ -898,6 +943,65 @@ mod tests {
             "PO_B"
         );
         assert_eq!(explanations["groups_without_speaker"][0]["abbrev"], "LFI");
+    }
+
+    #[test]
+    fn maps_a_speaker_absent_from_the_referentiel_to_a_null_speaker_url() {
+        let mut item = explanation_view(SummaryPreview::Unpublished);
+        item.speaker_uid = "PX9".into();
+        item.speaker_official_url = None;
+        let view = ExplanationsView {
+            state: ExplanationsState::Explained,
+            items: vec![item],
+            groups_without_speaker: Vec::new(),
+            source_url: None,
+            report_version: None,
+        };
+
+        let json = serde_json::to_value(ScrutinDetailDto::from(final_vote_detail(view))).unwrap();
+
+        let item = &json["explanations"]["items"][0];
+        assert_eq!(item["speaker_uid"], "PX9");
+        assert!(item["speaker_official_url"].is_null());
+        // Le compte rendu garde son propre lien.
+        assert!(item["official_url"].is_string());
+    }
+
+    #[test]
+    fn serves_the_deputy_page_of_a_known_corrector_and_null_for_an_unknown_one() {
+        use crate::application::use_cases::get_scrutin_detail::CorrectionView;
+        let mut detail = final_vote_detail(ExplanationsView {
+            state: ExplanationsState::Explained,
+            items: Vec::new(),
+            groups_without_speaker: Vec::new(),
+            source_url: None,
+            report_version: None,
+        });
+        detail.corrections = vec![
+            CorrectionView {
+                actor_uid: "PA1".into(),
+                full_name: Some("Marie Dupont".into()),
+                official_url: Some("https://www.assemblee-nationale.fr/dyn/deputes/PA1".into()),
+                claimed_position: VotePosition::Against,
+                malfunction: false,
+            },
+            CorrectionView {
+                actor_uid: "PX9".into(),
+                full_name: None,
+                official_url: None,
+                claimed_position: VotePosition::For,
+                malfunction: true,
+            },
+        ];
+
+        let json = serde_json::to_value(ScrutinDetailDto::from(detail)).unwrap();
+
+        assert_eq!(
+            json["corrections"][0]["official_url"],
+            "https://www.assemblee-nationale.fr/dyn/deputes/PA1"
+        );
+        assert_eq!(json["corrections"][1]["actor_uid"], "PX9");
+        assert!(json["corrections"][1]["official_url"].is_null());
     }
 
     #[test]

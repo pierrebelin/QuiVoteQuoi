@@ -1,4 +1,6 @@
-import { useMemo, useState, type ReactNode } from 'react'
+import { useMemo, useRef, useState, type ReactNode } from 'react'
+import { useNavigate } from 'react-router'
+import { deputyPath } from '../lib/deputies'
 import { positionLabels } from '../types/scrutins'
 import { PLAN_SIEGES, PLAN_VUE, RAYON_SIEGE } from './planHemicycle'
 import {
@@ -20,7 +22,7 @@ type Place = { numero: number; x: number; y: number; vote: SiegeVote | null }
  * Infobulle d'un siège. Le groupe est nommé tel que l'Assemblée le publie,
  * sigle et libellé — jamais un parti (README.md §6).
  */
-function Infobulle({ place }: { place: Place }) {
+function Infobulle({ place, tactile }: { place: Place; tactile: boolean }) {
   // Un siège du haut de l'arc n'a pas la place d'accueillir l'infobulle
   // au-dessus de lui : elle sortirait du cadre.
   const dessus = place.y > PLAN_VUE.hauteur * 0.3
@@ -57,6 +59,11 @@ function Infobulle({ place }: { place: Place }) {
             {vote.by_delegation && <> · par délégation</>}
             <> · siège {place.numero}</>
           </p>
+          {vote.official_url && (
+            <p className="mt-1 text-xs text-ink-faint">
+              {tactile ? 'Toucher à nouveau pour ouvrir sa fiche' : 'Cliquer pour ouvrir sa fiche'}
+            </p>
+          )}
         </>
       ) : (
         <>
@@ -129,6 +136,10 @@ export default function Hemicycle({
   centre?: ReactNode
 }) {
   const [survol, setSurvol] = useState<number | null>(null)
+  const [tactile, setTactile] = useState(false)
+  /** Siège visé quand le doigt s'est posé : un premier toucher nomme, le second ouvre la fiche. */
+  const viseAuToucher = useRef<number | null>(null)
+  const navigate = useNavigate()
 
   const places = useMemo<Place[]>(() => {
     const parSiege = new Map<number, SiegeVote>()
@@ -163,7 +174,7 @@ export default function Hemicycle({
     return table
   }, [places])
 
-  function viser(event: React.PointerEvent<SVGSVGElement>) {
+  function siegeSous(event: React.PointerEvent<SVGSVGElement>): number | null {
     const cadre = event.currentTarget.getBoundingClientRect()
     const x = ((event.clientX - cadre.left) / cadre.width) * PLAN_VUE.largeur
     const y = ((event.clientY - cadre.top) / cadre.height) * PLAN_VUE.hauteur
@@ -179,7 +190,30 @@ export default function Hemicycle({
     })
 
     const portee = RAYON_SIEGE * PORTEE_SURVOL
-    setSurvol(ecart <= portee ** 2 ? plusProche : null)
+    return ecart <= portee ** 2 ? plusProche : null
+  }
+
+  function viser(event: React.PointerEvent<SVGSVGElement>) {
+    setSurvol(siegeSous(event))
+  }
+
+  function poser(event: React.PointerEvent<SVGSVGElement>) {
+    setTactile(event.pointerType !== 'mouse')
+    viseAuToucher.current = survol
+  }
+
+  /**
+   * Ouvre la fiche du député du siège, quand le référentiel le connaît. Au
+   * doigt, le premier toucher ne fait que nommer le siège dans l'infobulle.
+   */
+  function ouvrir(event: React.PointerEvent<SVGSVGElement>) {
+    const index = siegeSous(event)
+    if (event.pointerType !== 'mouse' && index !== viseAuToucher.current) {
+      setSurvol(index)
+      return
+    }
+    const vote = index !== null ? places[index].vote : null
+    if (vote?.official_url) navigate(deputyPath(vote.actor_uid))
   }
 
   const vise = survol !== null ? places[survol] : null
@@ -192,7 +226,10 @@ export default function Hemicycle({
         role="img"
         aria-labelledby={labelledBy}
         onPointerMove={viser}
-        onPointerLeave={() => setSurvol(null)}
+        onPointerLeave={(event) => event.pointerType === 'mouse' && setSurvol(null)}
+        onPointerDown={poser}
+        onPointerUp={ouvrir}
+        style={{ cursor: vise?.vote?.official_url ? 'pointer' : undefined }}
       >
         {[...parRemplissage].map(([classe, lot]) => (
           <g key={classe} className={classe}>
@@ -221,7 +258,7 @@ export default function Hemicycle({
 
       {centre && <CentreHemicycle>{centre}</CentreHemicycle>}
 
-      {vise && <Infobulle place={vise} />}
+      {vise && <Infobulle place={vise} tactile={tactile} />}
 
       {horsPlan > 0 && (
         <p className="mt-1 text-xs text-ink-faint">

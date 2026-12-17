@@ -1,10 +1,10 @@
 use crate::application::ports::actor_repository::ActorRepository;
+use crate::application::ports::amendment_citation_repository::{
+    AmendmentCitationRepository, AmendmentVote, CitationRow,
+};
 use crate::application::ports::amendment_repository::{
     AmendmentGroupOption, AmendmentPageRequest, AmendmentRepository, AmendmentSummary,
     DossierAmendmentCoverage,
-};
-use crate::application::ports::amendment_citation_repository::{
-    AmendmentCitationRepository, AmendmentVote, CitationRow,
 };
 use crate::application::ports::RepositoryError;
 use crate::domain::actor::{ActorDirectory, ActorUid, GroupUid, TextTone};
@@ -30,6 +30,8 @@ pub struct AmendmentView {
 /// groupe avec le ton du texte qui s'y lit.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AuthorView {
+    /// Identifiant publie par la source, meme quand l'acteur n'est pas au referentiel.
+    pub actor_uid: Option<String>,
     pub name: Option<String>,
     pub official_url: Option<String>,
     pub group_label: Option<String>,
@@ -151,6 +153,7 @@ fn author_of(summary: &AmendmentSummary, directory: &ActorDirectory) -> AuthorVi
         .and_then(|uid| directory.group(&uid));
 
     AuthorView {
+        actor_uid: summary.author_actor_uid.clone(),
         name: actor.as_ref().map(|a| a.full_name()),
         official_url: actor.as_ref().and_then(|a| a.official_url()),
         group_label: group.map(|g| g.label().to_string()),
@@ -202,8 +205,8 @@ fn view_of(summary: AmendmentSummary, directory: &ActorDirectory) -> AmendmentVi
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::application::use_cases::read_fakes::{amendment_row, FakeActors, FakeAmendments};
     use crate::application::use_cases::citation_fakes::InMemoryCitationRepository;
+    use crate::application::use_cases::read_fakes::{amendment_row, FakeActors, FakeAmendments};
     use crate::domain::amendment::{AmendmentUid, PREVIEW_LENGTH};
     use crate::domain::scrutin::{ScrutinUid, VoteTally};
     use chrono::NaiveDate;
@@ -304,6 +307,35 @@ mod tests {
         assert_eq!(view.author.group_color.as_deref(), Some("#1A237E"));
         assert_eq!(view.author.text_tone, Some(TextTone::Light));
         assert_eq!(view.author.group_abbrev.as_deref(), Some("A"));
+    }
+
+    #[tokio::test]
+    async fn should_give_uid_and_deputy_page_when_author_is_in_the_referentiel() {
+        let view = view_of_row(amendment_row(), None).await;
+        assert_eq!(view.author.actor_uid.as_deref(), Some("PA1"));
+        assert_eq!(
+            view.author.official_url.as_deref(),
+            Some("https://www.assemblee-nationale.fr/dyn/deputes/PA1")
+        );
+    }
+
+    #[tokio::test]
+    async fn should_keep_uid_but_give_no_url_when_author_is_absent_from_the_referentiel() {
+        let mut row = amendment_row();
+        row.author_actor_uid = Some("PX9".into());
+        let view = view_of_row(row, None).await;
+        assert_eq!(view.author.actor_uid.as_deref(), Some("PX9"));
+        assert_eq!(view.author.name, None);
+        assert_eq!(view.author.official_url, None);
+    }
+
+    #[tokio::test]
+    async fn should_give_neither_uid_nor_url_when_amendment_has_no_actor_author() {
+        let mut row = amendment_row();
+        row.author_actor_uid = None;
+        let view = view_of_row(row, None).await;
+        assert_eq!(view.author.actor_uid, None);
+        assert_eq!(view.author.official_url, None);
     }
 
     #[tokio::test]

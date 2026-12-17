@@ -1,4 +1,5 @@
 import type { AmendmentDto } from '../types/amendments'
+import DeputyLink from './DeputyLink'
 
 /**
  * Un signataire nommé, avec le groupe qu'il avait au dépôt, aux couleurs
@@ -9,18 +10,13 @@ export default function AmendmentAuthor({ amendment }: { amendment: AmendmentDto
 
   return (
     <span className="text-ink-soft">
-      {amendment.author_official_url ? (
-        <a
-          href={amendment.author_official_url}
-          target="_blank"
-          rel="noreferrer"
-          className="font-semibold text-ink hover:underline"
-        >
-          {name}
-        </a>
-      ) : (
-        <span className="font-semibold text-ink">{name}</span>
-      )}
+      <DeputyLink
+        uid={amendment.author_actor_uid}
+        officialUrl={amendment.author_official_url}
+        className="font-semibold text-ink"
+      >
+        {name}
+      </DeputyLink>
 
       {amendment.author_group_abbrev && (
         <span

@@ -2,6 +2,8 @@ import { Link } from 'react-router'
 import { REATTACHED_LABEL, reattachedNote } from '../lib/sourceDossier'
 import type { CitedAmendmentDto, ScrutinSummaryDto } from '../types/scrutins'
 import { formatDateShort } from '../types/scrutins'
+import DeputyLink from './DeputyLink'
+import { FOCUS_RING } from './entry/styles'
 import { ListCard, Meta, Note, Pill, TallyLine, VoteBar } from './ui'
 
 export { TallyLine } from './ui'
@@ -23,9 +25,13 @@ export function CoverageNote({ note }: { note: string }) {
 function CitedAuthor({ cited }: { cited: CitedAmendmentDto }) {
   return (
     <span className="text-xs text-ink-soft">
-      <span className="font-medium text-ink">
+      <DeputyLink
+        uid={cited.author_actor_uid}
+        officialUrl={cited.author_name ? cited.author_official_url : null}
+        className="relative z-10 font-medium text-ink"
+      >
         {cited.author_name ?? 'Auteur non identifié'}
-      </span>
+      </DeputyLink>
       {cited.author_group_abbrev && (
         <span
           className={
@@ -111,11 +117,15 @@ export function ScrutinRow({
   scrutin: ScrutinSummaryDto
   showDossier?: boolean
 }) {
+  // Rangée entière cliquable par un lien étiré : un lien imbriqué (l'auteur
+  // d'un amendement, vers sa fiche) reste ainsi du HTML valide.
   return (
-    <Link
-      to={`/scrutins/${scrutin.uid}`}
-      className="group flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:gap-8"
-    >
+    <div className="group relative flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:gap-8">
+      <Link
+        to={`/scrutins/${scrutin.uid}`}
+        aria-label={`Scrutin n° ${scrutin.number} : ${scrutin.short_label}`}
+        className={`absolute inset-0 rounded ${FOCUS_RING}`}
+      />
       <div className="min-w-0 flex-1">
         <div className="mb-1 flex flex-wrap items-center gap-x-2 gap-y-1">
           {/* Le code — « adopté », « rejeté » — plutôt que le libellé, qui est
@@ -186,7 +196,7 @@ export function ScrutinRow({
         <VoteBar tally={scrutin.tally} />
         <TallyLine tally={scrutin.tally} dense />
       </div>
-    </Link>
+    </div>
   )
 }
 

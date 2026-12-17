@@ -6,8 +6,8 @@ use std::sync::Mutex;
 use async_trait::async_trait;
 
 use crate::application::ports::vote_explanation_repository::{
-    ExplanationMention, FinalVoteExplanationsRead, ScrutinExplanationsRead, StoredReport, StoredSitting, StoredVersion,
-    VoteExplanationRepository,
+    ExplanationMention, FinalVoteExplanationsRead, ScrutinExplanationsRead, StoredReport,
+    StoredSitting, StoredVersion, VoteExplanationRepository,
 };
 use crate::application::ports::RepositoryError;
 use crate::domain::scrutin::ScrutinUid;
@@ -115,6 +115,7 @@ impl VoteExplanationRepository for InMemoryVoteExplanations {
                     rank: e.rank(),
                     speaker_uid: e.speaker_uid().clone(),
                     speaker_name: e.speaker_name().map(str::to_string),
+                    speaker_official_url: None,
                 })
             })
             .collect())

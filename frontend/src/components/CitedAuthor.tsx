@@ -1,4 +1,5 @@
 import type { CitedAmendmentDto } from '../types/scrutins'
+import DeputyLink from './DeputyLink'
 
 /**
  * Signataire de l'amendement, avec son groupe au dépôt aux couleurs que ce
@@ -24,7 +25,13 @@ export default function CitedAuthor({ cited, compact = false }: { cited: CitedAm
             {abbrev}
           </span>
         ))}
-      <span className="text-ink">{cited.author_name ?? 'Auteur non identifié'}</span>
+      <DeputyLink
+        uid={cited.author_actor_uid}
+        officialUrl={cited.author_name ? cited.author_official_url : null}
+        className="relative z-10 text-ink"
+      >
+        {cited.author_name ?? 'Auteur non identifié'}
+      </DeputyLink>
       {cited.cosignatory_count > 0 && (
         <span className="text-ink-faint">
           {compact
