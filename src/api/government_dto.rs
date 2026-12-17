@@ -29,10 +29,10 @@ impl From<&Office> for OfficeDto {
     }
 }
 
-/// Titulaire precedent d'un poste de meme intitule (voir
-/// `GovernmentHistory::predecessor_of`).
+/// Titulaire precedent ou suivant d'un poste de meme intitule (voir
+/// `GovernmentHistory::predecessor_of` et `successor_of`).
 #[derive(Debug, Serialize)]
-pub struct PredecessorDto {
+pub struct HolderDto {
     pub actor_uid: String,
     pub first_name: Option<String>,
     pub last_name: Option<String>,
@@ -43,7 +43,7 @@ pub struct PredecessorDto {
     pub end: Option<NaiveDate>,
 }
 
-impl PredecessorDto {
+impl HolderDto {
     fn new(member: &GovernmentMember, history: &GovernmentHistory) -> Self {
         let actor = history.actor(member.actor_uid());
         let government_name = history
@@ -85,7 +85,9 @@ pub struct GovernmentMemberDto {
     /// decret : le jeu de donnees n'en porte aucun.
     pub publication_date: Option<NaiveDate>,
     /// `None` quand aucun titulaire precedent ne porte le meme intitule.
-    pub predecessor: Option<PredecessorDto>,
+    pub predecessor: Option<HolderDto>,
+    /// `None` quand aucun titulaire suivant ne le nomme comme predecesseur.
+    pub successor: Option<HolderDto>,
 }
 
 impl GovernmentMemberDto {
@@ -115,7 +117,10 @@ impl GovernmentMemberDto {
             publication_date: member.publication_date(),
             predecessor: history
                 .predecessor_of(member)
-                .map(|predecessor| PredecessorDto::new(predecessor, history)),
+                .map(|predecessor| HolderDto::new(predecessor, history)),
+            successor: history
+                .successor_of(member)
+                .map(|successor| HolderDto::new(successor, history)),
         }
     }
 }
@@ -323,5 +328,18 @@ mod tests {
         assert_eq!(predecessor.government_name.as_deref(), Some("BARNIER"));
         assert_eq!(predecessor.start, day(2024, 9, 22));
         assert_eq!(predecessor.end, Some(day(2024, 12, 13)));
+    }
+
+    #[test]
+    fn serves_the_next_holder_of_the_same_office_label_with_its_government() {
+        let response = GovernmentResponse::from(&history(Vec::new()));
+        let first = &response.governments[0].members[0];
+        let second = &response.governments[0].members[1];
+
+        let successor = first.successor.as_ref().unwrap();
+        assert_eq!(successor.actor_uid, "PA2");
+        assert_eq!(successor.start, day(2025, 10, 13));
+        assert!(successor.end.is_none());
+        assert!(second.successor.is_none());
     }
 }

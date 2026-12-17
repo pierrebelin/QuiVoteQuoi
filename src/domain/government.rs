@@ -355,6 +355,27 @@ impl GovernmentHistory {
                     .then_with(|| b.source_uid.cmp(&a.source_uid))
             })
     }
+
+    /// Titulaire suivant d'un mandat : le mandat d'une autre personne dont il
+    /// est le predecesseur (`predecessor_of`), le plus ancien. Une meme regle
+    /// dans les deux sens : un mandat suivi d'un autre mandat de la meme
+    /// personne sur le meme intitule n'a pas de successeur, c'est le dernier
+    /// qui en a un.
+    pub fn successor_of(&self, member: &GovernmentMember) -> Option<&GovernmentMember> {
+        self.members
+            .iter()
+            .filter(|other| other.actor_uid != member.actor_uid)
+            .filter(|other| {
+                self.predecessor_of(other)
+                    .is_some_and(|predecessor| predecessor.source_uid == member.source_uid)
+            })
+            .min_by(|a, b| {
+                a.period
+                    .start()
+                    .cmp(&b.period.start())
+                    .then_with(|| a.source_uid.cmp(&b.source_uid))
+            })
+    }
 }
 
 /// Intitule court rendu comparable entre gouvernements : la source alterne
@@ -678,5 +699,33 @@ mod tests {
         let history = history_of(vec![overlapping, ongoing, current.clone()]);
 
         assert!(history.predecessor_of(&current).is_none());
+    }
+
+    #[test]
+    fn the_successor_is_the_term_that_names_this_one_as_its_predecessor() {
+        let dati = member("PM1", "PA1", office("PO10", "PO1", "Culture"), None, day(2025, 10, 13), Some(day(2026, 2, 26)));
+        let pegard = member("PM2", "PA2", office("PO20", "PO1", "Culture"), None, day(2026, 2, 27), None);
+        let history = history_of(vec![dati.clone(), pegard]);
+
+        assert_eq!(history.successor_of(&dati).unwrap().source_uid(), "PM2");
+    }
+
+    #[test]
+    fn an_earlier_term_followed_by_the_same_person_has_no_successor() {
+        let attal = member("PM1", "PA1", office("PO10", "PO1", "Culture"), None, day(2024, 1, 12), Some(day(2024, 9, 5)));
+        let barnier = member("PM2", "PA1", office("PO20", "PO2", "Culture"), None, day(2024, 9, 22), Some(day(2026, 2, 26)));
+        let pegard = member("PM3", "PA2", office("PO30", "PO2", "Culture"), None, day(2026, 2, 27), None);
+        let history = history_of(vec![attal.clone(), barnier.clone(), pegard]);
+
+        assert!(history.successor_of(&attal).is_none());
+        assert_eq!(history.successor_of(&barnier).unwrap().source_uid(), "PM3");
+    }
+
+    #[test]
+    fn a_running_term_has_no_successor() {
+        let current = member("PM1", "PA1", office("PO10", "PO1", "Justice"), None, day(2025, 10, 13), None);
+        let history = history_of(vec![current.clone()]);
+
+        assert!(history.successor_of(&current).is_none());
     }
 }
