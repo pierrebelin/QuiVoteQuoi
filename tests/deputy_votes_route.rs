@@ -63,14 +63,16 @@ use quivotequoi::infrastructure::persistence::pg_vote_explanation_repository::Pg
 use quivotequoi::AppState;
 
 const KNOWN_UID: &str = "PA1";
+const SILENT_UID: &str = "PA2";
 const TOTAL_VOTES: i64 = 25;
 
 fn day(y: i32, m: u32, d: u32) -> NaiveDate {
     NaiveDate::from_ymd_opt(y, m, d).unwrap()
 }
 
-// Local: seul ce test lit le port des fiches par ces routes ; PA1 est le seul
-// depute connu, un mandat en cours depuis le 8 juillet 2024.
+// Local: seul ce test lit le port des fiches par ces routes ; PA1 a un mandat
+// en cours depuis le 8 juillet 2024, PA2 un mandat d'un mois clos par une
+// nomination au Gouvernement, sans aucun vote.
 struct KnownDeputy;
 
 #[async_trait]
@@ -84,11 +86,12 @@ impl DeputyProfileRepository for KnownDeputy {
         uid: &ActorUid,
         legislature: u16,
     ) -> Result<Option<DeputyProfile>, RepositoryError> {
-        if uid.as_str() != KNOWN_UID {
+        let silent = uid.as_str() == SILENT_UID;
+        if uid.as_str() != KNOWN_UID && !silent {
             return Ok(None);
         }
         let actor = Actor::new(
-            ActorUid::new(KNOWN_UID.to_string()).unwrap(),
+            ActorUid::new(uid.as_str().to_string()).unwrap(),
             Some("Mme".to_string()),
             "Jeanne".to_string(),
             "Martin".to_string(),
@@ -97,13 +100,13 @@ impl DeputyProfileRepository for KnownDeputy {
         .unwrap();
         let mandate = DeputyMandate::new(NewDeputyMandate {
             uid: MandateUid::new("PM1".to_string()).unwrap(),
-            actor_uid: ActorUid::new(KNOWN_UID.to_string()).unwrap(),
+            actor_uid: ActorUid::new(uid.as_str().to_string()).unwrap(),
             legislature,
             constituency: None,
             took_office: NaiveDate::from_ymd_opt(2024, 7, 8),
-            ended: None,
+            ended: silent.then(|| day(2024, 8, 8)),
             entry_cause: None,
-            end_cause: None,
+            end_cause: silent.then(|| "Nomination comme membre du Gouvernement".to_string()),
             resumed_mandate: None,
             substitute: None,
         });
@@ -150,9 +153,16 @@ struct SeededVotes;
 impl DeputyVoteRepository for SeededVotes {
     async fn votes_of(
         &self,
-        _uid: &ActorUid,
+        uid: &ActorUid,
         query: &DeputyVoteQuery,
     ) -> Result<DeputyVotePage, RepositoryError> {
+        if uid.as_str() == SILENT_UID {
+            return Ok(DeputyVotePage {
+                items: Vec::new(),
+                total: 0,
+                without_theme: Some(0),
+            });
+        }
         let items = if query.page() == 1 {
             vec![vote()]
         } else {
@@ -167,9 +177,12 @@ impl DeputyVoteRepository for SeededVotes {
 
     async fn participation_ledger(
         &self,
-        _uid: &ActorUid,
+        uid: &ActorUid,
         _legislature: u16,
     ) -> Result<Vec<LedgerEntry>, RepositoryError> {
+        if uid.as_str() == SILENT_UID {
+            return Ok(Vec::new());
+        }
         Ok(vec![
             LedgerEntry {
                 date: day(2024, 8, 1),
@@ -408,6 +421,34 @@ async fn serves_an_empty_list_beyond_the_last_page() {
     let json: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
     assert_eq!(json["votes"].as_array().unwrap().len(), 0);
     assert_eq!(json["total_pages"], 3);
+}
+
+#[tokio::test]
+async fn serves_an_empty_list_and_the_closed_mandate_for_a_deputy_without_votes() {
+    let (status, bytes) = get("/api/deputes/PA2/votes").await;
+
+    assert_eq!(status, StatusCode::OK);
+    let json: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(json["votes"].as_array().unwrap().len(), 0);
+    assert_eq!(json["total"], 0);
+    let period = &json["mandate_periods"][0];
+    assert_eq!(period["took_office"], "2024-07-08");
+    assert_eq!(period["ended"], "2024-08-08");
+    assert_eq!(
+        period["end_cause"],
+        "Nomination comme membre du Gouvernement"
+    );
+}
+
+#[tokio::test]
+async fn serves_zero_participation_with_the_rule_for_a_deputy_without_votes() {
+    let (status, bytes) = get("/api/deputes/PA2/participation").await;
+
+    assert_eq!(status, StatusCode::OK);
+    let json: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(json["took_part"], 0);
+    assert_eq!(json["rule"], PARTICIPATION_RULE);
+    assert_eq!(json["mandate_periods"][0]["ended"], "2024-08-08");
 }
 
 #[tokio::test]

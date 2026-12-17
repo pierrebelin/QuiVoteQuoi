@@ -18,6 +18,7 @@ import type {
   DeputyVoteDto,
   DeputyVotesResponse,
   GroupMembershipDto,
+  MandatePeriodDto,
 } from '../../types/deputies'
 
 const LATEST = 10
@@ -67,6 +68,12 @@ function useVoteCount(uid: string, position: string, theme: string) {
 }
 
 const fmt = (n: number) => n.toLocaleString('fr-FR')
+
+function periodText(period: MandatePeriodDto) {
+  if (!period.ended) return `depuis le ${formatDay(period.took_office)}`
+  const cause = period.end_cause ? ` (${period.end_cause})` : ''
+  return `du ${formatDay(period.took_office)} au ${formatDay(period.ended)}${cause}`
+}
 
 /**
  * Onglet Votes de la fiche député : participation en nombres bruts, positions
@@ -154,8 +161,15 @@ export default function DeputyVotes({
                 </li>
               ))}
             </ul>
+            <p className="mt-2">{p.rule}</p>
             <p className="mt-2">{NO_RATE}</p>
           </InfoTip>
+        </p>
+      )}
+      {p && p.mandate_periods.length > 0 && (
+        <p className="mt-2 text-sm text-ink-soft">
+          Période{p.mandate_periods.length > 1 ? 's' : ''} de mandat comptée{p.mandate_periods.length > 1 ? 's' : ''} :{' '}
+          {p.mandate_periods.map(periodText).join(' ; ')}.
         </p>
       )}
       {p && notVoting > 0 && (
@@ -192,6 +206,7 @@ export default function DeputyVotes({
             </li>
           ))}
         </ul>
+        {p && <p className="mt-3 text-sm leading-relaxed text-ink-soft">{p.rule}</p>}
         <p className="mt-3 text-xs text-ink-faint">{NO_RATE}</p>
       </div>
 
@@ -236,7 +251,11 @@ export default function DeputyVotes({
       {list.isLoading && <Loading>Chargement des votes…</Loading>}
       {list.isError && <ErrorPanel error={list.error} />}
       {list.data && votes.length === 0 && (
-        <p className="mt-4 border-t border-line py-6 text-ink-soft">Aucun vote ne correspond à ces filtres.</p>
+        <p className="mt-4 border-t border-line py-6 text-ink-soft">
+          {position || theme
+            ? 'Aucun vote ne correspond à ces filtres.'
+            : 'Aucun vote public enregistré pendant les périodes de mandat indiquées ci-dessus.'}
+        </p>
       )}
       {votes.length > 0 && (
         <div className={`mt-4 ${list.isPlaceholderData ? 'opacity-60' : ''}`}>
