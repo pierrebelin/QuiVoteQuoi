@@ -1,20 +1,23 @@
 import { useQuery } from '@tanstack/react-query'
-import { Link, useParams } from 'react-router'
+import { Link, useParams, useSearchParams } from 'react-router'
 import GovernmentMemberRow from '../components/government/GovernmentMemberRow'
+import GovernmentMemberSheet from '../components/government/GovernmentMemberSheet'
 import GovernmentStrip from '../components/government/GovernmentStrip'
 import { ErrorPanel, Loading, PageHeader } from '../components/ui'
 import { fetchJson } from '../lib/fetchJson'
-import { GOVERNMENT_PATH, byQuality, composition, defaultGovernment, governmentName } from '../lib/government'
+import { GOVERNMENT_PATH, MEMBER_PARAM, byQuality, composition, defaultGovernment, governmentName } from '../lib/government'
 import { formatDate } from '../types/scrutins'
 import type { GovernmentDto, GovernmentHistoryResponse } from '../types/government'
 
 const LEDE =
-  'Composition du Gouvernement telle que publiée par l’Assemblée nationale, dans l’ordre protocolaire publié. Un nom souligné mène à la fiche du député.'
+  'Composition du Gouvernement telle que publiée par l’Assemblée nationale, dans l’ordre protocolaire publié. Un nom ouvre la fiche du membre : ses fonctions depuis juillet 2024 et, s’il a siégé, son mandat de député.'
 
 /**
  * Gouvernements de la législature (#1521) : une frise pour choisir, puis la
  * composition du gouvernement choisi, groupée par qualité dans l'ordre publié.
- * Le gouvernement en cours est l'adresse nue ; un autre vit sous son uid.
+ * Le gouvernement en cours est l'adresse nue ; un autre vit sous son uid. La
+ * fiche d'un membre s'ouvre en tiroir et vit dans `?membre=<uid>` : l'adresse
+ * se partage tiroir ouvert.
  */
 export default function GovernmentPage() {
   const { uid } = useParams<{ uid?: string }>()
@@ -26,6 +29,15 @@ export default function GovernmentPage() {
   const governments = query.data?.governments ?? []
   const fallback = defaultGovernment(governments)
   const selected = uid ? governments.find((g) => g.uid === uid) : fallback
+  const [params, setParams] = useSearchParams()
+  const memberUid = params.get(MEMBER_PARAM)
+  const openMember = (actorUid: string) => setParams({ [MEMBER_PARAM]: actorUid })
+  const closeMember = () =>
+    setParams((current) => {
+      const next = new URLSearchParams(current)
+      next.delete(MEMBER_PARAM)
+      return next
+    })
 
   return (
     <>
@@ -44,7 +56,7 @@ export default function GovernmentPage() {
             <GovernmentStrip governments={governments} selected={selected ?? fallback} defaultUid={fallback.uid} />
           </section>
           {selected ? (
-            <GovernmentComposition government={selected} />
+            <GovernmentComposition government={selected} onOpen={openMember} />
           ) : (
             <p className="mt-8 border-t border-line py-6 text-ink-soft">
               Ce gouvernement n’est pas publié.{' '}
@@ -53,13 +65,21 @@ export default function GovernmentPage() {
               </Link>
             </p>
           )}
+          {memberUid && (
+            <GovernmentMemberSheet
+              governments={governments}
+              actorUid={memberUid}
+              onClose={closeMember}
+              onOpenMember={openMember}
+            />
+          )}
         </>
       )}
     </>
   )
 }
 
-function GovernmentComposition({ government }: { government: GovernmentDto }) {
+function GovernmentComposition({ government, onOpen }: { government: GovernmentDto; onOpen: (uid: string) => void }) {
   const { members, left } = composition(government)
   const ended = !government.ongoing && government.end != null
   return (
@@ -83,7 +103,7 @@ function GovernmentComposition({ government }: { government: GovernmentDto }) {
           <h3 className="heading-4 pt-2 text-ink">{section.heading}</h3>
           <ul className="md:grid md:grid-cols-2 md:gap-x-12">
             {section.members.map((m) => (
-              <GovernmentMemberRow key={m.source_uid} member={m} />
+              <GovernmentMemberRow key={m.source_uid} member={m} onOpen={onOpen} />
             ))}
           </ul>
         </section>
@@ -95,7 +115,7 @@ function GovernmentComposition({ government }: { government: GovernmentDto }) {
           <p className="text-[13px] text-ink-faint">Fonctions terminées avant la fin du gouvernement.</p>
           <ul className="md:grid md:grid-cols-2 md:gap-x-12">
             {left.map((m) => (
-              <GovernmentMemberRow key={m.source_uid} member={m} left />
+              <GovernmentMemberRow key={m.source_uid} member={m} left onOpen={onOpen} />
             ))}
           </ul>
         </section>

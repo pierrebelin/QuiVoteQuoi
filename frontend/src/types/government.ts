@@ -11,8 +11,8 @@ export interface GovernmentOfficeDto {
   ongoing: boolean
 }
 
-/** Titulaire précédent du même portefeuille, dans un gouvernement antérieur ou non. */
-export interface GovernmentPredecessorDto {
+/** Titulaire précédent ou suivant du même portefeuille, dans un autre gouvernement ou non. */
+export interface GovernmentHolderDto {
   actor_uid: string
   first_name: string | null
   last_name: string | null
@@ -39,7 +39,9 @@ export interface GovernmentMemberDto {
   end: string | null
   ongoing: boolean
   publication_date: string | null
-  predecessor: GovernmentPredecessorDto | null
+  predecessor: GovernmentHolderDto | null
+  /** Titulaire suivant : celui dont ce mandat est le prédécesseur. */
+  successor: GovernmentHolderDto | null
 }
 
 export interface GovernmentDto {

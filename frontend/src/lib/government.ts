@@ -2,6 +2,9 @@ import type { GovernmentDto, GovernmentMemberDto } from '../types/government'
 
 export const GOVERNMENT_PATH = '/gouvernement'
 
+/** Paramètre d'adresse du membre dont la fiche est ouverte en tiroir. */
+export const MEMBER_PARAM = 'membre'
+
 /** Adresse d'un gouvernement ; le gouvernement affiché par défaut garde l'adresse nue. */
 export function governmentPath(uid: string, isDefault: boolean) {
   return isDefault ? GOVERNMENT_PATH : `${GOVERNMENT_PATH}/${encodeURIComponent(uid)}`
@@ -70,5 +73,45 @@ export function byQuality(members: GovernmentMemberDto[]) {
   return sections.map((s) => ({
     ...s,
     heading: s.members.length > 1 ? (QUALITY_HEADINGS[s.quality] ?? s.quality) : s.quality,
+  }))
+}
+
+/** Une fonction d'un membre, avec le gouvernement où il l'a exercée. */
+export interface MemberTerm {
+  member: GovernmentMemberDto
+  government: GovernmentDto
+}
+
+/** Fonctions d'une personne dans tous les gouvernements, la plus récente d'abord. */
+export function memberTerms(governments: GovernmentDto[], actorUid: string): MemberTerm[] {
+  return governments
+    .flatMap((government) =>
+      government.members.filter((m) => m.actor_uid === actorUid).map((member) => ({ member, government })),
+    )
+    .sort((a, b) => b.member.start.localeCompare(a.member.start))
+}
+
+/** Intitulé court comparable : même normalisation que le rapprochement des prédécesseurs. */
+function comparableLabel(label: string) {
+  return label.replace(/\u2019/g, "'").split(/\s+/).filter(Boolean).join(' ')
+}
+
+/**
+ * Fonctions successives sur un même portefeuille réunies : un bloc s'ouvre à
+ * chaque changement d'intitulé court d'une fonction à la suivante. Le titulaire
+ * précédent est celui de la fonction la plus ancienne du bloc, le suivant celui
+ * de la plus récente.
+ */
+export function termsByOffice(terms: MemberTerm[]) {
+  const blocks: { office: string; terms: MemberTerm[] }[] = []
+  for (const t of terms) {
+    const last = blocks.at(-1)
+    if (last && comparableLabel(last.office) === comparableLabel(t.member.office.short_label)) last.terms.push(t)
+    else blocks.push({ office: t.member.office.short_label, terms: [t] })
+  }
+  return blocks.map((b) => ({
+    ...b,
+    predecessor: b.terms.at(-1)!.member.predecessor,
+    successor: b.terms[0].member.successor,
   }))
 }

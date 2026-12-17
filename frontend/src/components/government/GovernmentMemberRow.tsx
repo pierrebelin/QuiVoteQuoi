@@ -1,9 +1,8 @@
-import DeputyLink from '../DeputyLink'
 import { governmentName, personName } from '../../lib/government'
 import { formatDateShort } from '../../types/scrutins'
 import type { GovernmentMemberDto } from '../../types/government'
 
-/** Nom souligné : il mène à la fiche du député. */
+/** Nom souligné : il ouvre la fiche du membre en tiroir. */
 const MEMBER_LINK =
   'underline decoration-accent decoration-2 underline-offset-[3px] hover:text-accent-ink'
 
@@ -14,9 +13,18 @@ function period(start: string, end: string | null) {
 /**
  * Une fonction gouvernementale : portefeuille, nom, intitulé accordé, dates
  * publiées, et le titulaire précédent du portefeuille quand l'API le connaît.
- * `left` : fonction terminée avant la fin du gouvernement.
+ * `left` : fonction terminée avant la fin du gouvernement. Un nom ouvre la
+ * fiche de la personne (`onOpen`).
  */
-export default function GovernmentMemberRow({ member, left = false }: { member: GovernmentMemberDto; left?: boolean }) {
+export default function GovernmentMemberRow({
+  member,
+  left = false,
+  onOpen,
+}: {
+  member: GovernmentMemberDto
+  left?: boolean
+  onOpen: (uid: string) => void
+}) {
   const p = member.predecessor
   return (
     <li className="flex flex-col gap-1 border-t border-line py-3.5">
@@ -24,14 +32,13 @@ export default function GovernmentMemberRow({ member, left = false }: { member: 
         {member.office.short_label}
       </span>
       <span className="flex items-baseline justify-between gap-3">
-        <DeputyLink
-          uid={member.actor_uid}
-          officialUrl={member.official_url}
-          className="text-[17px] font-semibold text-ink"
-          linkClassName={MEMBER_LINK}
+        <button
+          type="button"
+          onClick={() => onOpen(member.actor_uid)}
+          className={`text-left text-[17px] font-semibold text-ink ${MEMBER_LINK}`}
         >
           {personName(member)}
-        </DeputyLink>
+        </button>
         {!left && (
           <span className="shrink-0 whitespace-nowrap text-[13px] text-ink-faint">
             {period(member.start, member.ongoing ? null : member.end)}
@@ -45,9 +52,9 @@ export default function GovernmentMemberRow({ member, left = false }: { member: 
       {p && !left && (
         <span className="text-[13px] text-ink-faint">
           Avant :{' '}
-          <DeputyLink uid={p.actor_uid} officialUrl={p.official_url} linkClassName={MEMBER_LINK}>
+          <button type="button" onClick={() => onOpen(p.actor_uid)} className={MEMBER_LINK}>
             {personName(p)}
-          </DeputyLink>
+          </button>
           {p.end && `, jusqu’au ${formatDateShort(p.end)}`}
           {p.government_name && ` (${governmentName(p.government_name)})`}
         </span>
