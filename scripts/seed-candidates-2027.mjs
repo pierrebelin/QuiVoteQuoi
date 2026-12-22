@@ -617,10 +617,7 @@ const candidates = [
     declarationSourceUrl: 'https://www.pcf.fr/presidentielle2027_fabien_roussel_designe_candidat',
     declarationSourceLabel: 'PCF — « Élection présidentielle : Fabien Roussel désigné candidat à 72% par les communistes »',
     officialSiteUrl: 'https://www.fabienroussel2027.fr/',
-    programUrl: null,
-    officialDocuments: [
-      { url: 'https://www.fabienroussel2027.fr/document/1fuogLv0NXDF5MZeXXaYlb/plan-jeunesse-2027-2032.pdf', linkedFrom: 'https://www.fabienroussel2027.fr/materiel' },
-    ],
+    programUrl: 'https://www.fabienroussel2027.fr/pages/1rwsiNi7SAI0XvTGq0MO4N/nos-propositions',
     organization: {
       id: 'parti-communiste-francais',
       label: 'Parti communiste français',
