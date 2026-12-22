@@ -490,7 +490,7 @@
   {
     "candidateId": "david-lisnard",
     "familyCode": "protection-sociale-retraites",
-    "excerpt": "conserver un socle de pension minimale par répartition pour tous les retraités, attribué à tous sans condition dès l’âge de 65 ans, complété par un minimum-vieillesse à hauteur de 1000 euros par mois.",
+    "excerpt": "conserver un socle de pension minimale par répartition pour tous les retraités, attribué à tous sans condition dès l’âge de 65 ans, complété par le minimum vieillesse (ASPA), maintenu à son niveau actuel : 1 043,59 euros par mois pour une personne seule en 2026.",
     "sourceUrl": "https://www.unenouvelleenergie.fr/notre-programme/reussir-une-nouvelle-ambition-francaise/",
     "sourceLabel": "Nouvelle Énergie — Programme : Réussir une nouvelle ambition française — La réforme des retraites",
     "sourcePublishedOn": null
@@ -3200,6 +3200,46 @@
     "sourcePublishedOn": null
   },
   {
+    "candidateId": "antoine-mikolajczak",
+    "familyCode": "protection-sociale-retraites",
+    "excerpt": "À partir de 2029, chaque euro cotisé est inscrit sur un compte individuel, dit « notionnel » : il enregistre des droits, mais l’argent n’y est pas placé.",
+    "sourceUrl": "https://parti-equinoxe.fr/reforme-retraites/",
+    "sourceLabel": "Équinoxe — Réforme des retraites : Un compte individuel pour chacun",
+    "sourcePublishedOn": null
+  },
+  {
+    "candidateId": "antoine-mikolajczak",
+    "familyCode": "protection-sociale-retraites",
+    "excerpt": "Âge minimum : 63 ans. Personne ne peut partir avant, sauf départ anticipé pour raison de santé ou d’usure professionnelle, qui relève de la solidarité",
+    "sourceUrl": "https://parti-equinoxe.fr/reforme-retraites/",
+    "sourceLabel": "Équinoxe — Réforme des retraites : L’âge de départ",
+    "sourcePublishedOn": null
+  },
+  {
+    "candidateId": "antoine-mikolajczak",
+    "familyCode": "protection-sociale-retraites",
+    "excerpt": "Âge de référence : 64 ans, puis 65 ans en 2050 et 66 ans vers 2070. Il suit l’espérance de vie.",
+    "sourceUrl": "https://parti-equinoxe.fr/reforme-retraites/",
+    "sourceLabel": "Équinoxe — Réforme des retraites : L’âge de départ",
+    "sourcePublishedOn": null
+  },
+  {
+    "candidateId": "antoine-mikolajczak",
+    "familyCode": "protection-sociale-retraites",
+    "excerpt": "Les retraités actuels contribuent par une baisse de leur pension, qui monte progressivement de 2027 à 2032 jusqu’à 10 % en moyenne des pensions nettes. Elle ne s’applique qu’aux pensions calculées selon l’ancien système. Les petites pensions en sont exonérées, et l’effort augmente avec le montant de la pension.",
+    "sourceUrl": "https://parti-equinoxe.fr/reforme-retraites/",
+    "sourceLabel": "Équinoxe — Réforme des retraites : L’effort : partagé entre les générations",
+    "sourcePublishedOn": null
+  },
+  {
+    "candidateId": "antoine-mikolajczak",
+    "familyCode": "protection-sociale-retraites",
+    "excerpt": "engager rapidement la transition vers un fonds de réserve capitalisé.",
+    "sourceUrl": "https://parti-equinoxe.fr/reforme-retraites/",
+    "sourceLabel": "Équinoxe — Réforme des retraites : Un fonds de réserve capitalisé",
+    "sourcePublishedOn": null
+  },
+  {
     "candidateId": "francis-lalanne",
     "familyCode": "pouvoir-achat",
     "excerpt": "Mise en place de la gratuité des transports publics.",
@@ -3531,7 +3571,7 @@
     "candidateId": "fabien-roussel",
     "familyCode": "education-culture",
     "excerpt": "L'État engagera 5 milliards d’euros par an pendant cinq ans, soit 25 milliards d’euros sur le quinquennat, sous la forme de prêts à taux zéro, en soutien aux régions et des départements, propriétaires des bâtiments.",
-    "sourceUrl": "https://www.fabienroussel2027.fr/document/1fuogLv0NXDF5MZeXXaYlb/plan-jeunesse-2027-2032.pdf#page=5",
+    "sourceUrl": "https://www.fabienroussel2027.fr/resources/3SQn17Yzs6v8cQECyrbdt0/files/2gGBWK3zvH8MvVeeMIWlVA#page=5",
     "sourceLabel": "Plan « Jeunesse 2027-2032 » (Fabien Roussel 2027) — Axe 1 : Des établissements dignes",
     "sourcePublishedOn": "2026-10-06"
   },
@@ -3539,7 +3579,7 @@
     "candidateId": "fabien-roussel",
     "familyCode": "education-culture",
     "excerpt": "Recruter 90 000 enseignants en cinq ans",
-    "sourceUrl": "https://www.fabienroussel2027.fr/document/1fuogLv0NXDF5MZeXXaYlb/plan-jeunesse-2027-2032.pdf#page=6",
+    "sourceUrl": "https://www.fabienroussel2027.fr/resources/3SQn17Yzs6v8cQECyrbdt0/files/2gGBWK3zvH8MvVeeMIWlVA#page=6",
     "sourceLabel": "Plan « Jeunesse 2027-2032 » (Fabien Roussel 2027) — Axe 2 : Un professeur devant chaque classe, pour de vrai",
     "sourcePublishedOn": "2026-10-06"
   },
@@ -3547,7 +3587,7 @@
     "candidateId": "fabien-roussel",
     "familyCode": "education-culture",
     "excerpt": "Les lycéens recevront 32 heures de cours par semaine, assurées par des enseignants.",
-    "sourceUrl": "https://www.fabienroussel2027.fr/document/1fuogLv0NXDF5MZeXXaYlb/plan-jeunesse-2027-2032.pdf#page=7",
+    "sourceUrl": "https://www.fabienroussel2027.fr/resources/3SQn17Yzs6v8cQECyrbdt0/files/2gGBWK3zvH8MvVeeMIWlVA#page=7",
     "sourceLabel": "Plan « Jeunesse 2027-2032 » (Fabien Roussel 2027) — Axe 3 : Du temps pour apprendre",
     "sourcePublishedOn": "2026-10-06"
   },
@@ -3555,7 +3595,7 @@
     "candidateId": "fabien-roussel",
     "familyCode": "education-culture",
     "excerpt": "Les spécialités seront supprimées et le lycée retrouvera des filières, comme avant 2019.",
-    "sourceUrl": "https://www.fabienroussel2027.fr/document/1fuogLv0NXDF5MZeXXaYlb/plan-jeunesse-2027-2032.pdf#page=8",
+    "sourceUrl": "https://www.fabienroussel2027.fr/resources/3SQn17Yzs6v8cQECyrbdt0/files/2gGBWK3zvH8MvVeeMIWlVA#page=8",
     "sourceLabel": "Plan « Jeunesse 2027-2032 » (Fabien Roussel 2027) — Axe 3 : Du temps pour apprendre",
     "sourcePublishedOn": "2026-10-06"
   },
@@ -3563,9 +3603,153 @@
     "candidateId": "fabien-roussel",
     "familyCode": "education-culture",
     "excerpt": "Parcoursup et MonMaster seront supprimés et la sélection à l'entrée de l'université prendra fin.",
-    "sourceUrl": "https://www.fabienroussel2027.fr/document/1fuogLv0NXDF5MZeXXaYlb/plan-jeunesse-2027-2032.pdf#page=8",
+    "sourceUrl": "https://www.fabienroussel2027.fr/resources/3SQn17Yzs6v8cQECyrbdt0/files/2gGBWK3zvH8MvVeeMIWlVA#page=8",
     "sourceLabel": "Plan « Jeunesse 2027-2032 » (Fabien Roussel 2027) — Axe 4 : Des études ouvertes à tous",
     "sourcePublishedOn": "2026-10-06"
+  },
+  {
+    "candidateId": "fabien-roussel",
+    "familyCode": "travail-emploi",
+    "excerpt": "rétablir l'échelle mobile des salaires, abandonnée au début des années 1980 : les salaires augmenteraient automatiquement au rythme de la hausse des prix.",
+    "sourceUrl": "https://www.fabienroussel2027.fr/pages/1rwsiNi7SAI0XvTGq0MO4N/nos-propositions",
+    "sourceLabel": "Fabien Roussel 2027 — Nos propositions : Indexation des salaires et des retraites sur l'inflation",
+    "sourcePublishedOn": null
+  },
+  {
+    "candidateId": "fabien-roussel",
+    "familyCode": "economie-finances-publiques",
+    "excerpt": "Aux côtés d'EDF et d'Engie, elle aussi nationalisée, TotalEnergies formerait un grand pôle public de l'énergie, qui produirait et fournirait l'énergie selon les besoins des Français et du pays, et non pour faire des profits.",
+    "sourceUrl": "https://www.fabienroussel2027.fr/pages/1rwsiNi7SAI0XvTGq0MO4N/nos-propositions",
+    "sourceLabel": "Fabien Roussel 2027 — Nos propositions : Nationalisation de TotalEnergies",
+    "sourcePublishedOn": null
+  },
+  {
+    "candidateId": "fabien-roussel",
+    "familyCode": "pouvoir-achat",
+    "excerpt": "plafonner le prix du gazole et du sans-plomb à 1,60€ le litre.",
+    "sourceUrl": "https://www.fabienroussel2027.fr/pages/1rwsiNi7SAI0XvTGq0MO4N/nos-propositions",
+    "sourceLabel": "Fabien Roussel 2027 — Nos propositions : Plafonnement à 1,60 € du litre de carburant",
+    "sourcePublishedOn": null
+  },
+  {
+    "candidateId": "fabien-roussel",
+    "familyCode": "travail-emploi",
+    "excerpt": "SMIC à 2 200 € brut par mois",
+    "sourceUrl": "https://www.fabienroussel2027.fr/pages/1rwsiNi7SAI0XvTGq0MO4N/nos-propositions",
+    "sourceLabel": "Fabien Roussel 2027 — Nos propositions : SMIC à 2 200 € brut par mois",
+    "sourcePublishedOn": null
+  },
+  {
+    "candidateId": "fabien-roussel",
+    "familyCode": "protection-sociale-retraites",
+    "excerpt": "l'abrogation totale de la réforme de 2023, qui a reporté l'âge légal à 64 ans, et le retour de la retraite à 60 ans à taux plein.",
+    "sourceUrl": "https://www.fabienroussel2027.fr/pages/1rwsiNi7SAI0XvTGq0MO4N/nos-propositions",
+    "sourceLabel": "Fabien Roussel 2027 — Nos propositions : Retraite à 60 ans",
+    "sourcePublishedOn": null
+  },
+  {
+    "candidateId": "fabien-roussel",
+    "familyCode": "education-culture",
+    "excerpt": "ouvrir 300 000 places supplémentaires dans l'enseignement supérieur public, afin que chaque bachelier puisse suivre les études de son choix, quels que soient son origine sociale et les moyens de sa famille.",
+    "sourceUrl": "https://www.fabienroussel2027.fr/pages/1rwsiNi7SAI0XvTGq0MO4N/nos-propositions",
+    "sourceLabel": "Fabien Roussel 2027 — Nos propositions : Création de 300 000 places dans l’enseignement supérieur",
+    "sourcePublishedOn": null
+  },
+  {
+    "candidateId": "fabien-roussel",
+    "familyCode": "pouvoir-achat",
+    "excerpt": "Diminution de 30 % des prix du gaz et de l’électricité",
+    "sourceUrl": "https://www.fabienroussel2027.fr/pages/1rwsiNi7SAI0XvTGq0MO4N/nos-propositions",
+    "sourceLabel": "Fabien Roussel 2027 — Nos propositions : Diminution de 30 % des prix du gaz et de l’électricité",
+    "sourcePublishedOn": null
+  },
+  {
+    "candidateId": "fabien-roussel",
+    "familyCode": "environnement-energie",
+    "excerpt": "doubler la production d'électricité stable et décarbonée d'ici 2050, en s'appuyant autant sur les énergies renouvelables que sur le nucléaire.",
+    "sourceUrl": "https://www.fabienroussel2027.fr/pages/1rwsiNi7SAI0XvTGq0MO4N/nos-propositions",
+    "sourceLabel": "Fabien Roussel 2027 — Nos propositions : Doublement de la production d'électricité décarbonée d'ici 2050",
+    "sourcePublishedOn": null
+  },
+  {
+    "candidateId": "fabien-roussel",
+    "familyCode": "economie-finances-publiques",
+    "excerpt": "une nouvelle ère industrielle fondée sur une stratégie de l'État à long terme et de nouveaux pouvoirs d’intervention des salariés, le retour en France des productions essentielles et l'interdiction de délocaliser pour les entreprises qui reçoivent de l'argent public.",
+    "sourceUrl": "https://www.fabienroussel2027.fr/pages/1rwsiNi7SAI0XvTGq0MO4N/nos-propositions",
+    "sourceLabel": "Fabien Roussel 2027 — Nos propositions : Doublement de la production industrielle",
+    "sourcePublishedOn": null
+  },
+  {
+    "candidateId": "fabien-roussel",
+    "familyCode": "education-culture",
+    "excerpt": "Défendre l'audiovisuel public : sanctuariser les budgets et l'indépendance des médias publics",
+    "sourceUrl": "https://www.fabienroussel2027.fr/pages/1rwsiNi7SAI0XvTGq0MO4N/nos-propositions",
+    "sourceLabel": "Fabien Roussel 2027 — Nos propositions : Défendre l'audiovisuel public",
+    "sourcePublishedOn": null
+  },
+  {
+    "candidateId": "fabien-roussel",
+    "familyCode": "international-defense",
+    "excerpt": "Gel des budgets militaires",
+    "sourceUrl": "https://www.fabienroussel2027.fr/pages/1rwsiNi7SAI0XvTGq0MO4N/nos-propositions",
+    "sourceLabel": "Fabien Roussel 2027 — Nos propositions : Gel des budgets militaires",
+    "sourcePublishedOn": null
+  },
+  {
+    "candidateId": "fabien-roussel",
+    "familyCode": "economie-finances-publiques",
+    "excerpt": "la vente d'un million de véhicules électriques populaires produits en France, à moins de 10 000€ à l'achat ou moins de 100€ par mois, destinés aux catégories populaires et moyennes.",
+    "sourceUrl": "https://www.fabienroussel2027.fr/pages/1rwsiNi7SAI0XvTGq0MO4N/nos-propositions",
+    "sourceLabel": "Fabien Roussel 2027 — Nos propositions : Production d'un million de véhicules électriques en France",
+    "sourcePublishedOn": null
+  },
+  {
+    "candidateId": "fabien-roussel",
+    "familyCode": "sante",
+    "excerpt": "un vaste plan de développement de l'hôpital public, avec l'ouverture de 100 000 emplois.",
+    "sourceUrl": "https://www.fabienroussel2027.fr/pages/1rwsiNi7SAI0XvTGq0MO4N/nos-propositions",
+    "sourceLabel": "Fabien Roussel 2027 — Nos propositions : Recrutement de 100 000 personnels de santé",
+    "sourcePublishedOn": null
+  },
+  {
+    "candidateId": "fabien-roussel",
+    "familyCode": "protection-sociale-retraites",
+    "excerpt": "réformer la Sécurité sociale pour qu'elle prenne en charge 100% des soins prescrits.",
+    "sourceUrl": "https://www.fabienroussel2027.fr/pages/1rwsiNi7SAI0XvTGq0MO4N/nos-propositions",
+    "sourceLabel": "Fabien Roussel 2027 — Nos propositions : Remboursement des soins à 100 %",
+    "sourcePublishedOn": null
+  },
+  {
+    "candidateId": "fabien-roussel",
+    "familyCode": "logement",
+    "excerpt": "Remettre 1 million de logements inoccupés sur le marché des résidences principales et produire 2 millions de logements en 5 ans",
+    "sourceUrl": "https://www.fabienroussel2027.fr/pages/1rwsiNi7SAI0XvTGq0MO4N/nos-propositions",
+    "sourceLabel": "Fabien Roussel 2027 — Nos propositions : Remettre 1 million de logements inoccupés sur le marché",
+    "sourcePublishedOn": null
+  },
+  {
+    "candidateId": "fabien-roussel",
+    "familyCode": "justice-securite",
+    "excerpt": "Rétablissement de la police de proximité",
+    "sourceUrl": "https://www.fabienroussel2027.fr/pages/1rwsiNi7SAI0XvTGq0MO4N/nos-propositions",
+    "sourceLabel": "Fabien Roussel 2027 — Nos propositions : Rétablissement de la police de proximité",
+    "sourcePublishedOn": null
+  },
+  {
+    "candidateId": "fabien-roussel",
+    "familyCode": "international-defense",
+    "excerpt": "Sortie de l'OTAN et arrêt de l'alignement sur les Etats-Unis",
+    "sourceUrl": "https://www.fabienroussel2027.fr/pages/1rwsiNi7SAI0XvTGq0MO4N/nos-propositions",
+    "sourceLabel": "Fabien Roussel 2027 — Nos propositions : Sortie de l'OTAN",
+    "sourcePublishedOn": null
+  },
+  {
+    "candidateId": "fabien-roussel",
+    "familyCode": "travail-emploi",
+    "excerpt": "contraindre les entreprises à payer les femmes autant que les hommes en un an.",
+    "sourceUrl": "https://www.fabienroussel2027.fr/pages/1rwsiNi7SAI0XvTGq0MO4N/nos-propositions",
+    "sourceLabel": "Fabien Roussel 2027 — Nos propositions : Égalité professionnelle femmes-hommes",
+    "sourcePublishedOn": null
   },
   {
     "candidateId": "olivier-becht",
