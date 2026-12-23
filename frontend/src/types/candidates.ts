@@ -5,6 +5,13 @@ export interface PoliticalOrganizationDto {
   source_label: string
 }
 
+/** Lien vers la fiche d'un député de la 17e législature, toujours sourcé. */
+export interface DeputyLinkDto {
+  deputy_uid: string
+  source_url: string
+  source_label: string
+}
+
 /** Une candidature n'apparaît qu'avec une déclaration publique primaire. */
 export interface CandidateDto {
   id: string
@@ -14,6 +21,7 @@ export interface CandidateDto {
   declaration_source_label: string
   official_site_url: string | null
   program_url: string | null
+  deputy_link: DeputyLinkDto | null
   /** Au moins un extrait de programme, tous thèmes confondus : sans, rien à comparer. */
   has_program_excerpts: boolean
   political_organizations: PoliticalOrganizationDto[]

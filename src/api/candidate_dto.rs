@@ -8,6 +8,7 @@ use crate::application::ports::candidate_repository::{
 use crate::application::use_cases::browse_candidates::{
     BrowseCandidatesCommand, CandidateComparisonView, MAX_COMPARED_CANDIDATES,
 };
+use crate::domain::deputy_link::DeputyLink;
 
 /// Pas de verdict sur l'alignement : les deux ensembles de sources restent
 /// visibles séparément pour que le lecteur puisse les consulter.
@@ -57,6 +58,23 @@ impl From<&PoliticalOrganizationRecord> for PoliticalOrganizationDto {
 }
 
 #[derive(Debug, Serialize)]
+pub struct DeputyLinkDto {
+    pub deputy_uid: String,
+    pub source_url: String,
+    pub source_label: String,
+}
+
+impl From<&DeputyLink> for DeputyLinkDto {
+    fn from(value: &DeputyLink) -> Self {
+        Self {
+            deputy_uid: value.deputy_uid().as_str().to_string(),
+            source_url: value.source_url().to_string(),
+            source_label: value.source_label().to_string(),
+        }
+    }
+}
+
+#[derive(Debug, Serialize)]
 pub struct CandidateDto {
     pub id: String,
     pub display_name: String,
@@ -65,6 +83,7 @@ pub struct CandidateDto {
     pub declaration_source_label: String,
     pub official_site_url: Option<String>,
     pub program_url: Option<String>,
+    pub deputy_link: Option<DeputyLinkDto>,
     pub has_program_excerpts: bool,
     pub political_organizations: Vec<PoliticalOrganizationDto>,
 }
@@ -79,6 +98,7 @@ impl From<&CandidateRecord> for CandidateDto {
             declaration_source_label: value.declaration_source_label.clone(),
             official_site_url: value.official_site_url.clone(),
             program_url: value.program_url.clone(),
+            deputy_link: value.deputy_link.as_ref().map(DeputyLinkDto::from),
             has_program_excerpts: value.has_program_excerpts,
             political_organizations: value
                 .organizations
@@ -231,5 +251,83 @@ impl From<Vec<ChangedSourceRecord>> for ChangedSourcesResponse {
                 })
                 .collect(),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::Value;
+
+    use super::*;
+    use crate::domain::actor::ActorUid;
+    use crate::domain::candidate::CandidateId;
+    use crate::domain::deputy_link::DeputyLink;
+
+    fn record_with_link(link: Option<DeputyLink>) -> CandidateRecord {
+        CandidateRecord {
+            id: CandidateId::new("candidate-a".into()).unwrap(),
+            display_name: "Candidate A".into(),
+            declared_on: NaiveDate::from_ymd_opt(2026, 1, 1).unwrap(),
+            declaration_source_url: "https://example.test/declaration".into(),
+            declaration_source_label: "Déclaration".into(),
+            official_site_url: None,
+            program_url: None,
+            deputy_link: link,
+            has_program_excerpts: false,
+            organizations: Vec::new(),
+        }
+    }
+
+    fn deputy_link() -> DeputyLink {
+        DeputyLink::new(
+            ActorUid::new("PA111111".into()).unwrap(),
+            "https://www.assemblee-nationale.fr/dyn/deputes/PA111111".into(),
+            "Assemblee nationale — fiche depute".into(),
+        )
+        .unwrap()
+    }
+
+    fn json_of(record: &CandidateRecord) -> Value {
+        serde_json::to_value(CandidateDto::from(record)).unwrap()
+    }
+
+    // [RM CANDIDATS/RM-02]
+    // [RM CANDIDATS/RM-06]
+    #[test]
+    fn maps_the_deputy_link_with_its_deputy_and_source() {
+        let json = json_of(&record_with_link(Some(deputy_link())));
+
+        assert_eq!(json["deputy_link"]["deputy_uid"], "PA111111");
+        assert_eq!(
+            json["deputy_link"]["source_url"],
+            "https://www.assemblee-nationale.fr/dyn/deputes/PA111111"
+        );
+        assert_eq!(
+            json["deputy_link"]["source_label"],
+            "Assemblee nationale — fiche depute"
+        );
+    }
+
+    // [RM CANDIDATS/RM-06]
+    #[test]
+    fn omits_the_deputy_link_when_the_candidate_has_none() {
+        let json = json_of(&record_with_link(None));
+
+        assert_eq!(json.get("deputy_link"), Some(&Value::Null));
+    }
+
+    // [RM CANDIDATS/RM-02]
+    // [RM CANDIDATS/RM-05]
+    // [RM CANDIDATS/RM-06]
+    #[test]
+    fn exposes_only_the_deputy_and_source_beside_the_link() {
+        let json = json_of(&record_with_link(Some(deputy_link())));
+
+        let mut keys: Vec<&str> = json["deputy_link"]
+            .as_object()
+            .map(|link| link.keys().map(String::as_str).collect())
+            .unwrap_or_default();
+        keys.sort_unstable();
+        assert_eq!(keys, vec!["deputy_uid", "source_label", "source_url"]);
     }
 }

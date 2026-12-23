@@ -17,10 +17,13 @@ pub async fn list_candidates(
     Query(params): Query<CandidateListQuery>,
 ) -> Result<Json<CandidateComparisonResponse>, ApiError> {
     let command: BrowseCandidatesCommand = params.into();
-    let view = BrowseCandidates::new(state.candidate_repository.as_ref())
-        .execute(command)
-        .await
-        .map_err(status_of)?;
+    let view = BrowseCandidates::new(
+        state.candidate_repository.as_ref(),
+        state.deputy_profiles.as_ref(),
+    )
+    .execute(command)
+    .await
+    .map_err(status_of)?;
     Ok(Json(view.into()))
 }
 

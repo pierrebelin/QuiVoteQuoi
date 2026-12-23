@@ -26,8 +26,19 @@ pub const REGISTRY: [&str; 6] = [
 pub struct InMemoryCandidates {
     /// Historique des publications, servi par `proposal_changes_between`.
     pub changes: Vec<ProposalChange>,
+    /// Candidatures servies par `list_candidates` ; absentes, le registre par défaut.
+    pub records: Option<Vec<CandidateRecord>>,
     pub requested_proposals: Mutex<Vec<(Vec<String>, Option<FamilyCode>)>>,
     pub requested_periods: Mutex<Vec<(NaiveDate, NaiveDate)>>,
+}
+
+impl InMemoryCandidates {
+    pub fn with_records(records: Vec<CandidateRecord>) -> Self {
+        Self {
+            records: Some(records),
+            ..Self::default()
+        }
+    }
 }
 
 pub fn candidate(id: &str) -> CandidateRecord {
@@ -90,7 +101,10 @@ impl CandidateRepository for InMemoryCandidates {
     }
 
     async fn list_candidates(&self) -> Result<Vec<CandidateRecord>, RepositoryError> {
-        Ok(REGISTRY.iter().map(|id| candidate(id)).collect())
+        Ok(self
+            .records
+            .clone()
+            .unwrap_or_else(|| REGISTRY.iter().map(|id| candidate(id)).collect()))
     }
 
     async fn program_proposals(

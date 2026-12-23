@@ -2,6 +2,7 @@ import { Link } from 'react-router'
 import { PORTRAITS } from '../../content/portraits'
 import type { CandidateDto, CandidateParliamentaryGroupDto } from '../../types/candidates'
 import { formatDate } from '../../types/scrutins'
+import DeputyLink from '../DeputyLink'
 import { Icon } from '../icons'
 import { SectionTitle } from '../ui'
 import { CandidateLogo, CandidatePortrait } from './CandidateIdentity'
@@ -20,6 +21,22 @@ export function CandidateSources({ candidate }: { candidate: CandidateDto }) {
           {candidate.declaration_source_label}
         </a>
       </p>
+      {candidate.deputy_link && (
+        <p>
+          <DeputyLink uid={candidate.deputy_link.deputy_uid} linked className="link font-medium">
+            Fiche du député
+          </DeputyLink>{' '}
+          ·{' '}
+          <a
+            className={LINK}
+            href={candidate.deputy_link.source_url}
+            target="_blank"
+            rel="noreferrer"
+          >
+            {candidate.deputy_link.source_label}
+          </a>
+        </p>
+      )}
       {candidate.political_organizations.length > 0 && (
         <p>
           Parti ou soutien déclaré :{' '}
