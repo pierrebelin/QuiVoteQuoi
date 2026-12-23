@@ -1,6 +1,7 @@
 pub mod config;
 pub mod budget;
 pub mod content;
+pub mod journal_officiel;
 pub mod legifrance;
 pub mod llm;
 pub mod national_assembly;

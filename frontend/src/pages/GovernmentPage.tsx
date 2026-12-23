@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link, useParams, useSearchParams } from 'react-router'
+import DecreeLink from '../components/government/DecreeLink'
 import GovernmentMemberRow from '../components/government/GovernmentMemberRow'
 import GovernmentMemberSheet from '../components/government/GovernmentMemberSheet'
 import GovernmentStrip from '../components/government/GovernmentStrip'
@@ -82,6 +83,8 @@ export default function GovernmentPage() {
 function GovernmentComposition({ government, onOpen }: { government: GovernmentDto; onOpen: (uid: string) => void }) {
   const { members, left } = composition(government)
   const ended = !government.ongoing && government.end != null
+  // Un gouvernement commence avec la nomination de son Premier ministre.
+  const formation = government.members.find((m) => m.start === government.start)?.appointment_decree
   return (
     <>
       <section className="mt-6 flex flex-col gap-1 md:mt-10">
@@ -91,6 +94,10 @@ function GovernmentComposition({ government, onOpen }: { government: GovernmentD
             ? `Du ${formatDate(government.start)} au ${formatDate(government.end!)}`
             : `En fonction depuis le ${formatDate(government.start)}`}
         </p>
+        {formation && <DecreeLink label="Nomination du Premier ministre" decree={formation} />}
+        {government.cessation_decree && (
+          <DecreeLink label="Démission du Gouvernement" decree={government.cessation_decree} />
+        )}
         {ended && (
           <p className="mt-3 text-[13px] font-semibold text-ink-faint">
             Composition au {formatDate(government.end!)}

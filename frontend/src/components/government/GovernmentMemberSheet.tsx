@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router'
 import { BottomSheet } from '../BottomSheet'
+import DecreeLink from './DecreeLink'
 import { Dot, OutLink } from '../deputies/shared'
 import { fetchJson } from '../../lib/fetchJson'
 import { useGroupMeta } from '../../lib/useGroupMeta'
@@ -114,6 +115,25 @@ export default function GovernmentMemberSheet({
                             <span className="text-[13px] text-ink-faint">
                               {period(member.start, member.ongoing ? null : member.end)}
                             </span>
+                            {member.appointment_decree ? (
+                              <DecreeLink label="Nomination" decree={member.appointment_decree} />
+                            ) : (
+                              <span className="text-[13px] text-ink-faint">
+                                Nomination : aucun décret rattaché avec certitude
+                              </span>
+                            )}
+                            {member.attribution_decrees.map((decree) => (
+                              <DecreeLink key={decree.nor} label="Attributions" decree={decree} />
+                            ))}
+                            {member.end_decree ? (
+                              <DecreeLink label="Fin de fonction" decree={member.end_decree} />
+                            ) : (
+                              member.end != null &&
+                              member.end === government.end &&
+                              government.cessation_decree && (
+                                <DecreeLink label="Démission du Gouvernement" decree={government.cessation_decree} />
+                              )
+                            )}
                           </div>
                         </li>
                       ))}
@@ -140,8 +160,14 @@ export default function GovernmentMemberSheet({
                 gouvernement en place en juillet 2024.
               </p>
               <p>
-                L’intitulé exact du poste n’est pas toujours publié : « Ministre » seul en est la trace. Les
-                décrets de nomination au Journal officiel ne sont pas encore reliés.
+                L’intitulé exact du poste n’est pas toujours publié : « Ministre » seul en est la trace. Le décret
+                de nomination le donne en entier.
+              </p>
+              <p>
+                Décrets du Journal officiel, rattachés par date de parution et nom complet ; les attributions, par
+                l’intitulé de la fonction. Une fonction commence le jour où le décret paraît, souvent le lendemain
+                de sa signature. Après une démission, le Gouvernement expédie les affaires courantes jusqu’au
+                suivant.
               </p>
               <p>
                 « Avant » et « Après » : titulaire précédent ou suivant d’un poste de même intitulé, une autre
