@@ -10,6 +10,7 @@ pub mod pg_dossier_group_actions_repository;
 pub mod pg_dossier_repository;
 pub mod pg_dossier_summary_repository;
 pub mod pg_final_vote_repository;
+pub mod pg_government_decree_repository;
 pub mod pg_group_repository;
 pub mod pg_health_probe;
 pub mod pg_ingestion_journal;

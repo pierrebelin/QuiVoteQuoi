@@ -11,6 +11,15 @@ export interface GovernmentOfficeDto {
   ongoing: boolean
 }
 
+/** Décret publié au Journal officiel, avec son lien Légifrance. */
+export interface DecreeDto {
+  nor: string
+  title: string
+  signed_on: string
+  published_on: string
+  url: string
+}
+
 /** Titulaire précédent ou suivant du même portefeuille, dans un autre gouvernement ou non. */
 export interface GovernmentHolderDto {
   actor_uid: string
@@ -39,6 +48,12 @@ export interface GovernmentMemberDto {
   end: string | null
   ongoing: boolean
   publication_date: string | null
+  /** Décret de nomination ; `null` si aucun n'est rattaché avec certitude. */
+  appointment_decree: DecreeDto | null
+  /** Décrets d'attributions de sa fonction, du plus ancien au plus récent. */
+  attribution_decrees: DecreeDto[]
+  /** Décret qui met fin à la fonction ou la change en cours de gouvernement. */
+  end_decree: DecreeDto | null
   predecessor: GovernmentHolderDto | null
   /** Titulaire suivant : celui dont ce mandat est le prédécesseur. */
   successor: GovernmentHolderDto | null
@@ -51,6 +66,8 @@ export interface GovernmentDto {
   start: string
   end: string | null
   ongoing: boolean
+  /** Fin des fonctions : précède `end`, le temps des affaires courantes. */
+  cessation_decree: DecreeDto | null
   /** Dans l'ordre protocolaire publié. */
   members: GovernmentMemberDto[]
 }

@@ -125,7 +125,7 @@ impl DeputyRoster {
 }
 
 /// Minuscules, lettres francaises accentuees ramenees a leur base.
-fn sort_key(text: &str) -> String {
+pub(super) fn sort_key(text: &str) -> String {
     let mut key = String::with_capacity(text.len());
     for c in text.to_lowercase().chars() {
         match c {

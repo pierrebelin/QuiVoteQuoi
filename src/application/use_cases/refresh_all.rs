@@ -8,6 +8,8 @@ use crate::application::ports::amendment_source::AmendmentSource;
 use crate::application::ports::assembly_source::AssemblySource;
 use crate::application::ports::decision_vote_repository::DecisionVoteRepository;
 use crate::application::ports::dossier_repository::DossierRepository;
+use crate::application::ports::government_decree_repository::GovernmentDecreeRepository;
+use crate::application::ports::government_decree_source::GovernmentDecreeSource;
 use crate::application::ports::scrutin_repository::ScrutinRepository;
 use crate::application::ports::scrutin_source::ScrutinSource;
 use crate::application::ports::sitting_record_source::SittingRecordSource;
@@ -24,6 +26,7 @@ use super::propose_theme_families::{ProposalRun, ProposeThemeFamilies};
 use super::refresh_actor_registry::RefreshActorRegistry;
 use super::refresh_amendments::{AmendmentsSummary, RefreshAmendments};
 use super::refresh_dossiers::{DossiersSummary, RefreshDossiers, RefreshError, RefreshScope};
+use super::refresh_government_decrees::{GovernmentDecreesSummary, RefreshGovernmentDecrees};
 use super::refresh_scrutins::{RefreshScrutins, ScrutinsSummary};
 use super::refresh_vote_explanations::{ExplanationsSummary, RefreshVoteExplanations};
 
@@ -54,6 +57,8 @@ pub struct RefreshOutcome {
     /// Explications de vote, derniere etape (RM-08).
     pub vote_explanations: Option<ExplanationsSummary>,
     pub vote_explanations_anomaly: Option<String>,
+    pub government_decrees: Option<GovernmentDecreesSummary>,
+    pub government_decrees_anomaly: Option<String>,
 }
 
 /// Sources, depots et plafonds d'une passe de rafraichissement.
@@ -70,6 +75,8 @@ pub struct RefreshAllConfig<'a> {
     pub citation_repository: &'a dyn AmendmentCitationRepository,
     pub sitting_record_source: &'a dyn SittingRecordSource,
     pub vote_explanation_repository: &'a dyn VoteExplanationRepository,
+    pub government_decree_source: &'a dyn GovernmentDecreeSource,
+    pub government_decree_repository: &'a dyn GovernmentDecreeRepository,
     pub theme_repository: &'a dyn ThemeRepository,
     pub theme_classifier: &'a dyn ThemeClassifier,
     /// Objets soumis au rattachement par passe. Plafond, pas objectif: le
@@ -106,6 +113,8 @@ pub struct RefreshAll<'a> {
     citation_repository: &'a dyn AmendmentCitationRepository,
     sitting_record_source: &'a dyn SittingRecordSource,
     vote_explanation_repository: &'a dyn VoteExplanationRepository,
+    government_decree_source: &'a dyn GovernmentDecreeSource,
+    government_decree_repository: &'a dyn GovernmentDecreeRepository,
     theme_repository: &'a dyn ThemeRepository,
     theme_classifier: &'a dyn ThemeClassifier,
     /// Objets soumis au rattachement par passe. Plafond, pas objectif: le
@@ -131,6 +140,8 @@ impl<'a> RefreshAll<'a> {
             citation_repository,
             sitting_record_source,
             vote_explanation_repository,
+            government_decree_source,
+            government_decree_repository,
             theme_repository,
             theme_classifier,
             theme_batch,
@@ -150,6 +161,8 @@ impl<'a> RefreshAll<'a> {
             citation_repository,
             sitting_record_source,
             vote_explanation_repository,
+            government_decree_source,
+            government_decree_repository,
             theme_repository,
             theme_classifier,
             theme_batch,
@@ -301,6 +314,23 @@ impl<'a> RefreshAll<'a> {
             }
         };
 
+        // Le Journal officiel ne depend d'aucune autre source que le referentiel
+        // ecrit plus haut ; son echec laisse les decrets deja conserves.
+        let (government_decrees, government_decrees_anomaly) = match RefreshGovernmentDecrees::new(
+            self.government_decree_source,
+            self.government_decree_repository,
+            self.actor_repository,
+        )
+        .execute()
+        .await
+        {
+            Ok(summary) => (Some(summary), None),
+            Err(e) => {
+                tracing::warn!("Government decrees refresh failed, keeping the stored ones: {e}");
+                (None, Some(e.to_string()))
+            }
+        };
+
         Ok(RefreshOutcome {
             registry,
             registry_anomaly,
@@ -317,6 +347,8 @@ impl<'a> RefreshAll<'a> {
             citations_anomaly,
             vote_explanations,
             vote_explanations_anomaly,
+            government_decrees,
+            government_decrees_anomaly,
         })
     }
 }
@@ -327,6 +359,10 @@ mod tests {
     use async_trait::async_trait;
     use chrono::NaiveDate;
     use std::sync::Mutex;
+
+    use super::super::government_decree_fakes::{
+        FakeGovernmentDecreeSource, InMemoryGovernmentDecrees,
+    };
 
     use crate::application::ports::actor_source::SourceError as ActorSourceError;
     use crate::application::ports::amendment_repository::{
@@ -635,6 +671,8 @@ mod tests {
                 citation_repository: $citation_repository,
                 sitting_record_source: $sitting_records,
                 vote_explanation_repository: &InMemoryVoteExplanations::default(),
+                government_decree_source: &FakeGovernmentDecreeSource::default(),
+                government_decree_repository: &InMemoryGovernmentDecrees::default(),
                 theme_repository: $theme_repository,
                 theme_classifier: $theme_classifier,
                 theme_batch: 50,
@@ -1034,6 +1072,8 @@ mod tests {
             citation_repository: &citation_repository,
             sitting_record_source: &FakeSittingRecords::default(),
             vote_explanation_repository: &InMemoryVoteExplanations::default(),
+            government_decree_source: &FakeGovernmentDecreeSource::default(),
+            government_decree_repository: &InMemoryGovernmentDecrees::default(),
             theme_repository: &theme_repository,
             theme_classifier: &theme_classifier,
             theme_batch: 50,

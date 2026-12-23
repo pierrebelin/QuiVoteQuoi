@@ -7,8 +7,9 @@
 //! nomination en affaires courantes ou un changement d'intitule sont des
 //! mandats distincts, jamais l'ecrasement du precedent.
 //!
-//! Le jeu de donnees ne porte aucun decret : ni son numero NOR, ni sa date.
-//! Ces elements relevent du Journal officiel et ne sont pas deduits ici.
+//! Le jeu de donnees ne porte aucun decret. Ceux du Journal officiel
+//! (`government_decree.rs`) sont rattaches ici, par date de parution et nom
+//! complet ; un rattachement incertain reste absent.
 
 use std::collections::HashMap;
 
@@ -16,6 +17,7 @@ use chrono::NaiveDate;
 use serde::Serialize;
 
 use super::actor::{Actor, ActorUid, MembershipPeriod, MembershipQuality};
+use super::government_decree::{DecreeSubject, GovernmentDecree};
 
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
 pub enum GovernmentError {
@@ -280,6 +282,7 @@ pub struct GovernmentHistory {
     governments: Vec<Government>,
     members: Vec<GovernmentMember>,
     actors: HashMap<ActorUid, Actor>,
+    decrees: Vec<GovernmentDecree>,
 }
 
 impl GovernmentHistory {
@@ -302,7 +305,88 @@ impl GovernmentHistory {
             governments,
             members,
             actors,
+            decrees: Vec::new(),
         }
+    }
+
+    pub fn with_decrees(mut self, decrees: Vec<GovernmentDecree>) -> Self {
+        self.decrees = decrees;
+        self
+    }
+
+    /// Decret qui nomme le membre : paru le jour ou son mandat commence, il cite
+    /// son nom dans un article de nomination. `None` si aucun ne remplit ces
+    /// conditions, ou si plusieurs les remplissent.
+    pub fn appointment_decree_of(&self, member: &GovernmentMember) -> Option<&GovernmentDecree> {
+        let actor = self.actor(&member.actor_uid)?;
+        only(self.decrees.iter().filter(|decree| {
+            decree.published_on() == member.period.start()
+                && decree.appoints(actor.first_name(), actor.last_name())
+        }))
+    }
+
+    /// Decret qui clot le mandat : paru le lendemain de son dernier jour, il
+    /// cite la personne, dont les fonctions prennent fin ou changent.
+    pub fn end_decree_of(&self, member: &GovernmentMember) -> Option<&GovernmentDecree> {
+        let actor = self.actor(&member.actor_uid)?;
+        let day_after = member.period.end()?.succ_opt()?;
+        only(self.decrees.iter().filter(|decree| {
+            decree.published_on() == day_after
+                && decree.concerns(actor.first_name(), actor.last_name())
+        }))
+    }
+
+    /// Decret mettant fin aux fonctions d'un gouvernement, signe pendant sa
+    /// periode. L'Assemblee laisse courir le mandat jusqu'au gouvernement
+    /// suivant : les deux dates different, le decret fait foi pour la fin.
+    pub fn cessation_decree_of(&self, government: &Government) -> Option<&GovernmentDecree> {
+        only(self.decrees.iter().filter(|decree| {
+            decree.subject() == DecreeSubject::Cessation
+                && decree.signed_on() >= government.period.start()
+                && government.period.end().is_none_or(|end| decree.signed_on() <= end)
+        }))
+    }
+
+    /// Decrets d'attributions de la fonction confiee au membre par son decret de
+    /// nomination : ceux parus pendant son mandat, a defaut le dernier paru
+    /// avant lui sous le meme gouvernement, qui vise la fonction et non la
+    /// personne. Vide si aucun titre ne porte exactement cette fonction.
+    pub fn attribution_decrees_of(&self, member: &GovernmentMember) -> Vec<&GovernmentDecree> {
+        let function = self.actor(&member.actor_uid).and_then(|actor| {
+            self.appointment_decree_of(member)?
+                .function_of(actor.first_name(), actor.last_name())
+        });
+        let government = self
+            .governments
+            .iter()
+            .find(|government| government.uid == member.office.government_uid);
+        let (Some(function), Some(government)) = (function, government) else {
+            return Vec::new();
+        };
+        let last_day = member.period.end();
+        let mut decrees: Vec<&GovernmentDecree> = self
+            .decrees
+            .iter()
+            .filter(|decree| decree.published_on() >= government.period.start())
+            .filter(|decree| last_day.is_none_or(|end| decree.signed_on() <= end))
+            .filter(|decree| decree.attributed_function() == Some(function.as_slice()))
+            .collect();
+        decrees.sort_by_key(|decree| decree.published_on());
+        let first_own = decrees.partition_point(|d| d.published_on() < member.period.start());
+        if first_own < decrees.len() {
+            decrees.split_off(first_own)
+        } else {
+            decrees.pop().into_iter().collect()
+        }
+    }
+
+    /// Mandats que le Journal officiel n'explique pas : absents de tout decret
+    /// de nomination paru le jour ou ils commencent.
+    pub fn members_without_appointment_decree(&self) -> Vec<&GovernmentMember> {
+        self.members
+            .iter()
+            .filter(|member| self.appointment_decree_of(member).is_none())
+            .collect()
     }
 
     /// Du plus recent au plus ancien.
@@ -376,6 +460,13 @@ impl GovernmentHistory {
                     .then_with(|| a.source_uid.cmp(&b.source_uid))
             })
     }
+}
+
+/// L'unique element, `None` s'il y en a plusieurs : un rattachement ambigu
+/// n'est pas devine.
+fn only<'a, T>(mut candidates: impl Iterator<Item = &'a T>) -> Option<&'a T> {
+    let first = candidates.next()?;
+    candidates.next().is_none().then_some(first)
 }
 
 /// Intitule court rendu comparable entre gouvernements : la source alterne

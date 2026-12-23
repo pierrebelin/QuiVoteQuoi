@@ -53,6 +53,9 @@ reqwest = { version = "0.12", default-features = false, features = [
     "http2",
 ] }
 zip = "2"
+# Archives du Journal officiel (DILA) : un `.tar.gz` de fichiers XML par edition.
+flate2 = "1"
+tar = { version = "0.4", default-features = false }
 # Deja dans l'arbre via reqwest. Declare ici parce que `ArchiveFetcher` s'en
 # sert directement : `Bytes` est compte par reference, donc mettre l'archive en
 # cache ne la recopie pas.

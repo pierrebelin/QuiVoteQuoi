@@ -202,6 +202,8 @@ pub async fn refresh_dossiers(
         citation_repository: state.amendment_citation_repository.as_ref(),
         sitting_record_source: state.sitting_record_source.as_ref(),
         vote_explanation_repository: state.vote_explanation_repository.as_ref(),
+        government_decree_source: state.government_decree_source.as_ref(),
+        government_decree_repository: state.government_decree_repository.as_ref(),
         theme_repository: state.theme_repository.as_ref(),
         theme_classifier: state.theme_classifier.as_ref(),
         theme_batch: config::theme_batch_per_refresh(),
