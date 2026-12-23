@@ -49,6 +49,7 @@ pub mod refresh_all;
 pub mod refresh_amendments;
 pub mod refresh_dossier_group_summaries;
 pub mod refresh_dossiers;
+pub mod refresh_government_decrees;
 pub mod refresh_scrutins;
 pub mod refresh_text_briefs;
 pub mod save_dossier;
@@ -68,4 +69,6 @@ pub mod sitting_record_fakes;
 pub mod budget_fakes;
 #[cfg(test)]
 pub mod decision_vote_fakes;
+#[cfg(test)]
+pub mod government_decree_fakes;
 pub mod refresh_vote_explanations;

@@ -23,6 +23,10 @@ use quivotequoi::application::ports::legal_text_source::LegalTextSource;
 use quivotequoi::application::ports::scrutin_repository::ScrutinRepository;
 use quivotequoi::application::ports::scrutin_source::ScrutinSource;
 use quivotequoi::application::ports::sitting_record_source::SittingRecordSource;
+use quivotequoi::application::ports::government_decree_repository::GovernmentDecreeRepository;
+use quivotequoi::application::ports::government_decree_source::GovernmentDecreeSource;
+use quivotequoi::infrastructure::journal_officiel::decree_client::DilaGovernmentDecreeSource;
+use quivotequoi::infrastructure::persistence::pg_government_decree_repository::PgGovernmentDecreeRepository;
 use quivotequoi::application::ports::vote_explanation_repository::VoteExplanationRepository;
 use quivotequoi::infrastructure::national_assembly::sitting_record_client::SittingRecordClient;
 use quivotequoi::infrastructure::persistence::pg_vote_explanation_repository::PgVoteExplanationRepository;
@@ -121,6 +125,10 @@ async fn main() {
         Arc::new(SittingRecordClient::new());
     let vote_explanation_repository: Arc<dyn VoteExplanationRepository> =
         Arc::new(PgVoteExplanationRepository::new(db.clone()));
+    let government_decree_source: Arc<dyn GovernmentDecreeSource> =
+        Arc::new(DilaGovernmentDecreeSource::new());
+    let government_decree_repository: Arc<dyn GovernmentDecreeRepository> =
+        Arc::new(PgGovernmentDecreeRepository::new(db.clone()));
     let health_probe: Arc<dyn HealthProbe> = Arc::new(PgHealthProbe::new(db.clone()));
 
     let llm_provider = match LlmProvider::from_env() {
@@ -305,6 +313,8 @@ async fn main() {
         budget_repository,
         sitting_record_source,
         vote_explanation_repository,
+        government_decree_source,
+        government_decree_repository,
         deputy_votes: Arc::new(
             quivotequoi::infrastructure::persistence::pg_deputy_vote_repository::PgDeputyVoteRepository::new(db.clone()),
         ),

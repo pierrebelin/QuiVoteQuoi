@@ -17,6 +17,7 @@ use crate::domain::actor::{
     Actor, ActorDirectory, ActorRegistry, ActorRole, ActorUid, GroupMembership, GroupUid,
     MembershipPeriod, MembershipQuality, ParliamentaryGroup,
 };
+use super::pg_government_decree_repository::load_decrees;
 use crate::domain::government::{Government, GovernmentHistory, GovernmentMember, GovernmentUid, Office, OfficeUid};
 
 /// Taille des lots d'ecriture. Le referentiel complet tient en quelques lots:
@@ -569,7 +570,8 @@ impl ActorRepository for PgActorRepository {
             governments,
             members,
             actor_rows.into_iter().filter_map(ActorRow::into_actor).collect(),
-        ))
+        )
+        .with_decrees(load_decrees(&self.pool).await?))
     }
 
     async fn load_directory_for(

@@ -16,6 +16,7 @@ pub mod dossier_group_facts;
 pub mod dossier_summary;
 pub mod final_vote;
 pub mod government;
+pub mod government_decree;
 pub mod group_lineage;
 pub mod group_profile;
 pub mod ingestion;

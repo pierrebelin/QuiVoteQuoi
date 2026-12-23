@@ -69,4 +69,8 @@ pub struct AppState {
     pub sitting_record_source: Arc<dyn application::ports::sitting_record_source::SittingRecordSource>,
     pub vote_explanation_repository:
         Arc<dyn application::ports::vote_explanation_repository::VoteExplanationRepository>,
+    pub government_decree_source:
+        Arc<dyn application::ports::government_decree_source::GovernmentDecreeSource>,
+    pub government_decree_repository:
+        Arc<dyn application::ports::government_decree_repository::GovernmentDecreeRepository>,
 }

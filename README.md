@@ -278,6 +278,10 @@ Colonne vertébrale. XML / JSON. Jeux clés :
 
 API officielle : textes promulgués, droit en vigueur, Journal officiel. Auth OAuth, sandbox + production.
 
+### Journal officiel en open data — `echanges.dila.gouv.fr/OPENDATA/JORF`
+
+Archives quotidiennes de la DILA, sans identifiant. Décrets relatifs au Gouvernement (nominations, compositions, démissions, attributions), rattachés aux mandats par date de parution et nom complet.
+
 ### Couches tierces (vérifier la pérennité avant d'en dépendre)
 
 - **CIVIX** : agrège scrutins, votes individuels, groupes, dossiers, sans interprétation.

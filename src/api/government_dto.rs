@@ -2,6 +2,7 @@ use chrono::NaiveDate;
 use serde::Serialize;
 
 use crate::domain::government::{Government, GovernmentHistory, GovernmentMember, Office};
+use crate::domain::government_decree::GovernmentDecree;
 
 #[derive(Debug, Serialize)]
 pub struct OfficeDto {
@@ -25,6 +26,28 @@ impl From<&Office> for OfficeDto {
             start: office.period().start(),
             end: office.period().end(),
             ongoing: office.is_ongoing(),
+        }
+    }
+}
+
+/// Decret publie au Journal officiel, reference et lien Legifrance.
+#[derive(Debug, Serialize)]
+pub struct DecreeDto {
+    pub nor: String,
+    pub title: String,
+    pub signed_on: NaiveDate,
+    pub published_on: NaiveDate,
+    pub url: String,
+}
+
+impl From<&GovernmentDecree> for DecreeDto {
+    fn from(decree: &GovernmentDecree) -> Self {
+        Self {
+            nor: decree.nor().to_string(),
+            title: decree.title().to_string(),
+            signed_on: decree.signed_on(),
+            published_on: decree.published_on(),
+            url: decree.url(),
         }
     }
 }
@@ -84,6 +107,12 @@ pub struct GovernmentMemberDto {
     /// Date de publication publiee par l'Assemblee nationale, pas celle d'un
     /// decret : le jeu de donnees n'en porte aucun.
     pub publication_date: Option<NaiveDate>,
+    /// Decret de nomination ; `None` si aucun n'est rattache avec certitude.
+    pub appointment_decree: Option<DecreeDto>,
+    /// Decrets d'attributions de sa fonction, du plus ancien au plus recent.
+    pub attribution_decrees: Vec<DecreeDto>,
+    /// Decret qui met fin au mandat ou change la fonction de la personne.
+    pub end_decree: Option<DecreeDto>,
     /// `None` quand aucun titulaire precedent ne porte le meme intitule.
     pub predecessor: Option<HolderDto>,
     /// `None` quand aucun titulaire suivant ne le nomme comme predecesseur.
@@ -115,6 +144,13 @@ impl GovernmentMemberDto {
             end: member.period().end(),
             ongoing: member.is_ongoing(),
             publication_date: member.publication_date(),
+            appointment_decree: history.appointment_decree_of(member).map(DecreeDto::from),
+            attribution_decrees: history
+                .attribution_decrees_of(member)
+                .into_iter()
+                .map(DecreeDto::from)
+                .collect(),
+            end_decree: history.end_decree_of(member).map(DecreeDto::from),
             predecessor: history
                 .predecessor_of(member)
                 .map(|predecessor| HolderDto::new(predecessor, history)),
@@ -133,6 +169,9 @@ pub struct GovernmentDto {
     pub start: NaiveDate,
     pub end: Option<NaiveDate>,
     pub ongoing: bool,
+    /// Decret mettant fin aux fonctions du gouvernement ; sa date precede
+    /// `end` tant que le gouvernement a expedie les affaires courantes.
+    pub cessation_decree: Option<DecreeDto>,
     /// Membres dans l'ordre protocolaire publie ; vide si la source n'en
     /// publie aucun pour ce gouvernement.
     pub members: Vec<GovernmentMemberDto>,
@@ -146,6 +185,7 @@ impl GovernmentDto {
             start: government.period().start(),
             end: government.period().end(),
             ongoing: government.is_ongoing(),
+            cessation_decree: history.cessation_decree_of(government).map(DecreeDto::from),
             members: history
                 .members_of(government.uid())
                 .into_iter()
