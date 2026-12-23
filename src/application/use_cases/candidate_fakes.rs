@@ -39,6 +39,7 @@ pub fn candidate(id: &str) -> CandidateRecord {
         declaration_source_label: "Déclaration".into(),
         official_site_url: None,
         program_url: None,
+        deputy_link: None,
         has_program_excerpts: true,
         organizations: vec![PoliticalOrganizationRecord {
             label: "Organisation A".into(),

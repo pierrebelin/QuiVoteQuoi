@@ -11,7 +11,9 @@ use crate::application::ports::candidate_repository::{
     CandidateRepository, ChangeExcerpt, ChangedSourceRecord, PoliticalOrganizationRecord,
     ProposalChange, ProposalChangeKind, RepositoryError,
 };
+use crate::domain::actor::ActorUid;
 use crate::domain::candidate::CandidateId;
+use crate::domain::deputy_link::DeputyLink;
 use crate::domain::theme::FamilyCode;
 
 pub struct PgCandidateRepository {
@@ -61,6 +63,30 @@ fn candidate_id(raw: String) -> Result<CandidateId, RepositoryError> {
     CandidateId::new(raw).map_err(|error| {
         RepositoryError::Database(format!("invalid candidate id in database: {error}"))
     })
+}
+
+fn deputy_link(row: &PgRow) -> Result<Option<DeputyLink>, RepositoryError> {
+    let deputy_uid: Option<String> = row.try_get("deputy_uid").map_err(db)?;
+    let source_url: Option<String> = row.try_get("deputy_source_url").map_err(db)?;
+    let source_label: Option<String> = row.try_get("deputy_source_label").map_err(db)?;
+    match (deputy_uid, source_url, source_label) {
+        (None, None, None) => Ok(None),
+        (Some(deputy_uid), Some(source_url), Some(source_label)) => {
+            let deputy_uid = ActorUid::new(deputy_uid).map_err(|error| {
+                RepositoryError::Database(format!("invalid deputy uid in database: {error}"))
+            })?;
+            DeputyLink::new(deputy_uid, source_url, source_label)
+                .map(Some)
+                .map_err(|error| {
+                    RepositoryError::Database(format!(
+                        "invalid candidate deputy link in database: {error}"
+                    ))
+                })
+        }
+        _ => Err(RepositoryError::Database(
+            "partial candidate deputy link in database".into(),
+        )),
+    }
 }
 
 #[async_trait]
@@ -166,6 +192,7 @@ impl CandidateRepository for PgCandidateRepository {
         let candidate_rows = sqlx::query(
             "SELECT id, display_name, declared_on, declaration_source_url,
                     declaration_source_label, official_site_url, program_url,
+                    deputy_uid, deputy_source_url, deputy_source_label,
                     EXISTS (SELECT 1 FROM candidate_program_proposals proposal
                              WHERE proposal.candidate_id = presidential_candidates.id)
                       AS has_program_excerpts
@@ -215,6 +242,7 @@ impl CandidateRepository for PgCandidateRepository {
                     declaration_source_label: row.get("declaration_source_label"),
                     official_site_url: row.get("official_site_url"),
                     program_url: row.get("program_url"),
+                    deputy_link: deputy_link(&row)?,
                     has_program_excerpts: row.get("has_program_excerpts"),
                 })
             })

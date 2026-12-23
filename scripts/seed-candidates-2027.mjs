@@ -755,6 +755,12 @@ const violations = candidates.flatMap((candidate) => {
   for (const document of candidate.officialDocuments ?? []) {
     if (!isOnOfficialSite(candidate, document.linkedFrom)) found.push(`${candidate.id} : document lié depuis une page hors du site officiel : ${document.linkedFrom}`)
   }
+  if (candidate.deputyLink != null) {
+    const link = candidate.deputyLink
+    if (typeof link.deputyUid !== 'string' || link.deputyUid.trim() === '') found.push(`${candidate.id} : deputyLink.deputyUid manquant`)
+    if (typeof link.sourceUrl !== 'string' || !link.sourceUrl.startsWith('https://')) found.push(`${candidate.id} : deputyLink.sourceUrl doit commencer par https://`)
+    if (typeof link.sourceLabel !== 'string' || link.sourceLabel.trim() === '') found.push(`${candidate.id} : deputyLink.sourceLabel manquant`)
+  }
   return found
 })
 if (violations.length > 0) throw new Error(`Sources refusées (README.md §8.2) :\n${violations.join('\n')}`)
@@ -777,8 +783,10 @@ const sqlDate = (value) => (value == null ? 'NULL' : `${sqlText(value)}::date`)
 const values = (row) => row.join(', ')
 
 function insertCandidate(candidate) {
+  const deputyLink = candidate.deputyLink ?? {}
   return `INSERT INTO presidential_candidates (
-    id, display_name, declared_on, declaration_source_url, declaration_source_label, official_site_url, program_url
+    id, display_name, declared_on, declaration_source_url, declaration_source_label, official_site_url, program_url,
+    deputy_uid, deputy_source_url, deputy_source_label
   ) VALUES (${values([
     sqlText(candidate.id),
     sqlText(candidate.displayName),
@@ -787,6 +795,9 @@ function insertCandidate(candidate) {
     sqlText(candidate.declarationSourceLabel),
     sqlText(candidate.officialSiteUrl),
     sqlText(candidate.programUrl),
+    sqlText(deputyLink.deputyUid),
+    sqlText(deputyLink.sourceUrl),
+    sqlText(deputyLink.sourceLabel),
   ])})
   ON CONFLICT (id) DO UPDATE SET
     display_name = EXCLUDED.display_name,
@@ -795,6 +806,9 @@ function insertCandidate(candidate) {
     declaration_source_label = EXCLUDED.declaration_source_label,
     official_site_url = EXCLUDED.official_site_url,
     program_url = EXCLUDED.program_url,
+    deputy_uid = EXCLUDED.deputy_uid,
+    deputy_source_url = EXCLUDED.deputy_source_url,
+    deputy_source_label = EXCLUDED.deputy_source_label,
     updated_at = NOW();`
 }
 

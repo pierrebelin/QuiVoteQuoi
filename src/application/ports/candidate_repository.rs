@@ -2,6 +2,7 @@ use async_trait::async_trait;
 use chrono::{DateTime, NaiveDate, Utc};
 
 use crate::domain::candidate::CandidateId;
+use crate::domain::deputy_link::DeputyLink;
 use crate::domain::theme::FamilyCode;
 
 pub use super::RepositoryError;
@@ -15,6 +16,7 @@ pub struct CandidateRecord {
     pub declaration_source_label: String,
     pub official_site_url: Option<String>,
     pub program_url: Option<String>,
+    pub deputy_link: Option<DeputyLink>,
     /// Au moins un extrait de programme enregistré, tous thèmes confondus :
     /// sans extrait, la candidature n'a rien à comparer.
     pub has_program_excerpts: bool,
