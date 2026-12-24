@@ -1,6 +1,7 @@
 //! Fake d'etat du port `ActorRepository`: un referentiel d'acteurs en memoire.
 
 use crate::domain::government::GovernmentHistory;
+use crate::domain::government_decree::GovernmentDecree;
 use std::sync::Mutex;
 
 use async_trait::async_trait;
@@ -18,6 +19,8 @@ use crate::domain::actor::{
 pub struct InMemoryActorRepository {
     registry: Mutex<ActorRegistry>,
     pub requested_uids: Mutex<Vec<ActorUid>>,
+    /// Decrets rattaches a l'historique des gouvernements.
+    pub government_decrees: Mutex<Vec<GovernmentDecree>>,
 }
 
 impl InMemoryActorRepository {
@@ -74,7 +77,12 @@ impl InMemoryActorRepository {
                 members: vec![],
             }),
             requested_uids: Mutex::new(vec![]),
+            government_decrees: Mutex::new(vec![]),
         }
+    }
+
+    pub fn load_registry_snapshot(&self) -> ActorRegistry {
+        self.registry.lock().unwrap().clone()
     }
 }
 
@@ -129,6 +137,7 @@ impl ActorRepository for InMemoryActorRepository {
             registry.governments.clone(),
             registry.members.clone(),
             registry.actors.clone(),
-        ))
+        )
+        .with_decrees(self.government_decrees.lock().unwrap().clone()))
     }
 }

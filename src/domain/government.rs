@@ -17,7 +17,7 @@ use chrono::NaiveDate;
 use serde::Serialize;
 
 use super::actor::{Actor, ActorUid, MembershipPeriod, MembershipQuality};
-use super::government_decree::{DecreeSubject, GovernmentDecree};
+use super::government_decree::{is_same_person, DecreeSubject, GovernmentDecree};
 
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
 pub enum GovernmentError {
@@ -387,6 +387,50 @@ impl GovernmentHistory {
             .iter()
             .filter(|member| self.appointment_decree_of(member).is_none())
             .collect()
+    }
+
+    /// Mandats clos que le Journal officiel n'explique pas : ni decret propre a
+    /// la personne, ni demission du gouvernement quand ils finissent avec lui.
+    pub fn members_without_end_decree(&self) -> Vec<&GovernmentMember> {
+        self.members
+            .iter()
+            .filter(|member| member.period.end().is_some())
+            .filter(|member| self.end_decree_of(member).is_none())
+            .filter(|member| !self.left_with_resigned_government(member))
+            .collect()
+    }
+
+    fn left_with_resigned_government(&self, member: &GovernmentMember) -> bool {
+        self.governments
+            .iter()
+            .find(|government| government.uid == member.office.government_uid)
+            .is_some_and(|government| {
+                government.period.end() == member.period.end()
+                    && self.cessation_decree_of(government).is_some()
+            })
+    }
+
+    /// Personnes nommees au Journal officiel sans mandat a l'Assemblee
+    /// commencant le jour de la parution. Les decrets anterieurs au plus ancien
+    /// gouvernement connu sont hors de l'historique.
+    pub fn appointees_without_membership(&self) -> Vec<(&GovernmentDecree, &str)> {
+        let Some(oldest) = self.governments.last() else {
+            return Vec::new();
+        };
+        self.decrees
+            .iter()
+            .filter(|decree| decree.published_on() >= oldest.period.start())
+            .flat_map(|decree| decree.appointees().into_iter().map(move |name| (decree, name)))
+            .filter(|(decree, name)| !self.has_member_starting(decree.published_on(), name))
+            .collect()
+    }
+
+    fn has_member_starting(&self, start: NaiveDate, journal_name: &str) -> bool {
+        self.members
+            .iter()
+            .filter(|member| member.period.start() == start)
+            .filter_map(|member| self.actor(&member.actor_uid))
+            .any(|actor| is_same_person(journal_name, actor.first_name(), actor.last_name()))
     }
 
     /// Du plus recent au plus ancien.
@@ -818,5 +862,91 @@ mod tests {
         let history = history_of(vec![current.clone()]);
 
         assert!(history.successor_of(&current).is_none());
+    }
+
+    fn decree(title: &str, signed_on: NaiveDate, articles: &[&str]) -> GovernmentDecree {
+        GovernmentDecree::new(
+            "JORFTEXT000055070176".to_string(),
+            "HRUX2629898D".to_string(),
+            signed_on,
+            signed_on.succ_opt().unwrap(),
+            title.to_string(),
+            articles.iter().map(|article| article.to_string()).collect(),
+        )
+        .unwrap()
+    }
+
+    fn person(uid: &str, first_name: &str, last_name: &str) -> Actor {
+        Actor::new(
+            ActorUid::new(uid.to_string()).unwrap(),
+            None,
+            first_name.to_string(),
+            last_name.to_string(),
+            ActorRole::Other,
+        )
+        .unwrap()
+    }
+
+    /// Gouvernement du 1er au 30 juin, dont Anne Durand est membre jusqu'a `end`.
+    fn june_history(end: Option<NaiveDate>, decrees: Vec<GovernmentDecree>) -> GovernmentHistory {
+        GovernmentHistory::new(
+            vec![government("PO1", "UN", day(2026, 6, 1), Some(day(2026, 6, 30)))],
+            vec![member("PM1", "PA1", office("PO2", "PO1", "Ministère"), None, day(2026, 6, 1), end)],
+            vec![person("PA1", "Anne", "Durand")],
+        )
+        .with_decrees(decrees)
+    }
+
+    const COMPOSITION: &str = "Décret du 1er juin 2026 relatif à la composition du Gouvernement";
+    const CESSATION: &str = "Décret du 1er juin 2026 relatif à la cessation des fonctions du Gouvernement";
+
+    fn source_uids(members: Vec<&GovernmentMember>) -> Vec<&str> {
+        members.into_iter().map(|m| m.source_uid()).collect()
+    }
+
+    #[test]
+    fn an_early_departure_is_unexplained_until_a_decree_published_the_day_after_names_the_person() {
+        let end = Some(day(2026, 6, 10));
+        let ending = decree(COMPOSITION, day(2026, 6, 10), &["Il est mis fin aux fonctions de Mme Anne DURAND."]);
+
+        assert_eq!(source_uids(june_history(end, vec![]).members_without_end_decree()), ["PM1"]);
+        assert!(june_history(end, vec![ending]).members_without_end_decree().is_empty());
+    }
+
+    #[test]
+    fn a_departure_with_the_government_is_explained_by_its_resignation_decree() {
+        let end = Some(day(2026, 6, 30));
+        let resignation = decree(CESSATION, day(2026, 6, 20), &["Il est mis fin aux fonctions du Gouvernement."]);
+
+        assert_eq!(source_uids(june_history(end, vec![]).members_without_end_decree()), ["PM1"]);
+        assert!(june_history(end, vec![resignation]).members_without_end_decree().is_empty());
+    }
+
+    #[test]
+    fn a_running_membership_needs_no_end_decree() {
+        assert!(june_history(None, vec![]).members_without_end_decree().is_empty());
+    }
+
+    #[test]
+    fn an_appointee_without_membership_starting_on_publication_is_reported() {
+        let articles = ["Sont nommés ministres :\nMme Anne DURAND, ministre de la culture ;\nM. Paul MARTIN, ministre des sports."];
+        let known = decree(COMPOSITION, day(2026, 5, 31), &articles);
+        let later = decree(COMPOSITION, day(2026, 6, 14), &["Mme Anne DURAND est nommée ministre des sports."]);
+        let history = june_history(None, vec![known, later]);
+
+        let reported: Vec<(NaiveDate, &str)> = history
+            .appointees_without_membership()
+            .into_iter()
+            .map(|(decree, name)| (decree.published_on(), name))
+            .collect();
+
+        assert_eq!(reported, [(day(2026, 6, 1), "Paul MARTIN"), (day(2026, 6, 15), "Anne DURAND")]);
+    }
+
+    #[test]
+    fn an_appointee_of_a_government_older_than_the_history_is_not_reported() {
+        let older = decree(COMPOSITION, day(2026, 5, 1), &["M. Paul MARTIN est nommé ministre des sports."]);
+
+        assert!(june_history(None, vec![older]).appointees_without_membership().is_empty());
     }
 }

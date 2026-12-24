@@ -24,6 +24,9 @@ const JOURNAL_NAMES: [(&str, &str); 1] = [
 /// « est nomme », « est nommee », « sont nommes » : formes de comparaison.
 const APPOINTMENT_WORDS: [&str; 4] = ["nomme", "nommee", "nommes", "nommees"];
 
+/// Civilites precedant un nom dans les articles.
+const CIVILITIES: [&str; 2] = ["M.", "Mme"];
+
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
 pub enum GovernmentDecreeError {
     #[error("decree id must start with JORFTEXT, got {0:?}")]
@@ -170,9 +173,24 @@ impl GovernmentDecree {
     pub fn appoints(&self, first_name: &str, last_name: &str) -> bool {
         matches!(self.subject, DecreeSubject::PrimeMinister | DecreeSubject::Composition)
             && self.comparable_articles.iter().any(|article| {
-                article.split(' ').any(|word| APPOINTMENT_WORDS.contains(&word))
-                    && names(article, first_name, last_name)
+                is_appointment(article) && names(article, first_name, last_name)
             })
+    }
+
+    /// Personnes nommees par ce decret, telles que le Journal officiel les ecrit.
+    /// Seul un nom en tete de passage compte : « en remplacement de M. X » cite
+    /// une personne sans la nommer.
+    pub fn appointees(&self) -> Vec<&str> {
+        if !matches!(self.subject, DecreeSubject::PrimeMinister | DecreeSubject::Composition) {
+            return Vec::new();
+        }
+        self.articles
+            .iter()
+            .zip(&self.comparable_articles)
+            .filter(|(_, comparable)| is_appointment(comparable))
+            .flat_map(|(article, _)| article.split(['\n', ';', ':']))
+            .filter_map(person_opening)
+            .collect()
     }
 
     /// Un article cite la personne, pour la nommer ou mettre fin a ses fonctions.
@@ -233,6 +251,26 @@ pub(super) fn comparable(text: &str) -> String {
         .filter(|word| !word.is_empty())
         .collect::<Vec<_>>()
         .join(" ")
+}
+
+fn is_appointment(comparable_article: &str) -> bool {
+    comparable_article.split(' ').any(|word| APPOINTMENT_WORDS.contains(&word))
+}
+
+/// Nom qui suit la civilite en tete d'un passage : « Mme Anne DURAND, chargee
+/// de… », « M. Paul MARTIN est nomme… ».
+fn person_opening(passage: &str) -> Option<&str> {
+    let passage = passage.trim();
+    let named = CIVILITIES.iter().find_map(|civility| passage.strip_prefix(civility))?;
+    let name = named.split([',', '.']).next()?;
+    let name = name.split_once(" est ").map_or(name, |(name, _)| name).trim();
+    (!name.is_empty()).then_some(name)
+}
+
+/// Le nom ecrit au Journal officiel est celui de la personne que l'Assemblee
+/// publie.
+pub(super) fn is_same_person(journal_name: &str, first_name: &str, last_name: &str) -> bool {
+    names(&comparable(journal_name), first_name, last_name)
 }
 
 /// Prenom et nom complets, sur des mots entiers.
@@ -540,5 +578,30 @@ mod tests {
             composition(&["article"]).url(),
             "https://www.legifrance.gouv.fr/jorf/id/JORFTEXT000055070176"
         );
+    }
+
+    #[test]
+    fn appointees_are_the_people_opening_a_line_of_an_appointing_article() {
+        let decree = composition(&[
+            "Il est mis fin aux fonctions de Mme Anne DURAND.",
+            "M. Arnaud VIALA est nommé ministre délégué, en remplacement de M. Paul MARTIN.",
+            "Sont nommés ministres délégués :\nAuprès de la ministre de la santé :\nMme Zoé LE\u{a0}GALL-D'ARC, chargée de l'autonomie ;\nM. Éric PETIT.",
+            "Est nommée secrétaire d'Etat : Mme Léa ROUX, chargée du numérique.",
+        ]);
+
+        assert_eq!(
+            decree.appointees(),
+            ["Arnaud VIALA", "Zoé LE\u{a0}GALL-D'ARC", "Éric PETIT", "Léa ROUX"]
+        );
+    }
+
+    #[test]
+    fn a_resignation_decree_appoints_no_one() {
+        let decree = decree(
+            "Décret du 7 novembre 2026 relatif à la cessation des fonctions du Gouvernement",
+            &["Il est mis fin aux fonctions de M. Paul MARTIN, nommé Premier ministre."],
+        );
+
+        assert!(decree.appointees().is_empty());
     }
 }

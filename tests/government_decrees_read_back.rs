@@ -181,3 +181,38 @@ async fn the_watch_resumes_after_the_last_archive_of_the_migration() {
     repository.save_archive(LAST_ARCHIVE, &[]).await.unwrap();
     assert_eq!(repository.last_archive().await.unwrap().as_deref(), Some(LAST_ARCHIVE));
 }
+
+#[tokio::test]
+#[ignore]
+async fn the_assembly_and_the_journal_agree_on_every_departure_and_appointee() {
+    let history = real_history(&pool().await).await;
+
+    let departures: Vec<&str> = history
+        .members_without_end_decree()
+        .into_iter()
+        .map(|m| last_name(&history, m))
+        .collect();
+    let unknown: Vec<(&str, &str)> = history
+        .appointees_without_membership()
+        .into_iter()
+        .map(|(decree, name)| (decree.nor(), name))
+        .collect();
+
+    assert_eq!(departures, Vec::<&str>::new());
+    assert_eq!(unknown, Vec::<(&str, &str)>::new());
+}
+
+/// Garde du test precedent : sans aucun mandat, chaque nomination ressort.
+#[tokio::test]
+#[ignore]
+async fn every_appointee_is_reported_when_the_assembly_publishes_no_membership() {
+    let pool = pool().await;
+    real_history(&pool).await;
+    sqlx::query("DELETE FROM government_memberships").execute(&pool).await.unwrap();
+
+    let history = PgActorRepository::new(pool.clone()).load_government_history().await.unwrap();
+
+    // 176 mandats, et Sabrina Agresti-Roubache citee deux fois par le decret du
+    // 8 fevrier 2024 (ville, puis citoyennete).
+    assert_eq!(history.appointees_without_membership().len(), 177);
+}
