@@ -109,6 +109,11 @@ const candidates = [
     declarationSourceLabel: 'Attal Président — Annonce de candidature depuis l’Aveyron',
     officialSiteUrl: 'https://attalpresident.fr/',
     programUrl: 'https://attalpresident.fr/programme',
+    deputyLink: {
+      deputyUid: 'PA722190',
+      sourceUrl: 'https://attalpresident.fr/gabriel-attal',
+      sourceLabel: 'Attal Président — Biographie (député de la 10e circonscription des Hauts-de-Seine)',
+    },
     organization: {
       id: 'renaissance',
       label: 'Renaissance',
@@ -141,6 +146,11 @@ const candidates = [
     declarationSourceLabel: 'TF1 — Déclaration au journal de 20 heures du 7 juillet 2026',
     officialSiteUrl: 'https://marinelepen.com/',
     programUrl: null,
+    deputyLink: {
+      deputyUid: 'PA720614',
+      sourceUrl: 'https://marinelepen.com/biographie',
+      sourceLabel: 'Marine Le Pen — Biographie (députée du Pas-de-Calais)',
+    },
     organization: {
       id: 'rassemblement-national',
       label: 'Rassemblement National',
@@ -220,6 +230,11 @@ const candidates = [
     declarationSourceLabel: 'Génération Écologie — « Je suis candidate à l’élection présidentielle pour reconstruire une écologie capable de gouverner »',
     officialSiteUrl: 'https://www.delphinebatho.fr/',
     programUrl: 'https://www.delphinebatho.fr/priorites/',
+    deputyLink: {
+      deputyUid: 'PA335999',
+      sourceUrl: 'https://www.delphinebatho.fr/mon-parcours/',
+      sourceLabel: 'Delphine Batho — Mon parcours (députée de la 2e circonscription des Deux-Sèvres)',
+    },
     organization: {
       id: 'generation-ecologie',
       label: 'Génération Écologie',
@@ -652,6 +667,11 @@ const candidates = [
     declarationSourceLabel: 'Sud Radio (entretien du 11 octobre 2026) — « Je suis candidat à l’élection présidentielle et j’irai jusqu’au bout ! »',
     officialSiteUrl: 'https://becht2027.fr/',
     programUrl: 'https://becht2027.fr/projet-france/le-livre/',
+    deputyLink: {
+      deputyUid: 'PA642935',
+      sourceUrl: 'https://becht2027.fr/olivier-becht/son-parcours/',
+      sourceLabel: 'becht2027.fr — Son parcours (député de la 5e circonscription du Haut-Rhin)',
+    },
     organization: {
       id: 'le-projet-france',
       label: 'Le Projet France',
