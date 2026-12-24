@@ -17,9 +17,10 @@
 id_rsa*
 id_ed25519*
 
-# Instructions locales Codex/agents
+# Instructions locales Codex/agents, sauf le AGENTS.md racine (charte produit, installation)
 .agents/
 **/AGENTS.md
+!/AGENTS.md
 
 # Configuration et worktrees locaux : tout .claude/ sauf la mise en place de cctoolkit,
 # partagée avec les contributeurs (.claude/.gitignore exclut les fichiers d'exécution)
