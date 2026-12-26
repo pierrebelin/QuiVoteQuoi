@@ -105,8 +105,13 @@ function Record({ record, titled }: { record: DeclarantRecord; titled: boolean }
           <OutLink href={declaration.source_url}>Voir sur le site de la HATVP</OutLink>
         </p>
       )}
+      {declaration && (
+        <p className="mt-2 text-[15px] text-ink-soft">
+          Les textes sont ceux de la personne déclarante. Ce site ne corrige, ne résume et ne totalise rien.
+        </p>
+      )}
       {pending && <p className="mt-2 text-[15px] text-ink-soft">{pending}</p>}
-      {record.state === 'not_carried' && (
+      {record.state !== 'published' && (
         <p className="mt-2 text-[15px]">
           <OutLink href={HATVP_DIRECTORY}>Annuaire des déclarations de la HATVP</OutLink>
         </p>

@@ -15,10 +15,10 @@ export default function DeclarationSection({
 }) {
   const { label, mark, openable } = sectionRow(section)
   return (
-    <li className="border-b border-line py-3.5">
+    <li className="border-b border-line pt-1 pb-3.5">
       {openable ? (
         <details className="group">
-          <summary className={`flex cursor-pointer list-none items-center justify-between gap-4 ${FOCUS}`}>
+          <summary className={`flex min-h-11 cursor-pointer list-none items-center justify-between gap-4 ${FOCUS}`}>
             <span className="font-semibold text-ink">{label}</span>
             <Icon name="down" className="size-4 text-accent transition-transform group-open:rotate-180" />
           </summary>
@@ -31,7 +31,7 @@ export default function DeclarationSection({
         </details>
       ) : (
         <>
-          <p className="flex flex-wrap items-baseline justify-between gap-x-4">
+          <p className="flex min-h-11 flex-wrap items-center justify-between gap-x-4">
             <span className="font-semibold text-ink">{label}</span>
             <span className="text-[14px] text-ink-soft">{mark}</span>
           </p>
@@ -53,11 +53,11 @@ function Notice({ text }: { text: string | null }) {
   return text ? <p className="mt-2 text-[13px] text-ink-soft">{text}</p> : null
 }
 
-/** Texte de la personne, sans correction ; seules les occultations sont nommées (RM-09). */
+/** Texte de la personne, sans correction, hors blancs de bord ; seules les occultations sont nommées (RM-09). */
 function AsDeclared({ text }: { text: string }) {
   return (
     <span className="whitespace-pre-line">
-      {splitWithheld(text).map((part, index) =>
+      {splitWithheld(text.trim()).map((part, index) =>
         part.withheld ? (
           <em key={index} className="text-ink-faint">
             {part.text}
@@ -81,8 +81,6 @@ function Entry({ entry }: { entry: DeclarationEntry }) {
     ['Nombre de parts', holding?.shares],
     ['Activité de conseil', holding?.consulting],
     ['Organisme conseillé', holding?.consulting_body],
-    ['Rémunération', remuneration?.basis],
-    ...(remuneration?.years.map(({ year, amount }): [string, string] => [year, withUnit(amount, '€')]) ?? []),
   ]
   return (
     <li className="border-t border-line py-3 text-[15px] first:border-t-0">
@@ -96,25 +94,46 @@ function Entry({ entry }: { entry: DeclarationEntry }) {
           <AsDeclared text={entry.detail} />
         </p>
       )}
-      <dl className="text-[14px] text-ink-soft">
-        {facts.map(
-          ([term, value], index) =>
-            value && (
-              <div key={index} className="flex gap-x-1.5">
-                <dt className="shrink-0 text-ink-faint">{term} :</dt>
-                <dd>
-                  <AsDeclared text={value} />
-                </dd>
-              </div>
-            ),
-        )}
-      </dl>
-      {entry.kept && <p className="text-[14px] text-ink-soft">Conservée pendant le mandat</p>}
+      <Facts items={facts} />
+      {remuneration && (
+        <div className="mt-3">
+          <p className="text-[13px] text-ink-faint">
+            Rémunération déclarée
+            {remuneration.basis && (
+              <>
+                {' · '}
+                <AsDeclared text={remuneration.basis} />
+              </>
+            )}
+          </p>
+          <Facts items={remuneration.years.map(({ year, amount }) => [year, withUnit(amount, '€')])} />
+        </div>
+      )}
+      {entry.kept && <p className="mt-2 text-[14px] text-ink-soft">Conservée pendant le mandat</p>}
       {entry.comment && (
-        <p className="text-[14px] text-ink-soft">
+        <p className="mt-2 text-[14px] text-ink-soft">
           <AsDeclared text={entry.comment} />
         </p>
       )}
     </li>
+  )
+}
+
+/** Autant de colonnes que la largeur en porte : la même entrée s'affiche en page et en tiroir. */
+function Facts({ items }: { items: [string, string | null | undefined][] }) {
+  return (
+    <dl className="mt-2 grid grid-cols-[repeat(auto-fill,minmax(6rem,1fr))] gap-x-4 gap-y-2 text-[14px] empty:hidden">
+      {items.map(
+        ([term, value], index) =>
+          value && (
+            <div key={index} className="min-w-0">
+              <dt className="text-[13px] text-ink-faint">{term}</dt>
+              <dd className="wrap-anywhere text-ink">
+                <AsDeclared text={value} />
+              </dd>
+            </div>
+          ),
+      )}
+    </dl>
   )
 }

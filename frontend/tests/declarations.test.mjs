@@ -27,9 +27,9 @@ test('declarations.should_add_the_unit_only_to_a_bare_number', () => {
 
 test('declarations.should_title_each_state_with_the_words_of_the_spec', () => {
   assert.equal(stateTitle(record('published')), 'Déclaré à la HATVP')
-  assert.equal(stateTitle(record('nothing_published')), 'Aucune déclaration d\'intérêts publiée par la HATVP à ce jour.')
+  assert.equal(stateTitle(record('nothing_published')), 'Aucune déclaration d’intérêts publiée par la HATVP à ce jour.')
   assert.equal(stateTitle(record('not_carried')), 'Déclarations non reprises par ce site')
-  assert.equal(pendingNotice(record('published', '2025-03-04')), 'Une déclaration déposée le 4 mars 2025 n\'est pas encore publiée.')
+  assert.equal(pendingNotice(record('published', '2025-03-04')), 'Une déclaration déposée le 4 mars 2025 n’est pas encore publiée.')
   assert.equal(pendingNotice(record('published')), null)
 })
 

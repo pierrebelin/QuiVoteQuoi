@@ -19,7 +19,7 @@ const WITHHELD_MARKER = '[Données non publiées]'
 
 const STATE_TITLES: Record<DeclarantRecord['state'], string> = {
   published: 'Déclaré à la HATVP',
-  nothing_published: 'Aucune déclaration d\'intérêts publiée par la HATVP à ce jour.',
+  nothing_published: 'Aucune déclaration d’intérêts publiée par la HATVP à ce jour.',
   not_carried: 'Déclarations non reprises par ce site',
 }
 
@@ -56,7 +56,7 @@ export function stateTitle(record: DeclarantRecord): string {
 
 export function pendingNotice(record: DeclarantRecord): string | null {
   if (!record.pending_since) return null
-  return `Une déclaration déposée le ${formatLongDate(record.pending_since)} n'est pas encore publiée.`
+  return `Une déclaration déposée le ${formatLongDate(record.pending_since)} n’est pas encore publiée.`
 }
 
 export function sectionRow(section: DeclarationSectionData): SectionRow {

@@ -44,6 +44,14 @@ function SourceLine() {
   )
 }
 
+/** Amène l'onglet actif dans la barre sur un écran étroit, sans faire défiler la page. */
+function revealTab(button: HTMLButtonElement | null) {
+  const list = button?.parentElement
+  if (!button || !list) return
+  const [tab, bar] = [button.getBoundingClientRect(), list.getBoundingClientRect()]
+  list.scrollLeft += tab.left + tab.width / 2 - (bar.left + bar.width / 2)
+}
+
 /**
  * Fiche d'un député de la législature, mandat en cours ou terminé (#1517).
  *
@@ -98,24 +106,27 @@ export default function DeputyDetailPage() {
       </aside>
 
       <div className="mt-8 min-w-0 lg:mt-12">
-        <div role="tablist" aria-label="Sections de la fiche" className="-mx-5 flex gap-4 overflow-x-auto sm:gap-6 border-b border-line px-5 md:mx-0 md:px-0">
-          {TABS.map((t) => {
-            const active = tab === t.value
-            return (
-              <button
-                key={t.value}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                onClick={() => selectTab(t.value)}
-                className={`-mb-px min-h-11 border-b-2 text-[15px] font-semibold transition-colors ${FOCUS} ${
-                  active ? 'border-accent text-ink' : 'border-transparent text-ink-soft hover:text-ink'
-                }`}
-              >
-                {t.label}
-              </button>
-            )
-          })}
+        <div className="-mx-5 border-b border-line md:mx-0">
+          <div role="tablist" aria-label="Sections de la fiche" className="-mb-px flex gap-4 overflow-x-auto px-5 [scrollbar-width:none] sm:gap-6 md:px-0">
+            {TABS.map((t) => {
+              const active = tab === t.value
+              return (
+                <button
+                  key={t.value}
+                  ref={active ? revealTab : undefined}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => selectTab(t.value)}
+                  className={`min-h-11 shrink-0 border-b-2 text-[15px] font-semibold transition-colors ${FOCUS} ${
+                    active ? 'border-accent text-ink' : 'border-transparent text-ink-soft hover:text-ink'
+                  }`}
+                >
+                  {t.label}
+                </button>
+              )
+            })}
+          </div>
         </div>
 
         <div role="tabpanel" className="mt-8">
