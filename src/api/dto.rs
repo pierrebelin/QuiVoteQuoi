@@ -453,6 +453,10 @@ pub struct RefreshResponse {
     /// Renseigne quand le referentiel n'a pas pu etre rafraichi: les
     /// rattachements reposent alors sur la version precedente.
     pub registry_anomaly: Option<String>,
+    pub interest_declarations: Option<InterestDeclarationsRefreshResponse>,
+    /// Renseigne quand les declarations n'ont pas pu etre rafraichies : celles
+    /// deja conservees restent en place.
+    pub interest_declarations_anomaly: Option<String>,
     pub scrutins: Option<crate::api::scrutin_dto::ScrutinsRefreshResponse>,
     /// Renseigne quand la source des scrutins n'a pas repondu: les scrutins
     /// deja stockes restent en place.
@@ -475,6 +479,58 @@ pub struct RefreshResponse {
     /// (SPEC-en-bref CU-01, CU-02). Sa défaillance est dans
     /// `text_briefs.anomaly`, jamais un échec de la route (RM-18).
     pub text_briefs: Option<TextBriefRefreshResponse>,
+}
+
+#[derive(Serialize)]
+pub struct InterestDeclarationsRefreshResponse {
+    /// Documents lus pendant cette passe.
+    pub read: usize,
+    /// Declarations dont le contenu vient de l'instantane precedent.
+    pub kept: usize,
+    /// Noms des documents illisibles.
+    pub unreadable: Vec<String>,
+    /// Declarations de la liste rattachees a personne.
+    pub unattached: Vec<UnattachedDeclarationDto>,
+}
+
+#[derive(Serialize)]
+pub struct UnattachedDeclarationDto {
+    pub first_name: String,
+    pub last_name: String,
+    /// `no_identifier` ou `unknown_person`.
+    pub reason: &'static str,
+}
+
+impl From<crate::application::use_cases::refresh_interest_declarations::InterestDeclarationsSummary>
+    for InterestDeclarationsRefreshResponse
+{
+    fn from(
+        summary: crate::application::use_cases::refresh_interest_declarations::InterestDeclarationsSummary,
+    ) -> Self {
+        use crate::domain::declaration_listing::UnattachedReason;
+
+        Self {
+            read: summary.read,
+            kept: summary.kept,
+            unreadable: summary
+                .unreadable
+                .iter()
+                .map(|document| document.as_str().to_string())
+                .collect(),
+            unattached: summary
+                .unattached
+                .into_iter()
+                .map(|unattached| UnattachedDeclarationDto {
+                    first_name: unattached.declaration.first_name().to_string(),
+                    last_name: unattached.declaration.last_name().to_string(),
+                    reason: match unattached.reason {
+                        UnattachedReason::NoIdentifier => "no_identifier",
+                        UnattachedReason::UnknownPerson => "unknown_person",
+                    },
+                })
+                .collect(),
+        }
+    }
 }
 
 #[derive(Serialize)]
@@ -531,6 +587,10 @@ impl From<crate::application::use_cases::refresh_all::RefreshOutcome> for Refres
             dossiers: DossiersRefreshResponse::from(o.dossiers),
             registry: o.registry.map(RegistryResponse::from),
             registry_anomaly: o.registry_anomaly,
+            interest_declarations: o
+                .interest_declarations
+                .map(InterestDeclarationsRefreshResponse::from),
+            interest_declarations_anomaly: o.interest_declarations_anomaly,
             scrutins: o
                 .scrutins
                 .map(crate::api::scrutin_dto::ScrutinsRefreshResponse::from),

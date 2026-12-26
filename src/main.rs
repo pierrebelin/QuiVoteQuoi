@@ -27,6 +27,10 @@ use quivotequoi::application::ports::government_decree_repository::GovernmentDec
 use quivotequoi::application::ports::government_decree_source::GovernmentDecreeSource;
 use quivotequoi::infrastructure::journal_officiel::decree_client::DilaGovernmentDecreeSource;
 use quivotequoi::infrastructure::persistence::pg_government_decree_repository::PgGovernmentDecreeRepository;
+use quivotequoi::application::ports::interest_declaration_repository::InterestDeclarationRepository;
+use quivotequoi::application::ports::interest_declaration_source::InterestDeclarationSource;
+use quivotequoi::infrastructure::hatvp::declaration_client::HatvpDeclarationClient;
+use quivotequoi::infrastructure::persistence::pg_interest_declaration_repository::PgInterestDeclarationRepository;
 use quivotequoi::application::ports::vote_explanation_repository::VoteExplanationRepository;
 use quivotequoi::infrastructure::national_assembly::sitting_record_client::SittingRecordClient;
 use quivotequoi::infrastructure::persistence::pg_vote_explanation_repository::PgVoteExplanationRepository;
@@ -129,6 +133,10 @@ async fn main() {
         Arc::new(DilaGovernmentDecreeSource::new());
     let government_decree_repository: Arc<dyn GovernmentDecreeRepository> =
         Arc::new(PgGovernmentDecreeRepository::new(db.clone()));
+    let interest_declaration_source: Arc<dyn InterestDeclarationSource> =
+        Arc::new(HatvpDeclarationClient::new());
+    let interest_declaration_repository: Arc<dyn InterestDeclarationRepository> =
+        Arc::new(PgInterestDeclarationRepository::new(db.clone()));
     let health_probe: Arc<dyn HealthProbe> = Arc::new(PgHealthProbe::new(db.clone()));
 
     let llm_provider = match LlmProvider::from_env() {
@@ -315,6 +323,8 @@ async fn main() {
         vote_explanation_repository,
         government_decree_source,
         government_decree_repository,
+        interest_declaration_source,
+        interest_declaration_repository,
         deputy_votes: Arc::new(
             quivotequoi::infrastructure::persistence::pg_deputy_vote_repository::PgDeputyVoteRepository::new(db.clone()),
         ),

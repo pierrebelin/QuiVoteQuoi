@@ -13,3 +13,11 @@ pub const CURRENT_LEGISLATURE_OPENING: chrono::NaiveDate =
         Some(date) => date,
         None => panic!("invalid legislature opening date"),
     };
+
+/// Prise de fonction des deputes elus au scrutin general (8 juillet 2024) : un
+/// depot anterieur releve d'un mandat precedent.
+pub const CURRENT_LEGISLATURE_FIRST_MANDATES: chrono::NaiveDate =
+    match chrono::NaiveDate::from_ymd_opt(2024, 7, 8) {
+        Some(date) => date,
+        None => panic!("invalid first mandates date"),
+    };

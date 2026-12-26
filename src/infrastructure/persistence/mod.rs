@@ -14,6 +14,7 @@ pub mod pg_government_decree_repository;
 pub mod pg_group_repository;
 pub mod pg_health_probe;
 pub mod pg_ingestion_journal;
+pub mod pg_interest_declaration_repository;
 pub mod pg_scrutin_repository;
 pub mod pg_text_version_repository;
 pub mod pg_theme_repository;

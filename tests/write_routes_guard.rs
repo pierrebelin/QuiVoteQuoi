@@ -48,11 +48,12 @@ use quivotequoi::AppState;
 
 const SECRET: &str = "0123456789abcdef0123456789abcdef";
 
-/// Les huit routes d'ecriture de l'API. Toute route ajoutee ici sans garde
+/// Les neuf routes d'ecriture de l'API. Toute route ajoutee ici sans garde
 /// fait echouer `every_write_route_requires_a_token`.
-const WRITE_ROUTES: [&str; 8] = [
+const WRITE_ROUTES: [&str; 9] = [
     "/api/refresh",
     "/api/registry/refresh",
+    "/api/declarations/refresh",
     "/api/scrutins/refresh",
     "/api/amendements/refresh",
     "/api/dossiers/DLR5L15N47160/save",
@@ -114,6 +115,12 @@ fn state() -> AppState {
         budget_repository: Arc::new(PgBudgetRepository::new(db.clone())),
         sitting_record_source: Arc::new(SittingRecordClient::new()),
         vote_explanation_repository: Arc::new(PgVoteExplanationRepository::new(db.clone())),
+        interest_declaration_source: Arc::new(
+            quivotequoi::infrastructure::hatvp::declaration_client::HatvpDeclarationClient::new(),
+        ),
+        interest_declaration_repository: Arc::new(
+            quivotequoi::infrastructure::persistence::pg_interest_declaration_repository::PgInterestDeclarationRepository::new(db.clone()),
+        ),
         government_decree_source: Arc::new(
             quivotequoi::infrastructure::journal_officiel::decree_client::DilaGovernmentDecreeSource::new(),
         ),
@@ -204,6 +211,28 @@ async fn todays_token_passes_the_guard() {
     let status = status_of(guarded_router(), request).await;
     assert_ne!(status, StatusCode::UNAUTHORIZED);
     assert_ne!(status, StatusCode::FORBIDDEN);
+}
+
+#[tokio::test]
+async fn refuses_the_declaration_refresh_without_the_admin_token() {
+    let status = status_of(guarded_router(), post("/api/declarations/refresh")).await;
+
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+}
+
+/// Confirmer une chute de la liste est un oui ou un non : toute autre valeur est
+/// refusee avant d'interroger la HATVP.
+#[tokio::test]
+async fn refuses_an_unreadable_shrink_confirmation() {
+    let mut request = post("/api/declarations/refresh?accepter_chute=peut-etre");
+    request
+        .headers_mut()
+        .insert("x-admin-token", token_of_today().parse().unwrap());
+
+    assert_eq!(
+        status_of(guarded_router(), request).await,
+        StatusCode::BAD_REQUEST
+    );
 }
 
 /// Sans `ADMIN_TOKEN_SECRET`, l'ecriture est fermee : 403, et aucun jeton ne

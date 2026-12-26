@@ -58,11 +58,13 @@ export function FreshnessFooterLine() {
   }
   const delayed = late.filter((source) => source.last_success_at)
   const never = late.filter((source) => !source.last_success_at)
+  // Les déclarations de la HATVP ne portent aucun vote : leur retard seul n'en cache pas.
+  const votesMissing = delayed.some((source) => source.source !== 'interest_declarations')
   const parts = [
     ...delayed.map(
       (source) => `${source.label} : dernière réussite le ${formatDateTime(source.last_success_at)}`,
     ),
-    ...(delayed.length > 0 ? ['les éléments votés depuis ne sont pas encore affichés'] : []),
+    ...(votesMissing ? ['les éléments votés depuis ne sont pas encore affichés'] : []),
     ...(never.length > 0
       ? [
           `${never.length === 1 ? 'Jamais synchronisée' : 'Jamais synchronisées'} : ${never

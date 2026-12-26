@@ -73,6 +73,8 @@ sha2 = "0.10"
 ammonia = "4"
 chrono-tz = "0.10.4"
 calamine = "0.26"
+# Liste des declarations de la HATVP : champs cites, separateur point-virgule.
+csv = "1"
 
 [dev-dependencies]
 # `oneshot` sur le routeur : les tests d'integration de l'API appellent les

@@ -8,11 +8,13 @@ pub enum IngestionSource {
     Dossiers,
     Scrutins,
     Amendments,
+    InterestDeclarations,
 }
 
 impl IngestionSource {
-    pub const ALL: [IngestionSource; 4] = [
+    pub const ALL: [IngestionSource; 5] = [
         IngestionSource::ActorRegistry,
+        IngestionSource::InterestDeclarations,
         IngestionSource::Dossiers,
         IngestionSource::Scrutins,
         IngestionSource::Amendments,
@@ -24,6 +26,7 @@ impl IngestionSource {
             IngestionSource::Dossiers => "dossiers",
             IngestionSource::Scrutins => "scrutins",
             IngestionSource::Amendments => "amendments",
+            IngestionSource::InterestDeclarations => "interest_declarations",
         }
     }
 

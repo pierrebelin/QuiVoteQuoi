@@ -30,6 +30,7 @@ fn label_of(source: IngestionSource) -> &'static str {
         IngestionSource::Dossiers => "Dossiers législatifs",
         IngestionSource::Scrutins => "Scrutins",
         IngestionSource::Amendments => "Amendements",
+        IngestionSource::InterestDeclarations => "Déclarations HATVP",
     }
 }
 
@@ -130,7 +131,19 @@ mod tests {
         ));
 
         assert!(response.stale_sources.is_empty());
-        assert_eq!(response.sources.len(), 4);
+        assert_eq!(response.sources.len(), 5);
+    }
+
+    #[test]
+    fn should_name_the_hatvp_as_a_followed_source() {
+        let response = FreshnessResponse::from(overview(vec![entry(
+            succeeded(IngestionSource::InterestDeclarations),
+            Freshness::UpToDate,
+        )]));
+
+        let dto = &response.sources[0];
+        assert_eq!(dto.source, "interest_declarations");
+        assert_eq!(dto.label, "Déclarations HATVP");
     }
 
     #[test]

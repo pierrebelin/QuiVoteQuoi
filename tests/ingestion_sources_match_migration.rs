@@ -12,8 +12,9 @@ use std::collections::BTreeSet;
 /// `ingestion_checks`, migrations lues dans l'ordre.
 ///
 /// Lecture volontairement litterale: dans le bloc `CREATE TABLE
-/// ingestion_checks`, la ligne contenant `source IN` ouvre la liste, tout ce
-/// qui est entre apostrophes est un code, jusqu'a la ligne qui contient `')`.
+/// ingestion_checks` ou `ALTER TABLE ingestion_checks`, la ligne contenant
+/// `source IN` ouvre la liste, qui remplace la precedente; tout ce qui est entre
+/// apostrophes est un code, jusqu'a la ligne qui contient `')`.
 fn codes_held_by_check_constraint() -> BTreeSet<String> {
     let mut codes = BTreeSet::new();
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("migrations");
@@ -29,13 +30,16 @@ fn codes_held_by_check_constraint() -> BTreeSet<String> {
         let mut collecting = false;
         for line in sql.lines() {
             let trimmed = line.trim();
-            if trimmed.starts_with("CREATE TABLE") && trimmed.contains("ingestion_checks") {
+            if (trimmed.starts_with("CREATE TABLE") || trimmed.starts_with("ALTER TABLE"))
+                && trimmed.contains("ingestion_checks")
+            {
                 in_table = true;
             }
             if !in_table {
                 continue;
             }
             if trimmed.contains("source IN") {
+                codes.clear();
                 collecting = true;
             }
             if collecting {

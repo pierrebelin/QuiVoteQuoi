@@ -12,7 +12,7 @@ pub struct SourceFreshness {
     pub freshness: Freshness,
 }
 
-/// Les quatre sources dans un ordre fixe, et la date du dernier scrutin donnee a part.
+/// Les sources suivies dans un ordre fixe, et la date du dernier scrutin donnee a part.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FreshnessOverview {
     pub sources: Vec<SourceFreshness>,
@@ -93,6 +93,7 @@ mod tests {
             succeeded_at(IngestionSource::Scrutins, 10),
             succeeded_at(IngestionSource::ActorRegistry, 18),
             succeeded_at(IngestionSource::Dossiers, 19),
+            succeeded_at(IngestionSource::InterestDeclarations, 19),
         ]);
 
         let overview = DescribeFreshness::new(&journal, &scrutins_with(None))
@@ -107,6 +108,7 @@ mod tests {
         assert_eq!(
             states,
             vec![
+                Freshness::UpToDate,
                 Freshness::UpToDate,
                 Freshness::UpToDate,
                 Freshness::Late,
@@ -127,14 +129,38 @@ mod tests {
             .await
             .unwrap();
 
-        assert_eq!(overview.sources.len(), 4);
+        assert_eq!(overview.sources.len(), 5);
         assert_eq!(
-            overview.sources[1].history,
+            overview.sources[2].history,
             SourceHistory::never(IngestionSource::Dossiers)
         );
-        assert_eq!(overview.sources[1].freshness, Freshness::NeverSynchronised);
-        assert_eq!(overview.sources[3].freshness, Freshness::NeverSynchronised);
+        assert_eq!(overview.sources[2].freshness, Freshness::NeverSynchronised);
+        assert_eq!(overview.sources[4].freshness, Freshness::NeverSynchronised);
         assert_eq!(overview.sources[0].freshness, Freshness::UpToDate);
+    }
+
+    #[tokio::test]
+    async fn should_follow_the_hatvp_right_after_the_registry() {
+        let journal = InMemoryIngestionJournal::default();
+
+        let overview = DescribeFreshness::new(&journal, &scrutins_with(None))
+            .execute(now())
+            .await
+            .unwrap();
+
+        let first: Vec<IngestionSource> = overview
+            .sources
+            .iter()
+            .take(2)
+            .map(|s| s.history.source())
+            .collect();
+        assert_eq!(
+            first,
+            vec![
+                IngestionSource::ActorRegistry,
+                IngestionSource::InterestDeclarations
+            ]
+        );
     }
 
     #[tokio::test]
@@ -150,7 +176,7 @@ mod tests {
             .await
             .unwrap();
 
-        assert_eq!(overview.sources[2].freshness, Freshness::Late);
+        assert_eq!(overview.sources[3].freshness, Freshness::Late);
         assert_eq!(overview.last_scrutin_date, last);
     }
 
@@ -163,7 +189,7 @@ mod tests {
             .await
             .unwrap();
 
-        assert_eq!(overview.sources.len(), 4);
+        assert_eq!(overview.sources.len(), 5);
         assert_eq!(overview.last_scrutin_date, None);
     }
 }

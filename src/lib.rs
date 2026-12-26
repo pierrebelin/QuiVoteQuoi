@@ -73,4 +73,8 @@ pub struct AppState {
         Arc<dyn application::ports::government_decree_source::GovernmentDecreeSource>,
     pub government_decree_repository:
         Arc<dyn application::ports::government_decree_repository::GovernmentDecreeRepository>,
+    pub interest_declaration_source:
+        Arc<dyn application::ports::interest_declaration_source::InterestDeclarationSource>,
+    pub interest_declaration_repository:
+        Arc<dyn application::ports::interest_declaration_repository::InterestDeclarationRepository>,
 }

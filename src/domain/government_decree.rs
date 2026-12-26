@@ -273,6 +273,12 @@ pub(super) fn is_same_person(journal_name: &str, first_name: &str, last_name: &s
     names(&comparable(journal_name), first_name, last_name)
 }
 
+/// `name` est le nom complet de la personne, ni plus ni moins : un nom contenu
+/// dans un texte ne suffit pas.
+pub(super) fn is_same_full_name(name: &str, first_name: &str, last_name: &str) -> bool {
+    person_forms(first_name, last_name).contains(&comparable(name))
+}
+
 /// Prenom et nom complets, sur des mots entiers.
 fn names(comparable_article: &str, first_name: &str, last_name: &str) -> bool {
     person_forms(first_name, last_name)

@@ -7,8 +7,8 @@ use crate::config;
 use crate::AppState;
 
 use super::handlers::{
-    amendment_handlers, budget_handlers, candidate_handlers, deputy_handlers, dossier_handlers, final_vote_handlers,
-    government_handlers, group_handlers,
+    amendment_handlers, budget_handlers, candidate_handlers, declaration_handlers, deputy_handlers,
+    dossier_handlers, final_vote_handlers, government_handlers, group_handlers,
     guide_handlers, health_handlers, reel_handlers, scrutin_handlers, theme_handlers,
     week_handlers,
 };
@@ -175,6 +175,10 @@ fn write_routes(guard: AdminGuard) -> Router<AppState> {
         .route(
             "/api/registry/refresh",
             post(dossier_handlers::refresh_actor_registry),
+        )
+        .route(
+            "/api/declarations/refresh",
+            post(declaration_handlers::refresh_interest_declarations),
         )
         // `route_layer` et non `layer` : une methode inconnue sur un chemin
         // connu doit rendre 405, sans passer par la garde.

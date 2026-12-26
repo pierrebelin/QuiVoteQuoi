@@ -72,3 +72,6 @@ pub mod decision_vote_fakes;
 #[cfg(test)]
 pub mod government_decree_fakes;
 pub mod refresh_vote_explanations;
+pub mod refresh_interest_declarations;
+#[cfg(test)]
+pub mod interest_declaration_fakes;

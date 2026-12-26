@@ -1,4 +1,4 @@
-use chrono::NaiveDate;
+use chrono::{NaiveDate, Utc};
 
 use crate::application::ports::actor_repository::{ActorRepository, RegistrySummary};
 use crate::application::ports::actor_source::ActorSource;
@@ -7,7 +7,10 @@ use crate::application::ports::amendment_repository::AmendmentRepository;
 use crate::application::ports::amendment_source::AmendmentSource;
 use crate::application::ports::assembly_source::AssemblySource;
 use crate::application::ports::decision_vote_repository::DecisionVoteRepository;
+use crate::application::ports::deputy_profile_repository::DeputyProfileRepository;
 use crate::application::ports::dossier_repository::DossierRepository;
+use crate::application::ports::interest_declaration_repository::InterestDeclarationRepository;
+use crate::application::ports::interest_declaration_source::InterestDeclarationSource;
 use crate::application::ports::government_decree_repository::GovernmentDecreeRepository;
 use crate::application::ports::government_decree_source::GovernmentDecreeSource;
 use crate::application::ports::scrutin_repository::ScrutinRepository;
@@ -27,6 +30,9 @@ use super::refresh_actor_registry::RefreshActorRegistry;
 use super::refresh_amendments::{AmendmentsSummary, RefreshAmendments};
 use super::refresh_dossiers::{DossiersSummary, RefreshDossiers, RefreshError, RefreshScope};
 use super::refresh_government_decrees::{GovernmentDecreesSummary, RefreshGovernmentDecrees};
+use super::refresh_interest_declarations::{
+    InterestDeclarationsSummary, RefreshInterestDeclarations, RefreshInterestDeclarationsCommand,
+};
 use super::refresh_scrutins::{RefreshScrutins, ScrutinsSummary};
 use super::refresh_vote_explanations::{ExplanationsSummary, RefreshVoteExplanations};
 
@@ -36,6 +42,8 @@ pub struct RefreshOutcome {
     /// Anomalie signalee plutot que silencieuse: le referentiel n'a pas pu etre
     /// rafraichi, les rattachements reposent sur la version precedente.
     pub registry_anomaly: Option<String>,
+    pub interest_declarations: Option<InterestDeclarationsSummary>,
+    pub interest_declarations_anomaly: Option<String>,
     pub dossiers: DossiersSummary,
     pub scrutins: Option<ScrutinsSummary>,
     /// Idem cote scrutins: source indisponible, les scrutins deja stockes
@@ -77,6 +85,9 @@ pub struct RefreshAllConfig<'a> {
     pub vote_explanation_repository: &'a dyn VoteExplanationRepository,
     pub government_decree_source: &'a dyn GovernmentDecreeSource,
     pub government_decree_repository: &'a dyn GovernmentDecreeRepository,
+    pub interest_declaration_source: &'a dyn InterestDeclarationSource,
+    pub interest_declaration_repository: &'a dyn InterestDeclarationRepository,
+    pub deputy_profiles: &'a dyn DeputyProfileRepository,
     pub theme_repository: &'a dyn ThemeRepository,
     pub theme_classifier: &'a dyn ThemeClassifier,
     /// Objets soumis au rattachement par passe. Plafond, pas objectif: le
@@ -115,6 +126,9 @@ pub struct RefreshAll<'a> {
     vote_explanation_repository: &'a dyn VoteExplanationRepository,
     government_decree_source: &'a dyn GovernmentDecreeSource,
     government_decree_repository: &'a dyn GovernmentDecreeRepository,
+    interest_declaration_source: &'a dyn InterestDeclarationSource,
+    interest_declaration_repository: &'a dyn InterestDeclarationRepository,
+    deputy_profiles: &'a dyn DeputyProfileRepository,
     theme_repository: &'a dyn ThemeRepository,
     theme_classifier: &'a dyn ThemeClassifier,
     /// Objets soumis au rattachement par passe. Plafond, pas objectif: le
@@ -142,6 +156,9 @@ impl<'a> RefreshAll<'a> {
             vote_explanation_repository,
             government_decree_source,
             government_decree_repository,
+            interest_declaration_source,
+            interest_declaration_repository,
+            deputy_profiles,
             theme_repository,
             theme_classifier,
             theme_batch,
@@ -163,6 +180,9 @@ impl<'a> RefreshAll<'a> {
             vote_explanation_repository,
             government_decree_source,
             government_decree_repository,
+            interest_declaration_source,
+            interest_declaration_repository,
+            deputy_profiles,
             theme_repository,
             theme_classifier,
             theme_batch,
@@ -197,6 +217,28 @@ impl<'a> RefreshAll<'a> {
                 (None, Some(e.to_string()))
             }
         };
+
+        // Les declarations ne dependent que du referentiel : elles passent avant
+        // les dossiers, dont l'echec arrete le rafraichissement.
+        let (interest_declarations, interest_declarations_anomaly) =
+            match RefreshInterestDeclarations::new(
+                self.interest_declaration_source,
+                self.interest_declaration_repository,
+                self.deputy_profiles,
+                self.journaling,
+            )
+            .execute(RefreshInterestDeclarationsCommand {
+                now: Utc::now(),
+                accept_shrink: false,
+            })
+            .await
+            {
+                Ok(summary) => (Some(summary), None),
+                Err(e) => {
+                    tracing::warn!("Interest declarations refresh failed, keeping the stored ones: {e}");
+                    (None, Some(e.to_string()))
+                }
+            };
 
         let dossiers = RefreshDossiers::new(
             self.assembly_source,
@@ -334,6 +376,8 @@ impl<'a> RefreshAll<'a> {
         Ok(RefreshOutcome {
             registry,
             registry_anomaly,
+            interest_declarations,
+            interest_declarations_anomaly,
             dossiers,
             scrutins,
             scrutins_anomaly,
@@ -376,6 +420,13 @@ mod tests {
         RepositoryError as ScrutinRepositoryError, ScrutinFilter, ScrutinPage, ScrutinSummary,
     };
     use crate::application::ports::scrutin_source::SourceError as ScrutinSourceError;
+    use crate::application::ports::interest_declaration_source::SourceError as DeclarationSourceError;
+    use crate::application::use_cases::fakes::deputy_profile_repository::InMemoryDeputyProfileRepository;
+    use crate::application::use_cases::interest_declaration_fakes::{
+        FakeInterestDeclarationSource, InMemoryInterestDeclarations,
+    };
+    use crate::domain::declaration_listing::{DocumentName, ListedDeclaration};
+    use crate::domain::interest_declaration::RawDeclaration;
     use crate::application::ports::theme_repository::ScrutinSubject;
     use crate::application::ports::amendment_citation_repository::CitingScrutin;
     use crate::application::use_cases::citation_fakes::InMemoryCitationRepository;
@@ -673,6 +724,9 @@ mod tests {
                 vote_explanation_repository: &InMemoryVoteExplanations::default(),
                 government_decree_source: &FakeGovernmentDecreeSource::default(),
                 government_decree_repository: &InMemoryGovernmentDecrees::default(),
+                interest_declaration_source: &FakeInterestDeclarationSource::default(),
+                interest_declaration_repository: &InMemoryInterestDeclarations::default(),
+                deputy_profiles: &InMemoryDeputyProfileRepository::default(),
                 theme_repository: $theme_repository,
                 theme_classifier: $theme_classifier,
                 theme_batch: 50,
@@ -1043,6 +1097,25 @@ mod tests {
             available: true,
             order: Mutex::new(vec![]),
         };
+        journaled_refresh_with(
+            &actor_source,
+            &FakeInterestDeclarationSource::default(),
+            assembly_source,
+            scrutin_available,
+            amendment_source,
+            journal,
+        )
+        .await
+    }
+
+    async fn journaled_refresh_with(
+        actor_source: &RecordingActorSource,
+        declaration_source: &dyn InterestDeclarationSource,
+        assembly_source: &dyn AssemblySource,
+        scrutin_available: bool,
+        amendment_source: &dyn AmendmentSource,
+        journal: &InMemoryIngestionJournal,
+    ) -> Result<RefreshOutcome, RefreshError> {
         let actor_repository = InMemoryActorRepository::with_deputy_changing_group();
         let dossier_repository = InMemoryDossierRepository::new();
         let scrutin_source = FakeScrutinSource {
@@ -1060,7 +1133,7 @@ mod tests {
         let attempted_at = Utc.with_ymd_and_hms(2026, 8, 9, 6, 0, 0).unwrap();
 
         RefreshAll::new(RefreshAllConfig {
-            actor_source: &actor_source,
+            actor_source,
             actor_repository: &actor_repository,
             assembly_source,
             dossier_repository: &dossier_repository,
@@ -1074,6 +1147,9 @@ mod tests {
             vote_explanation_repository: &InMemoryVoteExplanations::default(),
             government_decree_source: &FakeGovernmentDecreeSource::default(),
             government_decree_repository: &InMemoryGovernmentDecrees::default(),
+            interest_declaration_source: declaration_source,
+            interest_declaration_repository: &InMemoryInterestDeclarations::default(),
+            deputy_profiles: &InMemoryDeputyProfileRepository::default(),
             theme_repository: &theme_repository,
             theme_classifier: &theme_classifier,
             theme_batch: 50,
@@ -1098,7 +1174,16 @@ mod tests {
                 .unwrap();
 
         let checks = journal.recorded();
-        assert_eq!(sources_of(&journal), IngestionSource::ALL.to_vec());
+        assert_eq!(
+            sources_of(&journal),
+            vec![
+                IngestionSource::ActorRegistry,
+                IngestionSource::InterestDeclarations,
+                IngestionSource::Dossiers,
+                IngestionSource::Scrutins,
+                IngestionSource::Amendments,
+            ]
+        );
         assert!(checks
             .iter()
             .all(|c| matches!(c.outcome(), CheckOutcome::Succeeded { .. })));
@@ -1117,7 +1202,7 @@ mod tests {
                 .unwrap();
 
         assert_eq!(sources_of(&journal), IngestionSource::ALL.to_vec());
-        let scrutins = &journal.recorded()[2];
+        let scrutins = &journal.recorded()[3];
         assert_eq!(scrutins.source(), IngestionSource::Scrutins);
         assert!(matches!(
             scrutins.outcome(),
@@ -1142,10 +1227,14 @@ mod tests {
         assert!(result.is_err());
         assert_eq!(
             sources_of(&journal),
-            vec![IngestionSource::ActorRegistry, IngestionSource::Dossiers]
+            vec![
+                IngestionSource::ActorRegistry,
+                IngestionSource::InterestDeclarations,
+                IngestionSource::Dossiers
+            ]
         );
         assert!(matches!(
-            journal.recorded()[1].outcome(),
+            journal.recorded()[2].outcome(),
             CheckOutcome::Failed { reason } if reason.contains("assembly unavailable")
         ));
     }
@@ -1162,7 +1251,129 @@ mod tests {
         assert!(outcome.extraction.is_some());
         assert!(outcome.themes.is_some());
         assert!(outcome.citations.is_some());
-        assert_eq!(journal.recorded().len(), IngestionSource::ALL.len());
+        assert_eq!(journal.recorded().len(), 5);
         assert_eq!(sources_of(&journal), IngestionSource::ALL.to_vec());
+    }
+
+    // Local: inscrit son passage dans la meme liste que le referentiel, pour
+    // observer leur ordre.
+    struct OrderedDeclarationSource<'a> {
+        order: &'a Mutex<Vec<&'static str>>,
+    }
+
+    #[async_trait]
+    impl InterestDeclarationSource for OrderedDeclarationSource<'_> {
+        async fn list_declarations(
+            &self,
+        ) -> Result<Vec<ListedDeclaration>, DeclarationSourceError> {
+            self.order.lock().unwrap().push("declarations");
+            Ok(vec![])
+        }
+
+        async fn fetch_declarations(
+            &self,
+            _documents: &[DocumentName],
+        ) -> Vec<(DocumentName, Result<RawDeclaration, DeclarationSourceError>)> {
+            vec![]
+        }
+    }
+
+    // [RM HATVP/RM-06]
+    #[tokio::test]
+    async fn should_refresh_interest_declarations_after_the_registry() {
+        let actor_source = RecordingActorSource {
+            available: true,
+            order: Mutex::new(vec![]),
+        };
+        let declaration_source = OrderedDeclarationSource {
+            order: &actor_source.order,
+        };
+
+        let outcome = journaled_refresh_with(
+            &actor_source,
+            &declaration_source,
+            &one_dossier_source(),
+            true,
+            &EmptyAmendmentSource,
+            &InMemoryIngestionJournal::default(),
+        )
+        .await
+        .unwrap();
+
+        assert_eq!(
+            *actor_source.order.lock().unwrap(),
+            vec!["registry", "declarations"]
+        );
+        assert!(outcome.interest_declarations.is_some());
+        assert!(outcome.interest_declarations_anomaly.is_none());
+    }
+
+    // [RM HATVP/RM-06]
+    #[tokio::test]
+    async fn should_refresh_interest_declarations_even_when_the_dossier_source_fails() {
+        let actor_source = RecordingActorSource {
+            available: true,
+            order: Mutex::new(vec![]),
+        };
+        let declaration_source = OrderedDeclarationSource {
+            order: &actor_source.order,
+        };
+
+        let result = journaled_refresh_with(
+            &actor_source,
+            &declaration_source,
+            &FakeAssemblySource::down("assembly unavailable"),
+            true,
+            &EmptyAmendmentSource,
+            &InMemoryIngestionJournal::default(),
+        )
+        .await;
+
+        assert!(result.is_err());
+        assert_eq!(
+            *actor_source.order.lock().unwrap(),
+            vec!["registry", "declarations"]
+        );
+    }
+
+    // [RM HATVP/RM-06]
+    #[tokio::test]
+    async fn should_keep_the_refresh_going_when_the_declaration_source_is_down() {
+        let journal = InMemoryIngestionJournal::default();
+        let actor_source = RecordingActorSource {
+            available: true,
+            order: Mutex::new(vec![]),
+        };
+        let declaration_source = FakeInterestDeclarationSource {
+            unavailable: true,
+            ..FakeInterestDeclarationSource::default()
+        };
+
+        let outcome = journaled_refresh_with(
+            &actor_source,
+            &declaration_source,
+            &one_dossier_source(),
+            true,
+            &EmptyAmendmentSource,
+            &journal,
+        )
+        .await
+        .unwrap();
+
+        assert!(outcome.interest_declarations.is_none());
+        assert!(outcome
+            .interest_declarations_anomaly
+            .expect("anomalie signalee")
+            .contains("listing unavailable"));
+        assert_eq!(outcome.dossiers.written, 1);
+        assert!(outcome.scrutins.is_some());
+        assert!(outcome.amendments.is_some());
+        assert!(journal.recorded().iter().any(|check| {
+            check.source() == IngestionSource::InterestDeclarations
+                && matches!(
+                    check.outcome(),
+                    CheckOutcome::Failed { reason } if reason.contains("listing unavailable")
+                )
+        }));
     }
 }

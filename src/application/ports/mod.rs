@@ -22,6 +22,8 @@ pub mod government_decree_source;
 pub mod group_repository;
 pub mod health_probe;
 pub mod ingestion_journal;
+pub mod interest_declaration_repository;
+pub mod interest_declaration_source;
 pub mod legal_text_source;
 pub mod scrutin_repository;
 pub mod scrutin_source;

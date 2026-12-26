@@ -22,7 +22,7 @@ pub async fn get_dataset(State(state): State<AppState>) -> Result<Json<DatasetRe
     Ok(Json(DatasetResponse::from(overview)))
 }
 
-/// Fraicheur des quatre sources (RM-F6, RM-F7). L'horloge est lue ici pour que
+/// Fraicheur des sources suivies (RM-F6, RM-F7). L'horloge est lue ici pour que
 /// le use case reste rejouable a l'identique.
 pub async fn get_freshness(
     State(state): State<AppState>,
