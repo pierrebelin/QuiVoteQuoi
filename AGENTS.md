@@ -422,6 +422,10 @@ API officielle : textes promulgués, droit en vigueur, Journal officiel. Auth OA
 
 Archives quotidiennes de la DILA, sans identifiant. Décrets relatifs au Gouvernement (nominations, compositions, démissions, attributions), rattachés aux mandats par date de parution et nom complet.
 
+### HATVP — `hatvp.fr`
+
+Déclarations d'intérêts des députés et des membres du Gouvernement, sous Licence Ouverte, reprises mot pour mot avec leur date de dépôt et leur lien. Les noms des collaborateurs ne sont pas repris ; aucune déclaration de patrimoine d'un député n'est demandée.
+
 ### Couches tierces (vérifier la pérennité avant d'en dépendre)
 
 - **CIVIX** : agrège scrutins, votes individuels, groupes, dossiers, sans interprétation.

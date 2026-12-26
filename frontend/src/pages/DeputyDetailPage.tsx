@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useParams, useSearchParams } from 'react-router'
+import Declarations from '../components/declarations/Declarations'
 import DeputyInitiatives from '../components/deputies/DeputyInitiatives'
 import DeputyVotes from '../components/deputies/DeputyVotes'
 import { Dot, MandateDot, OutLink } from '../components/deputies/shared'
@@ -19,11 +20,12 @@ import {
 import { fetchJson } from '../lib/fetchJson'
 import type { DeputyMandateDto, DeputyProfileResponse, GroupMembershipDto } from '../types/deputies'
 
-type Tab = 'votes' | 'initiatives' | 'parcours'
+type Tab = 'votes' | 'initiatives' | 'parcours' | 'declarations'
 const TABS: { value: Tab; label: string }[] = [
   { value: 'votes', label: 'Votes' },
   { value: 'initiatives', label: 'Initiatives' },
   { value: 'parcours', label: 'Parcours' },
+  { value: 'declarations', label: 'Déclarations' },
 ]
 
 /** Date de la dernière synchronisation réussie du registre des députés. */
@@ -45,7 +47,7 @@ function SourceLine() {
 /**
  * Fiche d'un député de la législature, mandat en cours ou terminé (#1517).
  *
- * Trois onglets sous l'en-tête : Votes, Initiatives, Parcours. À partir de
+ * Quatre onglets sous l'en-tête : Votes, Initiatives, Parcours, Déclarations. À partir de
  * 1024 px, l'identité et les groupes datés passent dans une colonne collante.
  * Nombres bruts seulement : aucun taux, aucun rang, aucun adjectif, ni âge ni
  * date de naissance (README.md §6).
@@ -96,7 +98,7 @@ export default function DeputyDetailPage() {
       </aside>
 
       <div className="mt-8 min-w-0 lg:mt-12">
-        <div role="tablist" aria-label="Sections de la fiche" className="-mx-5 flex gap-6 border-b border-line px-5 md:mx-0 md:px-0">
+        <div role="tablist" aria-label="Sections de la fiche" className="-mx-5 flex gap-4 overflow-x-auto sm:gap-6 border-b border-line px-5 md:mx-0 md:px-0">
           {TABS.map((t) => {
             const active = tab === t.value
             return (
@@ -119,6 +121,7 @@ export default function DeputyDetailPage() {
         <div role="tabpanel" className="mt-8">
           {tab === 'votes' && <DeputyVotes uid={uid} name={p.full_name} memberships={memberships} />}
           {tab === 'initiatives' && <DeputyInitiatives uid={uid} />}
+          {tab === 'declarations' && <Declarations uid={uid} capacity="deputy" />}
           {tab === 'parcours' && (
             <>
               <div className="lg:hidden">
@@ -347,7 +350,7 @@ const LIMITS = [
   'Le groupe affiché est celui du député à la date de chaque vote, de chaque amendement et de chaque explication : un changement de groupe ne réécrit pas le passé.',
   'Les votes à main levée ne sont pas publiés par l’Assemblée : ils sont absents de ces chiffres, comme du reste du site.',
   'Les fonctions reprises sont celles du Bureau, des commissions permanentes et de la présidence de groupe.',
-  'Les déclarations d’intérêts de la HATVP ne sont pas reprises par ce site.',
+  'La déclaration de situation patrimoniale des députés n’est consultable qu’en préfecture.',
   'Aucun taux, aucun classement, aucune note : les nombres affichés sont des décomptes bruts.',
 ]
 
@@ -366,6 +369,9 @@ function Sources({ profile }: { profile: DeputyProfileResponse }) {
       <p className="mt-2 text-[15px] leading-relaxed text-ink">
         Assemblée nationale : fiche du député, scrutins publics, amendements, comptes rendus de séance.
         {sync && <> Dernière synchronisation du registre des députés et des groupes : {sync}.</>}
+      </p>
+      <p className="mt-2 text-[15px] leading-relaxed text-ink">
+        Haute Autorité pour la transparence de la vie publique : déclarations d’intérêts (Licence Ouverte).
       </p>
       {profile.official_url && (
         <p className="mt-4 text-[15px]">

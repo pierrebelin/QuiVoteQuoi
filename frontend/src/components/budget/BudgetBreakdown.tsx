@@ -5,7 +5,7 @@ import {
   amountParts,
   barWidth,
   formatAmount,
-  formatLawDate,
+  formatLongDate,
   formatMissionShare,
   formatProgrammeShare,
 } from '../../lib/budgetFormat'
@@ -219,7 +219,7 @@ export function BudgetBreakdown({
         )}
         <p className="border-t border-line pt-3 text-[13px] leading-[18px] text-ink-faint">
           {missions.length} missions · {programmeCount} programmes · article {law.credits_article}{' '}
-          de la loi n° {law.number} du {formatLawDate(law.date)}
+          de la loi n° {law.number} du {formatLongDate(law.date)}
         </p>
       </div>
     </section>

@@ -1,10 +1,12 @@
-use axum::extract::{Query, State};
+use axum::extract::{Path, Query, State};
 use axum::Json;
 use chrono::Utc;
 use serde::Deserialize;
 
+use crate::api::declaration_dto::DeclarationsResponse;
 use crate::api::dto::InterestDeclarationsRefreshResponse;
 use crate::api::error::ApiError;
+use crate::application::use_cases::get_actor_declarations::GetActorDeclarations;
 use crate::application::use_cases::journaling::Journaling;
 use crate::application::use_cases::refresh_interest_declarations::{
     RefreshInterestDeclarations, RefreshInterestDeclarationsCommand,
@@ -16,6 +18,18 @@ pub struct RefreshInterestDeclarationsQuery {
     /// Confirme une chute réelle de la liste publiée par la HATVP.
     #[serde(default)]
     accepter_chute: bool,
+}
+
+pub async fn get_actor_declarations(
+    State(state): State<AppState>,
+    Path(uid): Path<String>,
+) -> Result<Json<DeclarationsResponse>, ApiError> {
+    let records = GetActorDeclarations::new(state.interest_declaration_repository.as_ref())
+        .execute(&uid)
+        .await
+        .map_err(ApiError::internal)?;
+
+    Ok(Json(DeclarationsResponse::from(records)))
 }
 
 pub async fn refresh_interest_declarations(

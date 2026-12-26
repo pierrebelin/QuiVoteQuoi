@@ -16,6 +16,7 @@ pub mod extract_debated_texts;
 #[cfg(test)]
 pub(crate) mod fakes;
 pub mod fetch_recent_dossiers;
+pub mod get_actor_declarations;
 pub mod get_budget_exercise;
 pub mod get_deputy_participation;
 pub mod get_dossier_brief;

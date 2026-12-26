@@ -59,7 +59,7 @@ export function barWidth(euros: number, largest: number): string {
 }
 
 /** `2026-02-19` → « 19 février 2026 », « 1er » pour le premier du mois. */
-export function formatLawDate(iso: string): string {
+export function formatLongDate(iso: string): string {
   const [year, month, day] = iso.split('-').map(Number)
   const date = new Date(year, month - 1, day)
   const monthYear = date.toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' })

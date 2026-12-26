@@ -60,6 +60,10 @@ fn read_routes() -> Router<AppState> {
             "/api/deputes/{uid}/explications",
             get(deputy_handlers::list_deputy_explanations),
         )
+        .route(
+            "/api/acteurs/{uid}/declarations",
+            get(declaration_handlers::get_actor_declarations),
+        )
         // Composition datée des gouvernements de la législature (#1520).
         .route(
             "/api/gouvernement",

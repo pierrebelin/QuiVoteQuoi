@@ -825,6 +825,12 @@ export const SECTIONS: Section[] = [
           },
           {
             kind: 'source',
+            libelle: 'Haute Autorité pour la transparence de la vie publique (HATVP)',
+            lien: 'https://www.hatvp.fr/consulter-les-declarations/',
+            precision: 'Déclarations d’intérêts des députés. Licence Ouverte.',
+          },
+          {
+            kind: 'source',
             libelle: 'Règlement de l’Assemblée nationale',
             lien: 'https://www.assemblee-nationale.fr/connaissance/reglement.asp',
             precision:

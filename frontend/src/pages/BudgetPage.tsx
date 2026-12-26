@@ -3,7 +3,7 @@ import { Link, useParams, useSearchParams } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
 import { fetchJson } from '../lib/fetchJson'
 import { useMediaQuery } from '../lib/useMediaQuery'
-import { formatLawDate, missionSubtitle } from '../lib/budgetFormat'
+import { formatLongDate, missionSubtitle } from '../lib/budgetFormat'
 import type { BudgetExerciseDto, BudgetMissionDto } from '../types/budget'
 import { BottomSheet } from '../components/BottomSheet'
 import { ErrorPanel, Loading } from '../components/ui'
@@ -57,7 +57,7 @@ function BudgetView({ exercise }: { exercise: BudgetExerciseDto }) {
   }
   const isSelected = (mission: BudgetMissionDto) => wide && panelMission?.name === mission.name
 
-  const lawDate = formatLawDate(exercise.law.date)
+  const lawDate = formatLongDate(exercise.law.date)
 
   return (
     <div className="flex flex-col gap-4 md:gap-6">
@@ -212,7 +212,7 @@ function BudgetView({ exercise }: { exercise: BudgetExerciseDto }) {
         <a href={exercise.source.url} target="_blank" rel="noreferrer" className="link">
           {exercise.source.title}
         </a>
-        {' '}» publié le {formatLawDate(exercise.source.published_on)} sur budget.gouv.fr.
+        {' '}» publié le {formatLongDate(exercise.source.published_on)} sur budget.gouv.fr.
       </p>
 
       {!wide && grossOpen && (
