@@ -225,6 +225,7 @@ impl<'a> RefreshAll<'a> {
                 self.interest_declaration_source,
                 self.interest_declaration_repository,
                 self.deputy_profiles,
+                self.actor_repository,
                 self.journaling,
             )
             .execute(RefreshInterestDeclarationsCommand {

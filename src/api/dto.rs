@@ -497,7 +497,7 @@ pub struct InterestDeclarationsRefreshResponse {
 pub struct UnattachedDeclarationDto {
     pub first_name: String,
     pub last_name: String,
-    /// `no_identifier` ou `unknown_person`.
+    /// `no_identifier`, `unknown_person`, `shared_name` ou `before_appointment`.
     pub reason: &'static str,
 }
 
@@ -526,6 +526,8 @@ impl From<crate::application::use_cases::refresh_interest_declarations::Interest
                     reason: match unattached.reason {
                         UnattachedReason::NoIdentifier => "no_identifier",
                         UnattachedReason::UnknownPerson => "unknown_person",
+                        UnattachedReason::SharedName => "shared_name",
+                        UnattachedReason::BeforeAppointment => "before_appointment",
                     },
                 })
                 .collect(),

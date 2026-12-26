@@ -12,7 +12,8 @@ use crate::domain::declaration_listing::{ListedDeclaration, NewListedDeclaration
 const SEPARATOR: u8 = b';';
 const END_MARKER: &str = "\u{1}";
 
-/// Declarations d'interets des deputes, dans l'ordre de la liste.
+/// Declarations des deputes et des membres du Gouvernement, dans l'ordre de la
+/// liste.
 pub fn parse_listing(csv: &str) -> Result<Vec<ListedDeclaration>, SourceError> {
     let mut records = records(csv.trim_start_matches('\u{feff}'))?.into_iter();
     let columns = Columns::read(&records.next().unwrap_or_default())?;

@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router'
 import { BottomSheet } from '../BottomSheet'
+import Declarations from '../declarations/Declarations'
 import DecreeLink from './DecreeLink'
 import { Dot, OutLink } from '../deputies/shared'
 import { fetchJson } from '../../lib/fetchJson'
@@ -23,9 +24,10 @@ function Heading({ children }: { children: ReactNode }) {
 /**
  * Fiche d'un membre du Gouvernement, en tiroir sur la page Gouvernement
  * (#1521) : fonction en cours ou dernière, fonctions depuis juillet 2024
- * groupées par portefeuille, titulaires avant et après, puis le mandat de
- * député s'il a siégé. Tout vient des données déjà chargées par la page, sauf
- * le mandat de député, lu sur la fiche du député quand le référentiel le connaît.
+ * groupées par portefeuille, titulaires avant et après, le mandat de député
+ * s'il a siégé, puis les déclarations à la HATVP. Tout vient des données déjà
+ * chargées par la page, sauf le mandat de député, lu sur la fiche du député
+ * quand le référentiel le connaît, et les déclarations, lues par leur section.
  */
 export default function GovernmentMemberSheet({
   governments,
@@ -152,6 +154,11 @@ export default function GovernmentMemberSheet({
             </section>
 
             <Assembly actorUid={actorUid} known={latest.member.official_url != null} />
+
+            <section className="flex flex-col gap-3">
+              <Heading>Déclaré à la HATVP</Heading>
+              <Declarations key={actorUid} uid={actorUid} capacity="government_member" titled />
+            </section>
 
             <section className="flex flex-col gap-2 rounded-2xl bg-surface p-4 text-sm text-ink-soft">
               <Heading>Sources et limites</Heading>

@@ -12,6 +12,8 @@ export interface SectionRow {
   openable: boolean
 }
 
+export const HATVP_DIRECTORY = 'https://www.hatvp.fr/consulter-les-declarations/'
+
 /** Mention que la HATVP écrit à la place d'une donnée qu'elle occulte. */
 const WITHHELD_MARKER = '[Données non publiées]'
 
@@ -60,6 +62,20 @@ export function pendingNotice(record: DeclarantRecord): string | null {
 export function sectionRow(section: DeclarationSectionData): SectionRow {
   const mark = { entries: null, declared_nothing: 'Néant déclaré', left_blank: 'Rubrique laissée vide' }[section.state]
   return { label: SECTION_LABELS[section.kind] ?? section.kind, mark, openable: section.state === 'entries' }
+}
+
+/** Les qualités entre lesquelles choisir ; aucune quand la personne n'en a qu'une. */
+export function capacityChoices(records: DeclarantRecord[]): DeclarantCapacity[] {
+  return records.length > 1 ? records.map((record) => record.capacity) : []
+}
+
+export function openingCapacity(records: DeclarantRecord[], page: DeclarantCapacity): DeclarantCapacity {
+  return records.some((record) => record.capacity === page) ? page : records[0].capacity
+}
+
+/** Le patrimoine d'un membre du Gouvernement n'est pas repris : la page renvoie à la HATVP (RM-02). */
+export function wealthPointer(capacity: DeclarantCapacity): string | null {
+  return capacity === 'government_member' ? HATVP_DIRECTORY : null
 }
 
 /** Une réponse sans qualité ne permet de rien conclure : la personne n'est pas reprise. */

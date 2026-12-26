@@ -3,8 +3,9 @@
 
 use std::collections::HashMap;
 
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, NaiveDate, Utc};
 
+use crate::application::ports::actor_repository::ActorRepository;
 use crate::application::ports::deputy_profile_repository::DeputyProfileRepository;
 use crate::application::ports::interest_declaration_repository::{
     InterestDeclarationRepository, RepositoryError,
@@ -13,6 +14,7 @@ use crate::application::ports::interest_declaration_source::{
     InterestDeclarationSource, SourceError,
 };
 use crate::application::use_cases::journaling::Journaling;
+use crate::domain::actor::Actor;
 use crate::domain::ingestion::IngestionSource;
 use crate::domain::declaration_listing::{
     Declarant, DeclarantCapacity, DeclarationPlan, DocumentName, ListedDeclaration,
@@ -53,6 +55,7 @@ pub struct RefreshInterestDeclarations<'a> {
     source: &'a dyn InterestDeclarationSource,
     repository: &'a dyn InterestDeclarationRepository,
     deputies: &'a dyn DeputyProfileRepository,
+    actors: &'a dyn ActorRepository,
     journaling: Journaling<'a>,
 }
 
@@ -61,12 +64,14 @@ impl<'a> RefreshInterestDeclarations<'a> {
         source: &'a dyn InterestDeclarationSource,
         repository: &'a dyn InterestDeclarationRepository,
         deputies: &'a dyn DeputyProfileRepository,
+        actors: &'a dyn ActorRepository,
         journaling: Journaling<'a>,
     ) -> Self {
         Self {
             source,
             repository,
             deputies,
+            actors,
             journaling,
         }
     }
@@ -158,19 +163,40 @@ impl<'a> RefreshInterestDeclarations<'a> {
         Ok(summary)
     }
 
+    /// Deputes de la legislature et membres de ses gouvernements, ceux-ci
+    /// depuis leur premiere nomination.
     async fn declarants(&self) -> Result<Vec<Declarant>, RepositoryError> {
         let roster = self.deputies.list_deputies(CURRENT_LEGISLATURE).await?;
-        Ok(roster
+        let history = self.actors.load_government_history().await?;
+        let mut declarants: Vec<Declarant> = roster
             .entries()
             .iter()
-            .map(|entry| Declarant {
-                actor_uid: entry.actor().uid().clone(),
-                first_name: entry.actor().first_name().to_string(),
-                last_name: entry.actor().last_name().to_string(),
-                capacity: DeclarantCapacity::Deputy,
-                since: CURRENT_LEGISLATURE_FIRST_MANDATES,
+            .map(|entry| {
+                declarant(
+                    entry.actor(),
+                    DeclarantCapacity::Deputy,
+                    CURRENT_LEGISLATURE_FIRST_MANDATES,
+                )
             })
-            .collect())
+            .collect();
+
+        declarants.extend(
+            history
+                .first_appointments()
+                .into_iter()
+                .map(|(actor, since)| declarant(actor, DeclarantCapacity::GovernmentMember, since)),
+        );
+        Ok(declarants)
+    }
+}
+
+fn declarant(actor: &Actor, capacity: DeclarantCapacity, since: NaiveDate) -> Declarant {
+    Declarant {
+        actor_uid: actor.uid().clone(),
+        first_name: actor.first_name().to_string(),
+        last_name: actor.last_name().to_string(),
+        capacity,
+        since,
     }
 }
 
@@ -181,12 +207,16 @@ mod tests {
     use chrono::{Duration, NaiveDate, TimeZone};
 
     use super::*;
+    use crate::application::use_cases::fakes::actor_repository::InMemoryActorRepository;
     use crate::application::use_cases::fakes::deputy_profile_repository::InMemoryDeputyProfileRepository;
     use crate::application::use_cases::fakes::fixtures::date;
     use crate::application::use_cases::interest_declaration_fakes::{
         raw_declaration, FakeInterestDeclarationSource, InMemoryInterestDeclarations,
     };
-    use crate::domain::actor::{Actor, ActorRole, ActorUid};
+    use crate::domain::actor::{Actor, ActorRole, ActorUid, MembershipPeriod, MembershipQuality};
+    use crate::domain::government::{
+        Government, GovernmentMember, GovernmentUid, Office, OfficeUid,
+    };
     use crate::domain::declaration_listing::{
         DeclarantCapacity, ListedDeclaration, NewListedDeclaration, UnattachedReason,
     };
@@ -326,12 +356,198 @@ mod tests {
         deputies: &InMemoryDeputyProfileRepository,
         accept_shrink: bool,
     ) -> Result<InterestDeclarationsSummary, RefreshInterestDeclarationsError> {
-        RefreshInterestDeclarations::new(source, repository, deputies, Journaling::off())
+        let actors = government(&[]).await;
+        run_with(source, repository, deputies, &actors, accept_shrink).await
+    }
+
+    async fn run_with(
+        source: &FakeInterestDeclarationSource,
+        repository: &InMemoryInterestDeclarations,
+        deputies: &InMemoryDeputyProfileRepository,
+        actors: &InMemoryActorRepository,
+        accept_shrink: bool,
+    ) -> Result<InterestDeclarationsSummary, RefreshInterestDeclarationsError> {
+        RefreshInterestDeclarations::new(source, repository, deputies, actors, Journaling::off())
             .execute(RefreshInterestDeclarationsCommand {
                 now: now(),
                 accept_shrink,
             })
             .await
+    }
+
+    /// Referentiel dont le gouvernement porte un mandat par couple (personne,
+    /// jour de nomination).
+    async fn government(appointments: &[(u32, NaiveDate)]) -> InMemoryActorRepository {
+        let government_uid = || GovernmentUid::new("PO1".into()).unwrap();
+        let actors = InMemoryActorRepository::with_deputy_changing_group();
+        let mut registry = actors.load_registry_snapshot();
+        registry.governments = vec![Government::new(
+            government_uid(),
+            "UN".into(),
+            MembershipPeriod::new(date(2024, 9, 21), None).unwrap(),
+        )
+        .unwrap()];
+        registry.actors = appointments
+            .iter()
+            .map(|&(number, _)| profile(number).actor().clone())
+            .collect();
+        registry.members = appointments
+            .iter()
+            .enumerate()
+            .map(|(position, &(number, start))| {
+                let office = Office::new(
+                    OfficeUid::new(format!("PO{position}0")).unwrap(),
+                    government_uid(),
+                    "Ministère".into(),
+                    "Ministère".into(),
+                    None,
+                    MembershipPeriod::new(start, None).unwrap(),
+                )
+                .unwrap();
+                GovernmentMember::new(
+                    format!("PM{position}0"),
+                    uid(number),
+                    office,
+                    MembershipQuality::new("Ministre".into()).unwrap(),
+                    "Ministre".into(),
+                    None,
+                    MembershipPeriod::new(start, None).unwrap(),
+                    None,
+                )
+                .unwrap()
+            })
+            .collect();
+        actors.save_registry(&registry).await.unwrap();
+        actors
+    }
+
+    /// Declaration d'un membre du Gouvernement : la liste n'en donne pas
+    /// l'identifiant.
+    fn government_row(number: u32, document: &str, deposited_on: NaiveDate) -> NewListedDeclaration {
+        NewListedDeclaration {
+            mandate_type: "gouvernement".into(),
+            assembly_id: None,
+            ..row(number, document, deposited_on)
+        }
+    }
+
+    fn published_as_member(
+        number: u32,
+        row: NewListedDeclaration,
+        read_at: DateTime<Utc>,
+    ) -> DeclarantRecord {
+        DeclarantRecord {
+            capacity: DeclarantCapacity::GovernmentMember,
+            ..published(number, row, read_at)
+        }
+    }
+
+    fn sorted_by_capacity(repository: &InMemoryInterestDeclarations) -> Vec<DeclarantRecord> {
+        let mut records = repository.records.lock().unwrap().clone();
+        records.sort_by_key(|r| (r.actor_uid.as_str().to_string(), r.capacity.as_str()));
+        records
+    }
+
+    // [RM HATVP/RM-04]
+    #[tokio::test]
+    async fn should_store_the_declaration_of_a_government_member() {
+        let declared = government_row(7, "gov.xml", date(2024, 10, 1));
+        let source = source(vec![declared.clone()]);
+        let repository = InMemoryInterestDeclarations::default();
+        let actors = government(&[(7, date(2025, 1, 5)), (7, date(2024, 9, 21))]).await;
+
+        run_with(&source, &repository, &deputies(&[]), &actors, false)
+            .await
+            .unwrap();
+
+        assert_eq!(
+            sorted_snapshot(&repository),
+            [published_as_member(7, declared, now())]
+        );
+    }
+
+    // [RM HATVP/RM-04]
+    #[tokio::test]
+    async fn should_store_one_record_per_capacity_for_a_deputy_who_became_minister() {
+        let as_member = government_row(1, "gov.xml", date(2024, 10, 1));
+        let source = source(vec![current(1), as_member.clone()]);
+        let repository = InMemoryInterestDeclarations::default();
+        let actors = government(&[(1, date(2024, 9, 21))]).await;
+
+        run_with(&source, &repository, &deputies(&[1]), &actors, false)
+            .await
+            .unwrap();
+
+        assert_eq!(
+            sorted_by_capacity(&repository),
+            [
+                published(1, current(1), now()),
+                published_as_member(1, as_member, now())
+            ]
+        );
+    }
+
+    // [RM HATVP/RM-02]
+    #[tokio::test]
+    async fn should_never_ask_for_the_wealth_document_of_a_member() {
+        let mut wealth = government_row(7, "wealth.xml", date(2025, 2, 1));
+        wealth.document_type = "dsp".into();
+        let mut amended_wealth = government_row(7, "amended-wealth.xml", date(2025, 3, 1));
+        amended_wealth.document_type = "dspm".into();
+        let source = source(vec![
+            wealth,
+            amended_wealth,
+            government_row(7, "gov.xml", date(2024, 10, 1)),
+        ]);
+        let repository = InMemoryInterestDeclarations::default();
+        let actors = government(&[(7, date(2024, 9, 21))]).await;
+
+        run_with(&source, &repository, &deputies(&[]), &actors, false)
+            .await
+            .unwrap();
+
+        assert_eq!(requested(&source), ["gov.xml"]);
+    }
+
+    // [RM HATVP/RM-04]
+    #[tokio::test]
+    async fn should_measure_a_shrunken_listing_on_deputies_only() {
+        let source = source(vec![current(1), current(2)]);
+        let former = |n| {
+            published_as_member(
+                n,
+                government_row(n, &format!("gov{n}.xml"), date(2024, 10, 1)),
+                hours_ago(1),
+            )
+        };
+        let repository = snapshot_of(vec![
+            published(1, current(1), hours_ago(1)),
+            published(2, current(2), hours_ago(1)),
+            former(5),
+            former(6),
+            former(7),
+        ]);
+        let appointed = date(2024, 9, 21);
+        let actors = government(&[(5, appointed), (6, appointed), (7, appointed)]).await;
+
+        run_with(&source, &repository, &deputies(&[1, 2]), &actors, false)
+            .await
+            .unwrap();
+
+        let withdrawn = |n| DeclarantRecord {
+            capacity: DeclarantCapacity::GovernmentMember,
+            ..nothing_published(n)
+        };
+        assert_eq!(
+            sorted_snapshot(&repository),
+            [
+                published(1, current(1), hours_ago(1)),
+                published(2, current(2), hours_ago(1)),
+                withdrawn(5),
+                withdrawn(6),
+                withdrawn(7)
+            ]
+        );
     }
 
     // [RM HATVP/RM-05]

@@ -1,7 +1,7 @@
 // node --experimental-strip-types --test frontend/tests/declarations.test.mjs
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { pendingNotice, sectionRow, shownRecords, splitWithheld, stateTitle, withUnit } from '../src/lib/declarations.ts'
+import { capacityChoices, openingCapacity, pendingNotice, sectionRow, shownRecords, splitWithheld, stateTitle, wealthPointer, withUnit } from '../src/lib/declarations.ts'
 
 const record = (state, pending_since = null) => ({ capacity: 'deputy', state, pending_since, declaration: null })
 const section = (kind, state, entries = []) => ({ kind, state, notice: null, entries })
@@ -51,4 +51,24 @@ test('declarations.should_treat_an_empty_answer_as_not_carried', () => {
   assert.deepEqual(shownRecords({ declarations: [] }, 'deputy'), [record('not_carried')])
   const both = [record('published'), { ...record('nothing_published'), capacity: 'government_member' }]
   assert.deepEqual(shownRecords({ declarations: both }, 'deputy'), both)
+})
+
+const deputy = record('published')
+const member = { ...record('nothing_published'), capacity: 'government_member' }
+
+test('declarations.should_offer_one_choice_per_capacity_when_a_person_has_both', () => {
+  assert.deepEqual(capacityChoices([deputy, member]), ['deputy', 'government_member'])
+  assert.deepEqual(capacityChoices([deputy]), [])
+  assert.deepEqual(capacityChoices([member]), [])
+})
+
+test('declarations.should_open_on_the_capacity_of_the_page', () => {
+  assert.equal(openingCapacity([deputy, member], 'government_member'), 'government_member')
+  assert.equal(openingCapacity([deputy, member], 'deputy'), 'deputy')
+  assert.equal(openingCapacity([deputy], 'government_member'), 'deputy')
+})
+
+test('declarations.should_point_to_the_hatvp_for_the_wealth_of_a_member_only', () => {
+  assert.equal(wealthPointer('government_member'), 'https://www.hatvp.fr/consulter-les-declarations/')
+  assert.equal(wealthPointer('deputy'), null)
 })

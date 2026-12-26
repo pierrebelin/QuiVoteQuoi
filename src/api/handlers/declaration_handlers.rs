@@ -41,6 +41,7 @@ pub async fn refresh_interest_declarations(
         state.interest_declaration_source.as_ref(),
         state.interest_declaration_repository.as_ref(),
         state.deputy_profiles.as_ref(),
+        state.actor_repository.as_ref(),
         Journaling::to(state.ingestion_journal.as_ref(), now),
     );
 

@@ -10,6 +10,8 @@ use super::government_decree::is_same_full_name;
 
 /// Type de mandat d'un depute dans la liste de la HATVP.
 const DEPUTY_MANDATE: &str = "depute";
+/// Type de mandat d'un membre du Gouvernement dans cette liste.
+const GOVERNMENT_MANDATE: &str = "gouvernement";
 /// Prefixe de l'identifiant d'acteur, que la liste de la HATVP omet.
 const ACTOR_UID_PREFIX: &str = "PA";
 const DOCUMENT_EXTENSION: &str = ".xml";
@@ -109,13 +111,16 @@ pub struct ListedDeclaration {
 }
 
 impl ListedDeclaration {
-    /// `None` hors declarations d'interets et hors deputes.
+    /// `None` hors declarations d'interets, et hors deputes et membres du
+    /// Gouvernement.
     pub fn from_listing(listed: NewListedDeclaration) -> Option<Self> {
-        if listed.mandate_type != DEPUTY_MANDATE {
-            return None;
-        }
+        let capacity = match listed.mandate_type.as_str() {
+            DEPUTY_MANDATE => DeclarantCapacity::Deputy,
+            GOVERNMENT_MANDATE => DeclarantCapacity::GovernmentMember,
+            _ => return None,
+        };
         Some(Self {
-            capacity: DeclarantCapacity::Deputy,
+            capacity,
             kind: DeclarationKind::parse(&listed.document_type)?,
             first_name: listed.first_name,
             last_name: listed.last_name,
@@ -170,6 +175,29 @@ impl ListedDeclaration {
     fn is_made_since(&self, since: NaiveDate) -> bool {
         self.deposited_on.is_none_or(|deposited| deposited >= since)
     }
+
+    /// Meme qualite et meme nom complet, ni plus ni moins.
+    fn may_belong_to(&self, declarant: &Declarant) -> bool {
+        self.capacity == declarant.capacity
+            && is_same_full_name(
+                &format!("{} {}", self.first_name, self.last_name),
+                &declarant.first_name,
+                &declarant.last_name,
+            )
+    }
+
+    /// RM-04 : la seule personne de cette qualite qui porte ce nom.
+    fn only_namesake(&self, declarants: &[Declarant]) -> Result<usize, UnattachedReason> {
+        let mut namesakes = declarants
+            .iter()
+            .enumerate()
+            .filter(|(_, declarant)| self.may_belong_to(declarant));
+        match (namesakes.next(), namesakes.next()) {
+            (Some((position, _)), None) => Ok(position),
+            (Some(_), Some(_)) => Err(UnattachedReason::SharedName),
+            (None, _) => Err(UnattachedReason::UnknownPerson),
+        }
+    }
 }
 
 /// Personne dont le site attend une declaration.
@@ -200,8 +228,10 @@ impl DeclarantPlan {
         unattached: &[UnattachedDeclaration],
     ) -> Self {
         let is_listed_as_published = attached.iter().any(|d| !d.is_waiting());
-        let is_doubtful =
-            attached.is_empty() && unattached.iter().any(|u| u.may_belong_to(declarant));
+        let is_doubtful = attached.is_empty()
+            && unattached
+                .iter()
+                .any(|u| u.declaration.may_belong_to(declarant));
         let waiting_since = attached
             .iter()
             .filter(|d| d.is_waiting())
@@ -252,24 +282,14 @@ impl DeclarantPlan {
 pub enum UnattachedReason {
     NoIdentifier,
     UnknownPerson,
+    SharedName,
+    BeforeAppointment,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UnattachedDeclaration {
     pub declaration: ListedDeclaration,
     pub reason: UnattachedReason,
-}
-
-impl UnattachedDeclaration {
-    fn may_belong_to(&self, declarant: &Declarant) -> bool {
-        let declaration = &self.declaration;
-        declaration.capacity == declarant.capacity
-            && is_same_full_name(
-                &format!("{} {}", declaration.first_name, declaration.last_name),
-                &declarant.first_name,
-                &declarant.last_name,
-            )
-    }
 }
 
 #[derive(Debug, Clone)]
@@ -279,31 +299,45 @@ pub struct DeclarationPlan {
 }
 
 impl DeclarationPlan {
-    /// Seul l'identifiant de l'Assemblee rattache une declaration, jamais le nom.
-    /// Un depot non rattache anterieur a toute entree en fonction est ecarte.
+    /// Un depute est rattache par le seul identifiant de l'Assemblee, un membre
+    /// du Gouvernement, qui n'en a pas dans la liste, par son nom complet.
+    /// Un depot non rattache anterieur a toute entree en fonction dans sa
+    /// qualite est ecarte.
     pub fn from_listing(listed: Vec<ListedDeclaration>, declarants: &[Declarant]) -> Self {
-        let positions: HashMap<(&str, DeclarantCapacity), usize> = declarants
+        let deputies: HashMap<&str, usize> = declarants
             .iter()
             .enumerate()
-            .map(|(i, d)| ((d.actor_uid.as_str(), d.capacity), i))
+            .filter(|(_, d)| d.capacity == DeclarantCapacity::Deputy)
+            .map(|(i, d)| (d.actor_uid.as_str(), i))
             .collect();
-        let earliest = declarants.iter().map(|d| d.since).min();
         let mut attached = vec![Vec::new(); declarants.len()];
         let mut unattached = Vec::new();
         for declaration in listed {
-            let reason = match &declaration.assembly_id {
-                None => UnattachedReason::NoIdentifier,
-                Some(id) => {
-                    let uid = format!("{ACTOR_UID_PREFIX}{id}");
-                    if let Some(&i) = positions.get(&(uid.as_str(), declaration.capacity)) {
-                        if declaration.is_made_since(declarants[i].since) {
-                            attached[i].push(declaration);
-                        }
-                        continue;
-                    }
-                    UnattachedReason::UnknownPerson
-                }
+            let found = match declaration.capacity {
+                DeclarantCapacity::Deputy => match &declaration.assembly_id {
+                    None => Err(UnattachedReason::NoIdentifier),
+                    Some(id) => deputies
+                        .get(format!("{ACTOR_UID_PREFIX}{id}").as_str())
+                        .copied()
+                        .ok_or(UnattachedReason::UnknownPerson),
+                },
+                DeclarantCapacity::GovernmentMember => declaration.only_namesake(declarants),
             };
+            let reason = match found {
+                Ok(i) if declaration.is_made_since(declarants[i].since) => {
+                    attached[i].push(declaration);
+                    continue;
+                }
+                // Le depot d'avant la legislature d'un depute n'est pas liste.
+                Ok(_) if declaration.capacity == DeclarantCapacity::Deputy => continue,
+                Ok(_) => UnattachedReason::BeforeAppointment,
+                Err(reason) => reason,
+            };
+            let earliest = declarants
+                .iter()
+                .filter(|d| d.capacity == declaration.capacity)
+                .map(|d| d.since)
+                .min();
             if earliest.is_none_or(|since| declaration.is_made_since(since)) {
                 unattached.push(UnattachedDeclaration {
                     declaration,
@@ -636,5 +670,214 @@ mod tests {
             plan_for(&plan, "PA1").map(DeclarantPlan::is_carried),
             Some(true)
         );
+    }
+
+    /// Declaration de membre du Gouvernement : la liste ne lui donne aucun
+    /// identifiant.
+    fn member_row(
+        first_name: &str,
+        last_name: &str,
+        document: &str,
+        deposited_on: NaiveDate,
+    ) -> NewListedDeclaration {
+        NewListedDeclaration {
+            mandate_type: "gouvernement".to_string(),
+            first_name: first_name.to_string(),
+            last_name: last_name.to_string(),
+            assembly_id: None,
+            ..row("", document, deposited_on)
+        }
+    }
+
+    fn member(uid: &str, first: &str, last: &str, since: NaiveDate) -> Declarant {
+        Declarant {
+            capacity: DeclarantCapacity::GovernmentMember,
+            since,
+            ..deputy(uid, first, last)
+        }
+    }
+
+    fn documents_as<'a>(
+        plan: &'a DeclarationPlan,
+        uid: &str,
+        capacity: DeclarantCapacity,
+    ) -> Vec<&'a str> {
+        plan.declarants()
+            .iter()
+            .filter(|p| p.actor_uid().as_str() == uid && p.capacity() == capacity)
+            .flat_map(DeclarantPlan::published)
+            .filter_map(|d| d.document().map(DocumentName::as_str))
+            .collect()
+    }
+
+    // [RM HATVP/RM-04]
+    #[test]
+    fn should_attach_a_member_declaration_by_full_name_ignoring_case_accents_and_hyphens() {
+        let plan = plan_of(
+            vec![member_row(
+                "JEAN PIERRE",
+                "LEFEVRE",
+                "member.xml",
+                day(2025, 3, 1),
+            )],
+            &[
+                member("PA1", "Jean-Pierre", "Lefèvre", day(2025, 1, 1)),
+                member("PA2", "Paul", "Durand", day(2025, 1, 1)),
+            ],
+        );
+
+        assert_eq!(documents(&plan, "PA1"), vec!["member.xml"]);
+        assert_eq!(documents(&plan, "PA2"), Vec::<&str>::new());
+        assert_eq!(unattached(&plan), Vec::new());
+    }
+
+    // [RM HATVP/RM-04]
+    #[test]
+    fn should_not_attach_a_member_declaration_when_two_members_share_the_name() {
+        let plan = plan_of(
+            vec![member_row(
+                "Jeanne",
+                "Martin",
+                "homonym.xml",
+                day(2025, 3, 1),
+            )],
+            &[
+                member("PA1", "Jeanne", "Martin", day(2025, 1, 1)),
+                member("PA2", "Jeanne", "Martin", day(2025, 1, 1)),
+            ],
+        );
+
+        assert_eq!(
+            unattached(&plan),
+            vec![(Some("homonym.xml"), UnattachedReason::SharedName)]
+        );
+        assert_eq!(documents(&plan, "PA1"), Vec::<&str>::new());
+        assert_eq!(documents(&plan, "PA2"), Vec::<&str>::new());
+    }
+
+    // [RM HATVP/RM-04]
+    #[test]
+    fn should_not_attach_a_member_declaration_deposited_before_the_first_appointment() {
+        let plan = plan_of(
+            vec![
+                member_row("Jeanne", "Martin", "early.xml", day(2024, 12, 31)),
+                member_row("Jeanne", "Martin", "first-day.xml", day(2025, 1, 1)),
+            ],
+            &[
+                member("PA1", "Jeanne", "Martin", day(2025, 1, 1)),
+                member("PA2", "Paul", "Durand", day(2022, 5, 20)),
+            ],
+        );
+
+        assert_eq!(documents(&plan, "PA1"), vec!["first-day.xml"]);
+        assert_eq!(
+            unattached(&plan),
+            vec![(Some("early.xml"), UnattachedReason::BeforeAppointment)]
+        );
+    }
+
+    // [RM HATVP/RM-04]
+    #[test]
+    fn should_accept_a_member_appointed_before_the_legislature_and_still_in_office() {
+        let plan = plan_of(
+            vec![member_row(
+                "Jeanne",
+                "Martin",
+                "before.xml",
+                day(2022, 6, 1),
+            )],
+            &[
+                member("PA1", "Jeanne", "Martin", day(2022, 5, 20)),
+                deputy("PA2", "Paul", "Durand"),
+            ],
+        );
+
+        assert_eq!(documents(&plan, "PA1"), vec!["before.xml"]);
+        assert_eq!(unattached(&plan), Vec::new());
+    }
+
+    // [RM HATVP/RM-05]
+    #[test]
+    fn should_keep_deputy_and_member_declarations_of_a_person_apart() {
+        let plan = plan_of(
+            vec![
+                row("1", "deputy.xml", day(2024, 9, 1)),
+                member_row("Jeanne", "Martin", "member.xml", day(2025, 3, 1)),
+            ],
+            &[
+                deputy("PA1", "Jeanne", "Martin"),
+                member("PA1", "Jeanne", "Martin", day(2025, 1, 1)),
+            ],
+        );
+
+        assert_eq!(
+            documents_as(&plan, "PA1", DeclarantCapacity::Deputy),
+            vec!["deputy.xml"]
+        );
+        assert_eq!(
+            documents_as(&plan, "PA1", DeclarantCapacity::GovernmentMember),
+            vec!["member.xml"]
+        );
+        assert_eq!(plan.declaring_deputies(), 1);
+    }
+
+    // [RM HATVP/RM-04]
+    #[test]
+    fn should_never_list_the_wealth_declaration_of_a_member() {
+        let listed = |document_type: &str| {
+            let mut row = member_row("Jeanne", "Martin", "declaration.xml", day(2025, 3, 1));
+            row.document_type = document_type.to_string();
+            ListedDeclaration::from_listing(row).map(|d| (d.capacity(), d.kind()))
+        };
+        let member = DeclarantCapacity::GovernmentMember;
+
+        assert_eq!(listed("di"), Some((member, DeclarationKind::Initial)));
+        assert_eq!(listed("dim"), Some((member, DeclarationKind::Amended)));
+        assert_eq!(listed("dsp"), None);
+        assert_eq!(listed("dspm"), None);
+        assert_eq!(listed("dspfm"), None);
+    }
+
+    // [RM HATVP/RM-04]
+    #[test]
+    fn should_not_attach_a_longer_name_that_contains_a_member_name() {
+        let plan = plan_of(
+            vec![
+                member_row("Jeanne", "Martin Durand", "longer.xml", day(2025, 3, 1)),
+                member_row("Jeanne", "Martin", "exact.xml", day(2025, 3, 1)),
+            ],
+            &[member("PA1", "Jeanne", "Martin", day(2025, 1, 1))],
+        );
+
+        assert_eq!(documents(&plan, "PA1"), vec!["exact.xml"]);
+        assert_eq!(
+            unattached(&plan),
+            vec![(Some("longer.xml"), UnattachedReason::UnknownPerson)]
+        );
+    }
+
+    // [RM HATVP/RM-04]
+    #[test]
+    fn should_mark_a_member_whose_only_declaration_is_unattached_as_not_carried() {
+        let plan = plan_of(
+            vec![member_row(
+                "Jeanne",
+                "Martin",
+                "homonym.xml",
+                day(2025, 3, 1),
+            )],
+            &[
+                member("PA1", "Jeanne", "Martin", day(2025, 1, 1)),
+                member("PA2", "Jeanne", "Martin", day(2025, 1, 1)),
+                member("PA3", "Paul", "Durand", day(2025, 1, 1)),
+            ],
+        );
+
+        let carried: Vec<bool> = plan
+            .declarants()
+            .iter()
+            .map(DeclarantPlan::is_carried)
+            .collect();
+        assert_eq!(carried, vec![false, false, true]);
     }
 }

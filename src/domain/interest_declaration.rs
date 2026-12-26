@@ -359,6 +359,11 @@ impl InterestDeclaration {
         raw: RawDeclaration,
         read_at: DateTime<Utc>,
     ) -> Self {
+        let mut sections = raw.masked();
+        // Les noms sont lus avant : ils restent masques dans les autres rubriques.
+        if listed.capacity() == DeclarantCapacity::GovernmentMember {
+            sections.retain(|section| section.kind != SectionKind::Collaborators);
+        }
         Self {
             document: listed.document().cloned(),
             kind: listed.kind(),
@@ -366,7 +371,7 @@ impl InterestDeclaration {
             published_on: listed.published_on(),
             page_path: listed.page_path().to_string(),
             read_at,
-            sections: raw.masked(),
+            sections,
         }
     }
 
@@ -974,5 +979,40 @@ mod tests {
 
             assert_eq!(record.state, DeclarationState::NotCarried);
         }
+    }
+
+    // [RM HATVP/RM-04]
+    #[test]
+    fn should_leave_out_the_collaborator_section_of_a_government_member() {
+        let mut member_row = row(Some("a.xml"), day(2025, 3, 1));
+        member_row.mandate_type = "gouvernement".into();
+        member_row.assembly_id = None;
+        let listed = ListedDeclaration::from_listing(member_row);
+        assert_eq!(
+            listed.as_ref().map(ListedDeclaration::capacity),
+            Some(DeclarantCapacity::GovernmentMember)
+        );
+
+        let raw = RawDeclaration {
+            sections: vec![
+                entries(
+                    SectionKind::Collaborators,
+                    vec![collaborator("Paul Durand", line("Assistant", "", ""))],
+                ),
+                entries(
+                    SectionKind::Observations,
+                    vec![plain(line("Note", "avec Paul Durand", ""))],
+                ),
+            ],
+        };
+        let declaration = InterestDeclaration::from_raw(&listed.unwrap(), raw, read_at());
+
+        assert_eq!(
+            declaration.sections(),
+            [kept(
+                SectionKind::Observations,
+                vec![line("Note", &format!("avec {COLLABORATOR_NOTICE}"), "")]
+            )]
+        );
     }
 }

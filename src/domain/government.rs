@@ -457,6 +457,27 @@ impl GovernmentHistory {
         members
     }
 
+    /// Debut du plus ancien mandat de chaque membre des gouvernements de la
+    /// legislature ; un acteur que la source cite sans le publier est absent.
+    pub fn first_appointments(&self) -> Vec<(&Actor, NaiveDate)> {
+        let mut since: HashMap<&ActorUid, NaiveDate> = HashMap::new();
+        for member in self.members.iter().filter(|member| {
+            self.governments
+                .iter()
+                .any(|government| government.uid == member.office.government_uid)
+        }) {
+            let start = member.period.start();
+            since
+                .entry(&member.actor_uid)
+                .and_modify(|first| *first = start.min(*first))
+                .or_insert(start);
+        }
+        since
+            .into_iter()
+            .filter_map(|(uid, since)| Some((self.actor(uid)?, since)))
+            .collect()
+    }
+
     /// Acteur du referentiel : `None` si la source le cite sans le publier.
     pub fn actor(&self, uid: &ActorUid) -> Option<&Actor> {
         self.actors.get(uid)
@@ -784,6 +805,39 @@ mod tests {
 
     fn history_of(members: Vec<GovernmentMember>) -> GovernmentHistory {
         GovernmentHistory::new(Vec::new(), members, Vec::new())
+    }
+
+    /// RM-02
+    #[test]
+    fn the_first_appointment_is_the_earliest_start_of_each_published_actor() {
+        let actor = Actor::new(
+            ActorUid::new("PA1".to_string()).unwrap(),
+            None,
+            "Jeanne".to_string(),
+            "Martin".to_string(),
+            ActorRole::Deputy,
+        )
+        .unwrap();
+        let history = GovernmentHistory::new(
+            vec![
+                government("PO1", "Barnier", day(2024, 9, 21), Some(day(2024, 12, 23))),
+                government("PO2", "Bayrou", day(2024, 12, 23), None),
+            ],
+            vec![
+                member("PM1", "PA1", office("PO20", "PO2", "Culture"), None, day(2024, 12, 23), None),
+                member("PM2", "PA1", office("PO10", "PO1", "Justice"), None, day(2024, 9, 21), Some(day(2024, 12, 23))),
+                member("PM3", "PA2", office("PO11", "PO1", "Culture"), None, day(2024, 9, 21), Some(day(2024, 12, 23))),
+            ],
+            vec![actor],
+        );
+
+        let appointments: Vec<(&str, NaiveDate)> = history
+            .first_appointments()
+            .into_iter()
+            .map(|(actor, since)| (actor.uid().as_str(), since))
+            .collect();
+
+        assert_eq!(appointments, vec![("PA1", day(2024, 9, 21))]);
     }
 
     #[test]
