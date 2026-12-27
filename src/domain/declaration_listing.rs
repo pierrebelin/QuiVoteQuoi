@@ -64,7 +64,8 @@ impl DeclarationKind {
     }
 }
 
-/// Nom du fichier d'une declaration publiee : il entre dans une URL.
+/// Nom du fichier d'une declaration publiee : il entre dans une URL, d'ou les
+/// seuls signes que la HATVP emploie (accents et parentheses des noms compris).
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct DocumentName(String);
 
@@ -74,7 +75,7 @@ impl DocumentName {
         let is_safe = !stem.is_empty()
             && stem
                 .chars()
-                .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '.');
+                .all(|c| c.is_alphanumeric() || matches!(c, '-' | '.' | '(' | ')'));
         is_safe.then(|| Self(raw.to_string()))
     }
 
@@ -561,6 +562,38 @@ mod tests {
             plan_for(&plan, "PA1").map(DeclarantPlan::pending_since),
             Some(None)
         );
+    }
+
+    /// [RM HATVP/RM-05]
+    #[test]
+    fn should_accept_the_accents_and_parentheses_of_a_published_file_name() {
+        for name in [
+            "exemple-iñès-dia1-depute-64.xml",
+            "exemple-(alpes-maritimes)-jeanne-diam2-depute-06.xml",
+        ] {
+            let accepted = DocumentName::parse(name);
+            assert_eq!(accepted.as_ref().map(DocumentName::as_str), Some(name));
+        }
+    }
+
+    /// [RM HATVP/RM-05]
+    #[test]
+    fn should_refuse_a_file_name_that_would_change_the_address_read() {
+        for name in [
+            "../secret.xml",
+            "a/b.xml",
+            "a\\b.xml",
+            "a%2Fb.xml",
+            "a?b.xml",
+            "a#b.xml",
+            "a b.xml",
+            "a:b.xml",
+            "a@b.xml",
+            ".xml",
+            "a.pdf",
+        ] {
+            assert_eq!(DocumentName::parse(name), None, "{name}");
+        }
     }
 
     // [RM HATVP/RM-01]

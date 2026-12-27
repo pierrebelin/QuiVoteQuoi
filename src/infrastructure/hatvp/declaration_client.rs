@@ -90,8 +90,13 @@ async fn fetch_declaration(
     document: &DocumentName,
 ) -> Result<RawDeclaration, SourceError> {
     let http = http.map_err(SourceError::Download)?;
-    let url = format!("{DECLARATIONS_URL}{}", document.as_str());
+    let url = declaration_url(document);
     parse_declaration(&get_text(&http, &url, MAX_DECLARATION_BYTES).await?)
+}
+
+/// `reqwest` encode a l'envoi les lettres accentuees du nom.
+fn declaration_url(document: &DocumentName) -> String {
+    format!("{DECLARATIONS_URL}{}", document.as_str())
 }
 
 async fn get_text(
@@ -116,4 +121,29 @@ async fn get_text(
         body.extend_from_slice(&chunk);
     }
     String::from_utf8(body).map_err(|_| SourceError::Parse(format!("{url}: not UTF-8")))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// [RM HATVP/RM-05]
+    #[test]
+    fn should_ask_for_the_encoded_address_of_an_accented_file_name() {
+        let encoded = |name: &str| {
+            let document = DocumentName::parse(name).expect("nom publie par la HATVP");
+            reqwest::Url::parse(&declaration_url(&document))
+                .expect("adresse valide")
+                .to_string()
+        };
+
+        assert_eq!(
+            encoded("exemple-iñès-dia1-depute-64.xml"),
+            format!("{DECLARATIONS_URL}exemple-i%C3%B1%C3%A8s-dia1-depute-64.xml")
+        );
+        assert_eq!(
+            encoded("exemple-(alpes-maritimes)-jeanne-diam2-depute-06.xml"),
+            format!("{DECLARATIONS_URL}exemple-(alpes-maritimes)-jeanne-diam2-depute-06.xml")
+        );
+    }
 }
