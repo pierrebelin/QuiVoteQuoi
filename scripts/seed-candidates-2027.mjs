@@ -579,7 +579,7 @@ const candidates = [
     declarationSourceUrl: 'https://elvita2027.com/#campagne',
     declarationSourceLabel: 'elvita2027.com (site de campagne) — « La candidature de Sylvain-Pierre Durif a été annoncée le 23 août 2026 »',
     officialSiteUrl: 'https://elvita2027.com/',
-    programUrl: 'https://elvita2027.com/#programme',
+    programUrl: null,
     organization: {
       id: 'elvita',
       label: 'ELVITA',
