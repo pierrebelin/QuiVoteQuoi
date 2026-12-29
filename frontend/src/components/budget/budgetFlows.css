@@ -271,24 +271,29 @@ html[data-theme='dark'] .flows {
   border-radius: 12px;
   border: 1px solid var(--color-line-strong);
 }
-.flow-focus {
-  display: grid;
-  gap: 8px;
-  padding: 14px 0;
-  border-bottom: 1px solid var(--color-line);
-}
-.flow-focus nav { display: flex; flex-wrap: wrap; column-gap: 8px; }
-.flow-focus nav button {
+/* Toujours présent, même à la racine : le chemin garde sa place d'un niveau à l'autre. */
+.flow-path {
   display: flex;
-  align-items: center;
-  text-align: left;
-  min-height: 32px;
-  color: var(--color-accent-ink);
-  gap: 6px;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px 12px;
+  min-height: 40px;
+  margin-top: 12px;
   font-size: 0.8125rem;
   font-weight: 600;
 }
-.flow-focus nav button:hover { text-decoration: underline; }
+.flow-path ol { display: flex; flex-wrap: wrap; column-gap: 8px; padding-block: 4px; }
+.flow-path li { display: flex; align-items: center; gap: 8px; min-height: 32px; color: var(--color-ink-soft); }
+.flow-path li button { min-height: 32px; text-align: left; color: var(--color-accent-ink); }
+.flow-path li button:hover { text-decoration: underline; }
+.flow-path [aria-current] { color: var(--color-ink); }
+.flow-path > .flow-button { flex: none; border: 1px solid var(--color-line-strong); }
+.flow-focus {
+  display: grid;
+  gap: 8px;
+  padding: 8px 0 14px;
+  border-bottom: 1px solid var(--color-line);
+}
 .flow-focus-title > button { border: 1px solid var(--color-line); }
 .flow-focus-title strong { margin-left: auto; font-size: 1.125rem; white-space: nowrap; }
 .flow-focus small, .flow-focus p, .flow-row small {
@@ -350,7 +355,7 @@ body:has(.flow-detail[open]) { overflow: hidden; }
 }
 .flow-notes > summary::-webkit-details-marker { display: none; }
 .flow-notes[open] > summary > svg { transform: rotate(180deg); }
-.flow-notes > div { display: grid; gap: 14px; max-width: 880px; }
+.flow-notes > div { display: grid; gap: 14px; }
 .flow-notes h3, .flow-notes h4, .flow-limits summary { font-weight: 650; color: var(--color-ink); }
 .flow-notes h3, .flow-limits h4 { margin-top: 8px; font-size: 1rem; }
 .flow-figures > div { display: flex; flex-wrap: wrap; gap: 4px 12px; border-bottom: 1px solid var(--color-line); padding-block: 8px; }

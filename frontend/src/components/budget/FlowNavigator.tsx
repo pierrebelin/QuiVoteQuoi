@@ -216,16 +216,34 @@ export function FlowNavigator({ model, year, lawUrl, children }: Props) {
           {' '}<button type="button" className="link" onClick={() => navigate([])}>Vue d’ensemble</button>
         </p>
       )}
+      {!query && (
+        <div className="flow-path">
+          <nav aria-label="Chemin dans le budget">
+            <ol>
+              <li>
+                {root ? <span aria-current="step">Vue d’ensemble</span>
+                  : <button type="button" onClick={() => navigate([])}>Vue d’ensemble</button>}
+              </li>
+              {trail.map((node, index) => (
+                <li key={index}>
+                  <Icon name="chevron" className="size-3" />
+                  {node === current ? <span aria-current="step">{node.short ?? node.label}</span>
+                    : <button type="button" onClick={() => navigate(trail.slice(0, index + 1))}>
+                      {node.short ?? node.label}
+                    </button>}
+                </li>
+              ))}
+            </ol>
+          </nav>
+          {!root && (
+            <button type="button" className="flow-button" onClick={() => navigate([])}>
+              <Icon name="close" className="size-4" /> Réinitialiser
+            </button>
+          )}
+        </div>
+      )}
       {!query && current && (
         <div className="flow-focus">
-          <nav aria-label="Chemin dans le budget">
-            <button type="button" onClick={() => navigate([])}>Vue d’ensemble</button>
-            {trail.slice(0, -1).map((node, index) => (
-              <button type="button" key={index} onClick={() => navigate(trail.slice(0, index + 1))}>
-                <Icon name="chevron" className="size-3" />{node.short ?? node.label}
-              </button>
-            ))}
-          </nav>
           <div className="flow-focus-title">
             <button type="button" className="flow-button" aria-label="Niveau précédent"
               onClick={() => navigate(trail.slice(0, -1))}><Icon name="chevron" className="size-5 rotate-180" /></button>
