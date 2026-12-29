@@ -187,7 +187,7 @@ Conséquences directes :
 - Toute lacune connue (source indisponible, vote à main levée) est **affichée comme telle**, jamais silencieuse.
 - Les publications sur les réseaux sont des vitrines de l'outil, pas un second canal éditorial. Une publication par jour paraît sur Instagram à 18 h : le **carrousel du scrutin de la veille** qui a réuni **le plus de votants** (pour, contre, abstention ; égalité départagée par le plus petit numéro de scrutin), en cinq images, complétées quand les données existent par l'exposé sommaire de l'amendement voté et des extraits d'explications de vote en séance (cités et attribués, jamais rédigés), puis d'une ou deux images qui résument en format court les autres scrutins du jour (un texte par ligne : texte adopté ou rejeté et son décompte, ou le nombre de scrutins adoptés et rejetés). Une seule story, la première image en 9:16, annonce le post quelques minutes après. Un jour sans scrutin public la veille ne produit aucune publication.
 
-  Le samedi à 10 h paraît en plus le **récap de la semaine** de la veille, du lundi au dimanche : le nombre de scrutins publics, adoptés et rejetés, le nombre de scrutins jour par jour, les **textes votés sur l'ensemble** (trois par image, numérotés dans l'ordre chronologique, avec leur issue et leur décompte), puis la grille « Qui a voté quoi », qui donne pour chaque groupe et chaque texte la **position majoritaire publiée par l'Assemblée**, jamais recalculée. Le carrousel compte dix images au plus : de dix à quinze textes, la grille tient sur deux images ; au-delà, les quatorze premiers figurent sur les images et une ligne renvoie à la légende, qui les liste tous. Une semaine sans vote sur l'ensemble ne publie que les chiffres et le jour par jour ; une semaine sans scrutin public ne produit aucune publication. Sa story, la première image en 9:16, paraît à 10 h 05.
+  Le samedi à 10 h paraît en plus le **récap de la semaine** de la veille, du lundi au dimanche : le nombre de scrutins publics, adoptés et rejetés, le nombre de scrutins jour par jour, les **textes votés sur l'ensemble** (trois par image, numérotés dans l'ordre chronologique, avec leur issue et leur décompte), puis la grille « Qui a voté quoi », qui donne pour chaque groupe et chaque texte la **position majoritaire publiée par l'Assemblée**, jamais recalculée. Le carrousel compte dix images au plus : de dix à quinze textes, la grille tient sur deux images ; au-delà, les quatorze premiers figurent sur les images et une ligne renvoie à la légende, qui les liste tous. Une semaine sans vote sur l'ensemble ne publie que les chiffres et le jour par jour ; une semaine sans scrutin public ne produit aucune publication. Sa story, la première image en 9:16, paraît à 10 h 05. Quand des condamnations ont été ajoutées au registre (§8.4) dans la semaine, le récap les annonce toutes, sur le site et sur Instagram, avec le nom, l'infraction, la juridiction, la date et la peine ; une semaine sans ajout n'affiche rien de plus. Un retrait est signalé sans nom ni détail.
 
   Chaque chiffre, chaque libellé et chaque position de groupe vient de l'API du site, avec les intitulés officiels de l'Assemblée ; aucun n'est rédigé à la main ni produit par un modèle de langage (§8), la source (Assemblée nationale, avec le numéro du scrutin sur le carrousel du jour) figure sur chaque image et le lien officiel dans la légende, et les règles de forme du §6 s'y appliquent. La chaîne prépare la publication en début d'après-midi et la **programme** pour 18 h (le récap de la semaine, le samedi à partir de 8 h 30 pour 10 h) : elle paraît seule à l'heure, et l'éditeur garde jusque-là la main pour la relire, la corriger ou la retenir. La règle est publiée sur le site, page `/reels/methode`.
 
@@ -278,7 +278,7 @@ Règles :
 
 - **Faits uniquement** : quel texte, ce qu'il prévoit, qui a voté quoi, résultat, étape.
 - **Aucune évaluation du texte** (bon/mauvais, juste/injuste, efficace/non).
-- **Aucune évaluation d'un groupe** : pas de score de cohérence, pas de taux de présence présenté comme un mérite, pas d'agrégat qui se lit comme un classement.
+- **Aucune évaluation d'un groupe** : pas de score de cohérence, pas de taux de présence présenté comme un mérite, pas d'agrégat qui se lit comme un classement. **Exception nommée** : le registre des condamnations (§8.4) donne des nombres par parti et par groupe, en ordre alphabétique, jamais triés par nombre.
 - **Des nombres, pas d'adverbes** : « rejeté par 280 voix contre 250 » ✅ ; « massivement rejeté » ❌.
 - **Positions attribuées et on-record uniquement** : exposé des motifs, interventions en séance, position de vote ; pour une candidature déclarée, extrait exact de son programme primaire. Jamais de commentaire média ni de synthèse libre.
 - **Lien vers la source officielle sur chaque chiffre affiché.**
@@ -387,6 +387,19 @@ Le chat **route et cite**, il ne rédige pas les faits.
 
 Motif : une seule hallucination sur un chiffre de vote détruit la crédibilité de l'ensemble, et c'est irrattrapable en période électorale.
 
+### 8.4 Condamnations définitives
+
+Un registre recense les condamnations pénales définitives des députés de la législature, des membres du Gouvernement et des candidatures déclarées pour 2027. Il s'affiche sur leur fiche, dans un onglet dédié et dans le récap de la semaine (§2).
+
+- **Définitives seulement** : ni enquête, ni mise en examen, ni décision frappée d'appel ou de pourvoi.
+- **Source officielle nommant la personne** : une entrée sans lien vers une telle source n'est pas publiée. Ni la presse ni Wikipédia ne suffisent ; Wikipédia et Wikidata servent au repérage interne. Une décision pseudonymisée n'est jamais rapprochée d'une personne.
+- **Relecture humaine** avant toute publication. Le rattachement se fait par identifiant vérifié, jamais par le seul nom ; un cas ambigu n'est pas publié.
+- Une entrée porte la juridiction, la date, l'infraction telle que qualifiée, la peine, le lien et la date de vérification. Aucun résumé, aucun qualificatif, aucune icône ni couleur d'alerte.
+- **Toutes les entrées vérifiées sont affichées** (§2). La page dit que le registre ne contient que ce qu'une source officielle publie, et que l'absence d'entrée n'est pas un casier vierge.
+- **Nombres** par personne, parti, groupe, année et infraction : calculés par le code, chacun ouvre la liste comptée, la règle de comptage est publiée. Parti et groupe restent distincts (§3.1), à la date de la condamnation et à la date du jour.
+- **Revérification** au moins hebdomadaire. Réhabilitation, amnistie, annulation ou erreur : l'entrée et les nombres sont corrigés, sans rappeler l'information retirée. Chaque page permet de signaler une erreur.
+- **Rien de nominatif dans le dépôt** : les entrées vivent en base seulement, l'historique Git ne permettant pas un retrait.
+
 ## 9. Défense méthodologique
 
 Un site qui rapproche votes et forces politiques avant une présidentielle sera contesté sur sa méthode. La défense se construit en amont, pas après :
@@ -395,7 +408,7 @@ Un site qui rapproche votes et forces politiques avant une présidentielle sera 
 - Chaque chiffre **traçable** jusqu'à la source officielle.
 - Données sous **Licence Ouverte** (open data AN), réutilisation licite.
 - Corrections **journalisées** publiquement.
-- Aucun agrégat comparatif entre groupes qui ressemble à une note.
+- Aucun agrégat comparatif entre groupes qui ressemble à une note. Les nombres du registre des condamnations suivent la règle du §8.4.
 
 ## 10. Sources de données
 
@@ -425,6 +438,10 @@ Archives quotidiennes de la DILA, sans identifiant. Décrets relatifs au Gouvern
 ### HATVP — `hatvp.fr`
 
 Déclarations d'intérêts des députés et des membres du Gouvernement, sous Licence Ouverte, reprises mot pour mot avec leur date de dépôt et leur lien. Les noms des collaborateurs ne sont pas repris ; aucune déclaration de patrimoine d'un député n'est demandée.
+
+### Condamnations définitives
+
+Sources officielles nommant la personne : Conseil constitutionnel (déchéances), Journal officiel, communiqués de juridictions ou de parquets. Wikipédia et Wikidata : repérage seulement, jamais citées comme source (§8.4).
 
 ### Couches tierces (vérifier la pérennité avant d'en dépendre)
 
@@ -462,7 +479,7 @@ Déclarations d'intérêts des députés et des membres du Gouvernement, sous Li
 
 ## Non-objectifs
 
-- Pas de note, de classement ni de score attribué à un groupe ou à une personne.
+- Pas de note, de classement ni de score attribué à un groupe ou à une personne. Les nombres du registre des condamnations (§8.4) ne sont ni triés ni commentés.
 - Pas d'opinion, pas de conclusion éditoriale, pas de recherche de viralité : les publications Instagram (§2) montrent l'outil et ses données, elles ne forment pas un média d'opinion, et aucun contenu n'est choisi ni formulé pour son potentiel de partage.
 - Pas de traduction groupe → parti sans base factuelle.
 - Pas de prédiction électorale, pas de comparaison de programmes.
