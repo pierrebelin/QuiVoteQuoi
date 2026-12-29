@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router'
+import { ActorPortrait, ActorPortraitCredit } from '../ActorPortrait'
 import { BottomSheet } from '../BottomSheet'
 import Declarations from '../declarations/Declarations'
 import DecreeLink from './DecreeLink'
@@ -52,6 +53,10 @@ export default function GovernmentMemberSheet({
         ) : (
           <div className="flex flex-col gap-7 pt-1">
             <section className="flex flex-col gap-3">
+              <div className="flex items-center gap-4">
+                <ActorPortrait uid={actorUid} className="size-24" />
+                <ActorPortraitCredit uid={actorUid} className="min-w-0" />
+              </div>
               <div className="flex flex-col gap-1 rounded-2xl bg-surface p-4">
                 {latest.member.ongoing ? (
                   <>

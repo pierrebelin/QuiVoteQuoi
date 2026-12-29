@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useParams, useSearchParams } from 'react-router'
+import { ActorPortrait, ActorPortraitCredit } from '../components/ActorPortrait'
 import Declarations from '../components/declarations/Declarations'
 import DeputyInitiatives from '../components/deputies/DeputyInitiatives'
 import DeputyVotes from '../components/deputies/DeputyVotes'
@@ -166,7 +167,11 @@ function Identity({
 
   return (
     <header className="mt-4">
-      <h2 className="heading-2 text-ink md:heading-1">{profile.full_name}</h2>
+      <div className="flex items-center gap-4 lg:block">
+        <ActorPortrait uid={profile.uid} className="size-[88px] lg:size-32" />
+        <h2 className="min-w-0 heading-2 text-ink md:heading-1 lg:mt-4">{profile.full_name}</h2>
+      </div>
+      <ActorPortraitCredit uid={profile.uid} className="mt-2" />
       {current ? (
         <div className="mt-2 grid grid-cols-[12px_1fr] items-baseline gap-x-2.5">
           <Dot color={byUid.get(current.group_uid)?.color} size={12} />

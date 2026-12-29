@@ -1,4 +1,5 @@
 import { PoliticalLogo } from '../PoliticalLogo'
+import PortraitFrame from '../PortraitFrame'
 import { PARTIES } from '../../content/logos'
 import { PORTRAITS } from '../../content/portraits'
 import type { CandidateDto } from '../../types/candidates'
@@ -21,17 +22,5 @@ export function CandidateLogo({ candidate, className }: { candidate: CandidateDt
 /** Portrait libre de la candidature, ou silhouette neutre : la liste garde le
  * même alignement, qu'une photo existe ou non. */
 export function CandidatePortrait({ candidate, className }: { candidate: CandidateDto; className: string }) {
-  const portrait = PORTRAITS[candidate.id]
-  return (
-    <span aria-hidden className={`flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-surface-soft ring-1 ring-line ${className}`}>
-      {portrait ? (
-        <img src={portrait.src} alt="" loading="lazy" className="size-full object-cover object-[50%_20%]" />
-      ) : (
-        <svg viewBox="0 0 24 24" fill="currentColor" className="size-3/4 translate-y-[12%] text-ink-faint/50">
-          <circle cx="12" cy="8" r="4.5" />
-          <path d="M3 22c0-5 4-8.5 9-8.5s9 3.5 9 8.5z" />
-        </svg>
-      )}
-    </span>
-  )
+  return <PortraitFrame src={PORTRAITS[candidate.id]?.src ?? null} className={className} imageClassName="object-[50%_20%]" />
 }

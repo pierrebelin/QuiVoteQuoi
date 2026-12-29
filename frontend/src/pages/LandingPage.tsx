@@ -311,6 +311,13 @@ function Credits({ className = 'mt-4 border-t border-line pt-3' }: { className?:
         connaît, datés de leur prise de vue.
         Un logo identifie une organisation et ne l’engage en rien envers ce site.
       </p>
+      <p className="mt-2 leading-relaxed">
+        Portraits des députés et des membres du Gouvernement :{' '}
+        <Link to="/portraits" className="link">
+          page des crédits
+        </Link>
+        .
+      </p>
       <ul className="mt-2 space-y-1 text-xs">
         {credits.map((credit, index) => (
           <li key={`${index}-${credit.file}`}>

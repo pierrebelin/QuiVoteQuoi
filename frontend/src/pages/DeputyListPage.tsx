@@ -1,6 +1,7 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useSearchParams } from 'react-router'
+import { ActorPortrait } from '../components/ActorPortrait'
 import { BottomSheet } from '../components/BottomSheet'
 import { Icon } from '../components/icons'
 import { FOCUS, SheetButton, SheetSection } from '../components/SheetControls'
@@ -277,8 +278,9 @@ function DeputyRow({ deputy: d, meta }: { deputy: DeputyListItemDto; meta: Group
     <li className="border-b border-line">
       <Link
         to={`/deputes/${d.uid}`}
-        className={`group grid grid-cols-[minmax(0,1fr)_16px] items-center gap-x-3 py-3 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1.2fr)_minmax(0,0.8fr)_minmax(0,0.9fr)_16px] lg:gap-x-5 lg:py-3.5 ${FOCUS}`}
+        className={`group grid grid-cols-[44px_minmax(0,1fr)_16px] items-center gap-x-3 py-3 lg:grid-cols-[44px_minmax(0,1.1fr)_minmax(0,1.2fr)_minmax(0,0.8fr)_minmax(0,0.9fr)_16px] lg:gap-x-5 lg:py-2.5 ${FOCUS}`}
       >
+        <ActorPortrait uid={d.uid} className="size-11" />
         <span className="min-w-0 lg:contents">
           <span className="block text-[17px] leading-snug text-ink transition-colors group-hover:text-accent">
             <b className="font-semibold">{d.last_name}</b> {d.first_name}
