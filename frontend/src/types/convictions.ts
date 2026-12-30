@@ -71,6 +71,35 @@ export interface DraftOutcomeResponse {
   possible_duplicates: number[]
 }
 
+export interface PublishConvictionRequest {
+  definitive: boolean
+  sources_name_person: boolean
+  right_person: boolean
+  revision: number
+  reviewer: string
+}
+
+export type WithdrawalReason =
+  | 'rehabilitation'
+  | 'amnesty'
+  | 'annulment'
+  | 'error'
+  | 'source_unavailable'
+  | 'out_of_scope'
+
+export interface WithdrawConvictionRequest {
+  reason: WithdrawalReason
+}
+
+export const WITHDRAWAL_REASON_LABELS: Record<WithdrawalReason, string> = {
+  rehabilitation: 'Réhabilitation',
+  amnesty: 'Amnistie',
+  annulment: 'Annulation',
+  error: 'Erreur',
+  source_unavailable: 'Source indisponible',
+  out_of_scope: 'Sortie du champ du registre',
+}
+
 export type ConvictionField =
   | 'person'
   | 'wikidata_id'

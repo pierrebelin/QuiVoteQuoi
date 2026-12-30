@@ -5,6 +5,7 @@ pub use super::RepositoryError;
 use crate::domain::candidate::CandidateId;
 use crate::domain::convicted_person::{ConvictedPerson, Fiche};
 use crate::domain::conviction::{Conviction, ConvictionId};
+use crate::domain::conviction_trace::ConvictionTrace;
 
 /// Entrée et fiches de sa version publiée, à défaut de son brouillon.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -27,6 +28,14 @@ pub trait ConvictionRepository: Send + Sync {
 
     /// Efface une entrée jamais publiée.
     async fn erase_draft(&self, id: ConvictionId) -> Result<(), RepositoryError>;
+
+    /// Efface l'entrée, correction en attente comprise, et écrit la trace dans la même
+    /// transaction : erreur si l'entrée n'existe plus, sans écrire de trace.
+    async fn withdraw(
+        &self,
+        id: ConvictionId,
+        trace: &ConvictionTrace,
+    ) -> Result<(), RepositoryError>;
 
     async fn decided_on(&self, date: NaiveDate) -> Result<Vec<Conviction>, RepositoryError>;
 

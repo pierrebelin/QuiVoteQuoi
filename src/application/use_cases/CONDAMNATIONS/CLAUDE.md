@@ -7,14 +7,16 @@ Registre des condamnations pénales définitives. Une condamnation n'existe que 
 <!-- kit:cols id,rule,outcome -->
 | ID | Règle | Exception / Résultat |
 |----|-------|----------------------|
-| RM-02 | Une condamnation porte au moins une source officielle : Conseil constitutionnel, Journal officiel, communiqué de juridiction ou de parquet (`SourceKind`), avec un lien `https://` suivi d'un hôte | `ConvictionError::MissingSources`, `ConvictionError::InvalidSource` |
+| RM-01 | Seul un brouillon relu devient une version publiée : il la remplace ou la crée, vérifiée le jour de la relecture, date de première publication conservée ; un refus laisse le brouillon tel quel (`Conviction::publish`) | `NoDraft`, `PublishConvictionError::NotFound` pour une entrée absente |
+| RM-02 | Une condamnation porte au moins une source officielle : Conseil constitutionnel, Journal officiel, communiqué de juridiction ou de parquet (`SourceKind`), avec un lien `https://` suivi d'un hôte. La publication exige trois confirmations séparées (définitive, sources nommant la personne, bonne personne), sur la révision relue, par un relecteur nommé (`Review`) | `ConvictionError::MissingSources`, `ConvictionError::InvalidSource` ; à la publication `Unconfirmed` sur le champ du point, `StaleReview`, `MissingReviewer` |
 | RM-03 | La juridiction, les infractions et la peine sont gardées mot pour mot, blancs de bord retirés (`ConvictionRecord`) | Relecture en base par `ConvictionRecord::restore` |
-| RM-04 | La personne désigne au moins une fiche (acteur ou candidature) et un identifiant Wikidata `Q` suivi d'un entier sans zéro de tête ; la candidature reçoit le député qu'une source lui lie (`linked_deputy`), jamais celui d'une autre entrée ; deux personnes sont la même par Wikidata ou par une fiche commune ; chaque fiche désignée existe | `MissingFiche`, `InvalidFiche` (identifiant mal formé), `InvalidWikidataId`, `ConflictingActor` (la candidature est liée à un autre acteur), `DraftConvictionError::UnknownPerson` |
+| RM-04 | La personne désigne au moins une fiche (acteur ou candidature) et un identifiant Wikidata `Q` suivi d'un entier sans zéro de tête ; la candidature reçoit le député qu'une source lui lie (`linked_deputy`), jamais celui d'une autre entrée ; deux personnes sont la même par Wikidata ou par une fiche commune ; chaque fiche désignée existe ; à la publication, une fiche au moins existe encore | `MissingFiche`, `InvalidFiche` (identifiant mal formé), `InvalidWikidataId`, `ConflictingActor` (la candidature est liée à un autre acteur), `DraftConvictionError::UnknownPerson` |
 | RM-05 | Juridiction, date de la décision, infractions (aucune blanche), peine et sources sont exigées ; la date n'est pas future | `MissingCourt`, `MissingDecisionDate`, `FutureDecisionDate`, `MissingOffences`, `MissingSentence`, `MissingSources` |
 | RM-06 | Une saisie de même personne, même juridiction (à la casse et aux espaces près) et même date de décision qu'une entrée en brouillon ou publiée attend une confirmation (`Conviction::is_same_ruling_as`) ; confirmée, elle devient une entrée distincte | `DraftOutcome::PossibleDuplicate` avec les entrées en cause, rien n'est enregistré ; `DraftOutcome::Saved` sinon |
 | RM-09 | Un brouillon jamais publié se modifie, avec les contrôles de la saisie et une révision de plus, ou s'abandonne sans laisser de trace ; la modification n'est pas le doublon d'elle-même ; une révision ne s'enregistre qu'une fois | `AlreadyPublished` pour une entrée publiée, `DraftConvictionError::NotFound` pour une entrée absente |
+| RM-12 | Seule une entrée publiée se retire, pour réhabilitation, amnistie, annulation, erreur, source indisponible ou sortie du champ (`WithdrawalReason`) ; la sortie du champ exige qu'aucune fiche ne reste ; l'entrée est effacée, correction en attente comprise, et seule reste une trace anonyme : date et motif (`ConvictionTrace`), écrite dans la transaction de l'effacement, jamais pour une entrée déjà disparue | `NotPublished`, `StillHasAFiche` sur le champ `reason`, `WithdrawConvictionError::NotFound` pour une entrée absente |
 | RM-10 | Un refus nomme le champ en cause sans reprendre la valeur saisie ; l'auteur de la saisie est exigé | `ConvictionError::field`, message `<champ>: <raison>` ; `MissingAuthor` |
-| RM-11 | Les brouillons ne sont lus et écrits que par le mainteneur authentifié ; sa liste rend chaque entrée avec ses fiches, son brouillon et sa version publiée | Saisie illisible : date hors format `AAAA-MM-JJ` refusée par `ConvictionError::InvalidDate` sur son champ, date blanche tenue pour absente ; routes `/api/admin/condamnations` derrière le jeton du jour, réponses du handler en `Cache-Control: no-store` ; refus du domaine et personne inconnue 400, entrée absente 404 |
+| RM-11 | Les brouillons ne sont lus et écrits que par le mainteneur authentifié ; sa liste rend chaque entrée avec ses fiches, son brouillon et sa version publiée | Saisie illisible : date hors format `AAAA-MM-JJ` refusée par `ConvictionError::InvalidDate` sur son champ, date blanche tenue pour absente ; routes `/api/admin/condamnations` derrière le jeton du jour, publication (`{id}/publication`) et retrait (`{id}/retrait`) compris, réponses du handler en `Cache-Control: no-store` ; publication, retrait et abandon 204 ; refus du domaine, personne inconnue et motif de retrait non admis (`reason: not admitted`) 400, entrée absente 404 |
 | RM-13 | La date de rappel est facultative ; elle vaut au plus tôt le jour de la saisie | `PastReminder` |
 
 ## Flux <!-- kit:flow -->
@@ -30,6 +32,14 @@ Registre des condamnations pénales définitives. Une condamnation n'existe que 
 `AbandonConvictionDraft::execute` : `load` → refus d'une entrée publiée → `erase_draft`
 
 1 lecture + 1 effacement.
+
+`PublishConviction::execute` : `load` → `fiches_of` du brouillon → `Conviction::publish` → `save`
+
+2 lectures + 1 écriture.
+
+`WithdrawConviction::execute` : `load` → `fiches_of` de la version publiée → `Conviction::withdraw` → `ConvictionRepository::withdraw`
+
+2 lectures + 1 transaction.
 
 `ListConvictions::execute` : `list` → `AdminConvictionsResponse`
 

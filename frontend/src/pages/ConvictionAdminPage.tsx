@@ -2,6 +2,8 @@ import { useState } from 'react'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { AdminTokenField } from '../components/AdminTokenField'
 import { ConvictionForm } from '../components/convictions/ConvictionForm'
+import { ConvictionReview } from '../components/convictions/ConvictionReview'
+import { ConvictionWithdrawal } from '../components/convictions/ConvictionWithdrawal'
 import { adminFetch } from '../lib/adminToken'
 import {
   FICHE_KIND_LABELS,
@@ -17,6 +19,8 @@ export default function ConvictionAdminPage() {
   // `undefined` : formulaire fermé ; `null` : nouveau brouillon.
   const [edited, setEdited] = useState<AdminConviction | null | undefined>(undefined)
 
+  const [decided, setDecided] = useState<{ action: 'review' | 'withdraw'; id: number } | null>(null)
+
   const list = useQuery({
     queryKey: ['condamnations-administration'],
     queryFn: (): Promise<AdminConvictionsResponse> =>
@@ -30,9 +34,17 @@ export default function ConvictionAdminPage() {
       adminFetch(`/api/admin/condamnations/${id}/abandon`, { method: 'POST' }),
     onSuccess: (_, id) => {
       if (edited?.id === id) setEdited(undefined)
+      if (decided?.id === id) setDecided(null)
       list.refetch()
     },
   })
+
+  const decidedEntry = list.data?.entries.find((entry) => entry.id === decided?.id)
+
+  function closeDecision() {
+    setDecided(null)
+    list.refetch()
+  }
 
   return (
     <div className="space-y-3">
@@ -74,6 +86,26 @@ export default function ConvictionAdminPage() {
         />
       )}
 
+      {decided?.action === 'review' && decidedEntry?.draft && (
+        <ConvictionReview
+          key={decided.id}
+          id={decided.id}
+          draft={decidedEntry.draft}
+          fiches={decidedEntry.fiches}
+          onPublished={closeDecision}
+          onCancel={() => setDecided(null)}
+        />
+      )}
+
+      {decided?.action === 'withdraw' && decidedEntry?.published && (
+        <ConvictionWithdrawal
+          key={decided.id}
+          id={decided.id}
+          onWithdrawn={closeDecision}
+          onCancel={() => setDecided(null)}
+        />
+      )}
+
       {(list.error || abandon.error) && (
         <p role="alert" className="text-sm text-no">
           {(list.error ?? abandon.error)?.message}
@@ -100,9 +132,28 @@ export default function ConvictionAdminPage() {
                     {entry.published ? 'publiée' : 'brouillon'}
                   </p>
                 </div>
-                {!entry.published && (
-                  <div className="flex shrink-0 gap-2">
+                <div className="flex shrink-0 gap-2">
+                  {entry.draft && (
                     <button
+                      type="button"
+                      onClick={() => setDecided({ action: 'review', id: entry.id })}
+                      className="rounded border border-line px-2 py-0.5 text-xs text-accent"
+                    >
+                      Relire
+                    </button>
+                  )}
+                  {entry.published && (
+                    <button
+                      type="button"
+                      onClick={() => setDecided({ action: 'withdraw', id: entry.id })}
+                      className="rounded border border-line px-2 py-0.5 text-xs text-no"
+                    >
+                      Retirer
+                    </button>
+                  )}
+                  {!entry.published && (
+                    <>
+                      <button
                       type="button"
                       onClick={() => setEdited(entry)}
                       className="rounded border border-line px-2 py-0.5 text-xs text-ink-soft"
@@ -121,8 +172,9 @@ export default function ConvictionAdminPage() {
                     >
                       Abandonner
                     </button>
-                  </div>
-                )}
+                    </>
+                  )}
+                </div>
               </li>
             )
           })}

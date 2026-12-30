@@ -9,6 +9,7 @@ use crate::application::ports::conviction_repository::{
 use crate::domain::candidate::CandidateId;
 use crate::domain::convicted_person::{ConvictedPerson, Fiche, FicheKind};
 use crate::domain::conviction::{Conviction, ConvictionId};
+use crate::domain::conviction_trace::ConvictionTrace;
 
 /// `people` réunit, par personne connue, toutes ses fiches.
 #[derive(Default)]
@@ -16,11 +17,16 @@ pub struct InMemoryConvictions {
     pub entries: Mutex<Vec<Conviction>>,
     pub people: Vec<Vec<Fiche>>,
     pub issued: Mutex<i64>,
+    pub traces: Mutex<Vec<ConvictionTrace>>,
 }
 
 impl InMemoryConvictions {
     pub fn stored(&self) -> Vec<Conviction> {
         self.entries.lock().unwrap().clone()
+    }
+
+    pub fn withdrawals(&self) -> Vec<ConvictionTrace> {
+        self.traces.lock().unwrap().clone()
     }
 
     fn known_fiches(&self, person: &ConvictedPerson) -> Vec<Fiche> {
@@ -70,6 +76,21 @@ impl ConvictionRepository for InMemoryConvictions {
             .lock()
             .unwrap()
             .retain(|entry| entry.id() != id || entry.published().is_some());
+        Ok(())
+    }
+
+    async fn withdraw(
+        &self,
+        id: ConvictionId,
+        trace: &ConvictionTrace,
+    ) -> Result<(), RepositoryError> {
+        let mut entries = self.entries.lock().unwrap();
+        let position = entries
+            .iter()
+            .position(|entry| entry.id() == id)
+            .ok_or_else(|| RepositoryError::Database("conviction not found".to_string()))?;
+        entries.remove(position);
+        self.traces.lock().unwrap().push(*trace);
         Ok(())
     }
 

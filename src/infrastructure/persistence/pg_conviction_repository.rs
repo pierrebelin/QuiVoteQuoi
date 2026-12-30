@@ -12,6 +12,7 @@ use crate::domain::candidate::CandidateId;
 use crate::domain::convicted_person::{ConvictedPerson, Fiche, FicheKind, WikidataId};
 use crate::domain::conviction::{Conviction, ConvictionId, DraftVersion, PublishedVersion};
 use crate::domain::conviction_record::{ConvictionRecord, OfficialSource, SourceKind};
+use crate::domain::conviction_trace::ConvictionTrace;
 
 const DRAFT: &str = "draft";
 const PUBLISHED: &str = "published";
@@ -360,7 +361,8 @@ impl ConvictionRepository for PgConvictionRepository {
         let published = conviction.published();
         let mut tx = self.pool.begin().await.map_err(db)?;
         // La mise à jour verrouille l'entrée : un abandon concurrent attend la fin, et un
-        // second enregistrement de la même révision est refusé, hors première publication.
+        // second enregistrement de la même révision est refusé, hors première publication. Une
+        // modification chargée avant la publication ne dépublie pas l'entrée.
         let updated = sqlx::query(
             "UPDATE convictions
                 SET last_revision = $2, reminder_on = $3, first_published_on = $4,
@@ -368,7 +370,8 @@ impl ConvictionRepository for PgConvictionRepository {
               WHERE id = $1
                 AND (last_revision < $2
                      OR (last_revision = $2 AND first_published_on IS NULL
-                         AND $4::DATE IS NOT NULL))",
+                         AND $4::DATE IS NOT NULL))
+                AND (first_published_on IS NULL OR $4::DATE IS NOT NULL)",
         )
         .bind(conviction.id().0)
         .bind(i32::try_from(conviction.last_revision()).map_err(invalid_row)?)
@@ -400,6 +403,37 @@ impl ConvictionRepository for PgConvictionRepository {
             .await
             .map_err(db)?;
         Ok(())
+    }
+
+    async fn withdraw(
+        &self,
+        id: ConvictionId,
+        trace: &ConvictionTrace,
+    ) -> Result<(), RepositoryError> {
+        let ConvictionTrace::Withdrawn { reason, on } = *trace;
+        let mut tx = self.pool.begin().await.map_err(db)?;
+        // Les versions partent en cascade. La suppression verrouille l'entrée : un second
+        // retrait concurrent ne trouve plus rien et n'écrit pas de trace.
+        let deleted = sqlx::query("DELETE FROM convictions WHERE id = $1")
+            .bind(id.0)
+            .execute(&mut *tx)
+            .await
+            .map_err(db)?;
+        if deleted.rows_affected() == 0 {
+            return Err(RepositoryError::Database(
+                "conviction not found".to_string(),
+            ));
+        }
+        sqlx::query(
+            "INSERT INTO conviction_traces (kind, reason, recorded_on)
+             VALUES ('withdrawn', $1, $2)",
+        )
+        .bind(reason.as_str())
+        .bind(on)
+        .execute(&mut *tx)
+        .await
+        .map_err(db)?;
+        tx.commit().await.map_err(db)
     }
 
     async fn decided_on(&self, date: NaiveDate) -> Result<Vec<Conviction>, RepositoryError> {

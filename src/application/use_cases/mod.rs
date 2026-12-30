@@ -45,6 +45,8 @@ pub mod pick_trial_reel;
 pub mod list_convictions;
 pub mod prepare_reel;
 pub mod propose_theme_families;
+pub mod publish_conviction;
+pub mod withdraw_conviction;
 pub mod read_official_text;
 #[cfg(test)]
 pub mod candidate_fakes;

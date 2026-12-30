@@ -24,6 +24,7 @@ use quivotequoi::application::ports::conviction_repository::{
 use quivotequoi::domain::candidate::CandidateId;
 use quivotequoi::domain::convicted_person::{ConvictedPerson, Fiche, FicheKind};
 use quivotequoi::domain::conviction::{Conviction, ConvictionId};
+use quivotequoi::domain::conviction_trace::{ConvictionTrace, WithdrawalReason};
 use quivotequoi::infrastructure::legifrance::unavailable::UnavailableLegalTextSource;
 use quivotequoi::infrastructure::llm::unavailable_brief_generator::UnavailableBriefGenerator;
 use quivotequoi::infrastructure::llm::unavailable_classifier::UnavailableThemeClassifier;
@@ -57,11 +58,15 @@ const SOURCE_URL: &str = "https://tribunal.exemple.invalid/communique";
 // Local: seul ce test lit le port par les routes. Toute personne désignée par
 // `PA000001` a une fiche député, les autres n'en ont aucune.
 #[derive(Default)]
-struct Convictions(Mutex<Vec<Conviction>>);
+struct Convictions(Mutex<Vec<Conviction>>, Mutex<Vec<ConvictionTrace>>);
 
 impl Convictions {
     fn entries(&self) -> Vec<Conviction> {
         self.0.lock().unwrap().clone()
+    }
+
+    fn traces(&self) -> Vec<ConvictionTrace> {
+        self.1.lock().unwrap().clone()
     }
 
     fn fiches(person: &ConvictedPerson) -> Vec<Fiche> {
@@ -105,6 +110,16 @@ impl ConvictionRepository for Convictions {
     }
 
     async fn erase_draft(&self, id: ConvictionId) -> Result<(), RepositoryError> {
+        self.0.lock().unwrap().retain(|entry| entry.id() != id);
+        Ok(())
+    }
+
+    async fn withdraw(
+        &self,
+        id: ConvictionId,
+        trace: &ConvictionTrace,
+    ) -> Result<(), RepositoryError> {
+        self.1.lock().unwrap().push(*trace);
         self.0.lock().unwrap().retain(|entry| entry.id() != id);
         Ok(())
     }
@@ -314,6 +329,118 @@ async fn with_a_draft() -> Arc<Convictions> {
         .await
         .assert_is(StatusCode::OK);
     convictions
+}
+
+/// Relecture de la révision 1, les trois points confirmés.
+fn review() -> Value {
+    json!({
+        "definitive": true,
+        "sources_name_person": true,
+        "right_person": true,
+        "revision": 1,
+        "reviewer": "relecteur",
+    })
+}
+
+/// Dépôt portant l'entrée numéro 1, publiée par la route.
+async fn with_a_published_entry() -> Arc<Convictions> {
+    let convictions = with_a_draft().await;
+    let uri = format!("{BASE}/1/publication");
+    as_maintainer(&convictions, "POST", &uri, Some(review()))
+        .await
+        .assert_is(StatusCode::NO_CONTENT);
+    convictions
+}
+
+#[tokio::test]
+async fn publishes_a_draft_confirmed_on_the_three_points() {
+    let convictions = with_a_draft().await;
+    let uri = format!("{BASE}/1/publication");
+
+    let refused = send(&convictions, "POST", &uri, None, Some(review())).await;
+    assert_eq!(refused.status, StatusCode::UNAUTHORIZED);
+    assert!(convictions.entries()[0].published().is_none());
+
+    let answer = as_maintainer(&convictions, "POST", &uri, Some(review())).await;
+
+    answer.assert_is(StatusCode::NO_CONTENT);
+    assert_eq!(answer.text(), "");
+    let entries = convictions.entries();
+    assert_eq!(entries[0].published().unwrap().reviewed_by, "relecteur");
+    assert!(entries[0].draft_version().is_none());
+
+    let unknown = format!("{BASE}/9/publication");
+    let answer = as_maintainer(&convictions, "POST", &unknown, Some(review())).await;
+    answer.assert_is(StatusCode::NOT_FOUND);
+    assert_eq!(answer.text(), "entry: not found");
+}
+
+#[tokio::test]
+async fn refuses_a_publication_naming_the_unconfirmed_point() {
+    let convictions = with_a_draft().await;
+    let uri = format!("{BASE}/1/publication");
+
+    for point in ["definitive", "sources_name_person", "right_person"] {
+        let mut unconfirmed = review();
+        unconfirmed[point] = json!(false);
+
+        let answer = as_maintainer(&convictions, "POST", &uri, Some(unconfirmed)).await;
+
+        answer.assert_is(StatusCode::BAD_REQUEST);
+        assert_eq!(answer.text(), format!("{point}: confirmation required"));
+    }
+    assert!(convictions.entries()[0].published().is_none());
+    assert!(convictions.entries()[0].draft_version().is_some());
+}
+
+#[tokio::test]
+async fn withdraws_a_published_entry() {
+    let convictions = with_a_published_entry().await;
+    let uri = format!("{BASE}/1/retrait");
+    let body = json!({ "reason": "error" });
+
+    let refused = send(&convictions, "POST", &uri, None, Some(body.clone())).await;
+    assert_eq!(refused.status, StatusCode::UNAUTHORIZED);
+    assert_eq!(convictions.entries().len(), 1);
+
+    let answer = as_maintainer(&convictions, "POST", &uri, Some(body.clone())).await;
+
+    answer.assert_is(StatusCode::NO_CONTENT);
+    assert_eq!(answer.text(), "");
+    assert!(convictions.entries().is_empty());
+    assert!(matches!(
+        convictions.traces().as_slice(),
+        [ConvictionTrace::Withdrawn {
+            reason: WithdrawalReason::Error,
+            ..
+        }]
+    ));
+
+    let answer = as_maintainer(&convictions, "POST", &uri, Some(body)).await;
+    answer.assert_is(StatusCode::NOT_FOUND);
+    assert_eq!(answer.text(), "entry: not found");
+}
+
+#[tokio::test]
+async fn refuses_a_withdrawal_without_an_admitted_reason() {
+    let convictions = with_a_published_entry().await;
+    let uri = format!("{BASE}/1/retrait");
+
+    for (body, refusal) in [
+        (json!({}), "reason: not admitted"),
+        (json!({ "reason": "autre" }), "reason: not admitted"),
+        (
+            json!({ "reason": "out_of_scope" }),
+            "reason: the person still has a fiche",
+        ),
+    ] {
+        let answer = as_maintainer(&convictions, "POST", &uri, Some(body.clone())).await;
+
+        answer.assert_is(StatusCode::BAD_REQUEST);
+        assert_eq!(answer.text(), refusal, "{body}");
+    }
+    assert_eq!(convictions.entries().len(), 1);
+    assert!(convictions.traces().is_empty());
 }
 
 #[tokio::test]

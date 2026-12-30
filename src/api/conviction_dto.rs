@@ -4,8 +4,9 @@ use serde::{Deserialize, Serialize};
 use crate::application::ports::conviction_repository::ConvictionListing;
 use crate::application::use_cases::draft_conviction::{DraftConvictionCommand, DraftOutcome};
 use crate::domain::convicted_person::{ConvictedPerson, Fiche};
-use crate::domain::conviction::{DraftVersion, PublishedVersion};
+use crate::domain::conviction::{DraftVersion, PublishedVersion, Review};
 use crate::domain::conviction_record::{ConvictionError, ConvictionRecord, OfficialSource};
+use crate::domain::conviction_trace::WithdrawalReason;
 
 #[derive(Debug, Serialize, Deserialize)]
 pub struct OfficialSourceDto {
@@ -40,6 +41,47 @@ pub struct DraftConvictionRequest {
     pub author: String,
     #[serde(default)]
     pub duplicate_confirmed: bool,
+}
+
+/// Une confirmation absente vaut « non confirmé ».
+#[derive(Debug, Deserialize)]
+pub struct PublishConvictionRequest {
+    #[serde(default)]
+    pub definitive: bool,
+    #[serde(default)]
+    pub sources_name_person: bool,
+    #[serde(default)]
+    pub right_person: bool,
+    #[serde(default)]
+    pub revision: u32,
+    #[serde(default)]
+    pub reviewer: String,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct WithdrawConvictionRequest {
+    #[serde(default)]
+    pub reason: String,
+}
+
+impl From<PublishConvictionRequest> for Review {
+    fn from(request: PublishConvictionRequest) -> Self {
+        Self {
+            definitive: request.definitive,
+            sources_name_person: request.sources_name_person,
+            right_person: request.right_person,
+            revision: request.revision,
+            reviewer: request.reviewer,
+        }
+    }
+}
+
+impl TryFrom<WithdrawConvictionRequest> for WithdrawalReason {
+    type Error = ConvictionError;
+
+    fn try_from(request: WithdrawConvictionRequest) -> Result<Self, ConvictionError> {
+        WithdrawalReason::parse(&request.reason).ok_or(ConvictionError::InadmissibleReason)
+    }
 }
 
 #[derive(Debug, Serialize)]

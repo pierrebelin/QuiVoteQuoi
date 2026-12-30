@@ -34,6 +34,20 @@ pub enum ConvictionError {
     InvalidDate(&'static str),
     #[error("entry: already published")]
     AlreadyPublished,
+    #[error("{0}: confirmation required")]
+    Unconfirmed(&'static str),
+    #[error("reviewer: required")]
+    MissingReviewer,
+    #[error("revision: the draft changed since this review")]
+    StaleReview,
+    #[error("entry: no draft to publish")]
+    NoDraft,
+    #[error("entry: never published")]
+    NotPublished,
+    #[error("reason: the person still has a fiche")]
+    StillHasAFiche,
+    #[error("reason: not admitted")]
+    InadmissibleReason,
 }
 
 impl ConvictionError {
@@ -49,7 +63,11 @@ impl ConvictionError {
             Self::MissingAuthor => Some("author"),
             Self::PastReminder => Some("reminder_on"),
             Self::InvalidDate(field) => Some(field),
-            Self::AlreadyPublished => None,
+            Self::Unconfirmed(field) => Some(field),
+            Self::MissingReviewer => Some("reviewer"),
+            Self::StaleReview => Some("revision"),
+            Self::StillHasAFiche | Self::InadmissibleReason => Some("reason"),
+            Self::AlreadyPublished | Self::NoDraft | Self::NotPublished => None,
         }
     }
 }

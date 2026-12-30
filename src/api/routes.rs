@@ -207,6 +207,14 @@ fn conviction_routes() -> Router<AppState> {
             "/api/admin/condamnations/{id}/abandon",
             post(conviction_handlers::abandon_conviction_draft),
         )
+        .route(
+            "/api/admin/condamnations/{id}/publication",
+            post(conviction_handlers::publish_conviction),
+        )
+        .route(
+            "/api/admin/condamnations/{id}/retrait",
+            post(conviction_handlers::withdraw_conviction),
+        )
         .route_layer(middleware::map_response(conviction_handlers::forbid_caching))
 }
 

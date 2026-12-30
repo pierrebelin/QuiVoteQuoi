@@ -9,6 +9,7 @@ pub mod cited_article;
 pub mod convicted_person;
 pub mod conviction;
 pub mod conviction_record;
+pub mod conviction_trace;
 pub mod dataset;
 pub mod declaration_listing;
 pub mod deputy;

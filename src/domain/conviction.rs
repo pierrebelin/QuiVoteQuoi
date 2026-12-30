@@ -2,8 +2,9 @@
 
 use chrono::NaiveDate;
 
-use crate::domain::convicted_person::ConvictedPerson;
+use crate::domain::convicted_person::{ConvictedPerson, Fiche};
 use crate::domain::conviction_record::{ConvictionError, ConvictionRecord, entered};
+use crate::domain::conviction_trace::{ConvictionTrace, WithdrawalReason};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ConvictionId(pub i64);
@@ -41,6 +42,33 @@ impl DraftVersion {
             entered_by,
             revision,
         })
+    }
+}
+
+/// Relecture d'un brouillon : ses trois points confirmés un à un et la révision relue.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Review {
+    pub definitive: bool,
+    pub sources_name_person: bool,
+    pub right_person: bool,
+    pub revision: u32,
+    pub reviewer: String,
+}
+
+impl Review {
+    fn checked_reviewer(&self, revision: u32) -> Result<String, ConvictionError> {
+        let points = [
+            (self.definitive, "definitive"),
+            (self.sources_name_person, "sources_name_person"),
+            (self.right_person, "right_person"),
+        ];
+        if let Some((_, point)) = points.into_iter().find(|(confirmed, _)| !confirmed) {
+            return Err(ConvictionError::Unconfirmed(point));
+        }
+        if self.revision != revision {
+            return Err(ConvictionError::StaleReview);
+        }
+        entered(&self.reviewer).ok_or(ConvictionError::MissingReviewer)
     }
 }
 
@@ -104,6 +132,51 @@ impl Conviction {
         self.reminder_on = reminder_on;
         self.last_revision = revision;
         Ok(())
+    }
+
+    /// Publie le brouillon relu ; `fiches` : celles qui existent encore pour sa personne.
+    pub fn publish(
+        &mut self,
+        review: Review,
+        fiches: &[Fiche],
+        today: NaiveDate,
+    ) -> Result<(), ConvictionError> {
+        let draft = self.draft.as_ref().ok_or(ConvictionError::NoDraft)?;
+        let reviewed_by = review.checked_reviewer(draft.revision)?;
+        if fiches.is_empty() {
+            return Err(ConvictionError::MissingFiche);
+        }
+        let first_published_on = self
+            .published
+            .as_ref()
+            .map_or(today, |version| version.first_published_on);
+        self.published = Some(PublishedVersion {
+            person: draft.person.clone(),
+            record: draft.record.clone(),
+            entered_by: draft.entered_by.clone(),
+            reviewed_by,
+            first_published_on,
+            verified_on: today,
+        });
+        self.draft = None;
+        Ok(())
+    }
+
+    /// Trace du retrait d'une entrée publiée ; `fiches` : celles qui existent encore pour
+    /// sa personne. L'effacement revient au dépôt.
+    pub fn withdraw(
+        &self,
+        reason: WithdrawalReason,
+        fiches: &[Fiche],
+        today: NaiveDate,
+    ) -> Result<ConvictionTrace, ConvictionError> {
+        if self.published.is_none() {
+            return Err(ConvictionError::NotPublished);
+        }
+        if reason == WithdrawalReason::OutOfScope && !fiches.is_empty() {
+            return Err(ConvictionError::StillHasAFiche);
+        }
+        Ok(ConvictionTrace::Withdrawn { reason, on: today })
     }
 
     /// Même personne, même juridiction, même date de décision, en brouillon ou publiée.
