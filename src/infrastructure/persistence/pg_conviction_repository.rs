@@ -46,6 +46,16 @@ macro_rules! fiche_is_designated {
     };
 }
 
+/// Colonnes de `VersionRow` lues sur l'entrée `c` et sa version `d`, hors `fiches`.
+macro_rules! version_columns {
+    () => {
+        "c.id, c.last_revision, c.reminder_on, c.first_published_on, c.verified_on,
+         c.reviewed_by, d.status, d.actor_uid, d.candidate_id, d.wikidata_id, d.court,
+         d.decided_on, d.offences, d.sentence, d.sources::TEXT AS sources,
+         d.entered_by, d.revision"
+    };
+}
+
 pub struct PgConvictionRepository {
     pool: PgPool,
 }
@@ -67,10 +77,9 @@ impl PgConvictionRepository {
             "WITH directory AS (",
             fiche_directory!(),
             ")
-             SELECT c.id, c.last_revision, c.reminder_on, c.first_published_on, c.verified_on,
-                    c.reviewed_by, d.status, d.actor_uid, d.candidate_id, d.wikidata_id, d.court,
-                    d.decided_on, d.offences, d.sentence, d.sources::TEXT AS sources,
-                    d.entered_by, d.revision,
+             SELECT ",
+            version_columns!(),
+            ",
                     CASE WHEN $3 THEN
                         (SELECT jsonb_agg(jsonb_build_object(
                                     'kind', f.kind, 'id', f.id, 'name', f.name))::TEXT
@@ -450,13 +459,14 @@ impl ConvictionRepository for PgConvictionRepository {
         tx.commit().await.map_err(db)
     }
 
-    async fn erase_draft(&self, id: ConvictionId) -> Result<(), RepositoryError> {
-        sqlx::query("DELETE FROM convictions WHERE id = $1 AND first_published_on IS NULL")
-            .bind(id.0)
-            .execute(&self.pool)
-            .await
-            .map_err(db)?;
-        Ok(())
+    async fn erase_draft(&self, id: ConvictionId) -> Result<bool, RepositoryError> {
+        let erased =
+            sqlx::query("DELETE FROM convictions WHERE id = $1 AND first_published_on IS NULL")
+                .bind(id.0)
+                .execute(&self.pool)
+                .await
+                .map_err(db)?;
+        Ok(erased.rows_affected() > 0)
     }
 
     async fn erase_correction(&self, conviction: &Conviction) -> Result<(), RepositoryError> {
@@ -556,7 +566,7 @@ impl ConvictionRepository for PgConvictionRepository {
         &self,
         id: ConvictionId,
         trace: &ConvictionTrace,
-    ) -> Result<(), RepositoryError> {
+    ) -> Result<bool, RepositoryError> {
         let ConvictionTrace::Withdrawn { reason, on } = *trace else {
             return Err(RepositoryError::Database(
                 "not a withdrawal trace".to_string(),
@@ -571,9 +581,7 @@ impl ConvictionRepository for PgConvictionRepository {
             .await
             .map_err(db)?;
         if deleted.rows_affected() == 0 {
-            return Err(RepositoryError::Database(
-                "conviction not found".to_string(),
-            ));
+            return Ok(false);
         }
         sqlx::query(
             "INSERT INTO conviction_traces (kind, reason, recorded_on)
@@ -584,7 +592,8 @@ impl ConvictionRepository for PgConvictionRepository {
         .execute(&mut *tx)
         .await
         .map_err(db)?;
-        tx.commit().await.map_err(db)
+        tx.commit().await.map_err(db)?;
+        Ok(true)
     }
 
     async fn decided_on(&self, date: NaiveDate) -> Result<Vec<Conviction>, RepositoryError> {
@@ -666,10 +675,9 @@ impl ConvictionRepository for PgConvictionRepository {
                         OR v.candidate_id IN (SELECT p.id FROM presidential_candidates p
                                               WHERE p.deputy_uid = $1))
              )
-             SELECT c.id, c.last_revision, c.reminder_on, c.first_published_on, c.verified_on,
-                    c.reviewed_by, d.status, d.actor_uid, d.candidate_id, d.wikidata_id, d.court,
-                    d.decided_on, d.offences, d.sentence, d.sources::TEXT AS sources,
-                    d.entered_by, d.revision, NULL::TEXT AS fiches
+             SELECT ",
+            version_columns!(),
+            ", NULL::TEXT AS fiches
              FROM convictions c
              JOIN conviction_versions d ON d.conviction_id = c.id
              WHERE d.status = 'published'

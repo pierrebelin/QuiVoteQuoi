@@ -97,10 +97,6 @@ impl ConvictedPerson {
             || (self.candidate.is_some() && self.candidate == other.candidate)
     }
 
-    pub fn is_known_by(&self, fiches: &[Fiche]) -> bool {
-        self.is_known_beyond(None, fiches)
-    }
-
     /// L'existence n'est exigée que des fiches que `kept` ne désigne pas déjà.
     pub fn is_known_beyond(&self, kept: Option<&Self>, fiches: &[Fiche]) -> bool {
         let actor_known = self.actor.as_ref().is_none_or(|actor| {
@@ -244,11 +240,11 @@ mod tests {
         let minister = fiche(FicheKind::GovernmentMember, "PA000001");
         let candidacy = fiche(FicheKind::Candidate, "personne-fictive");
 
-        assert!(both.is_known_by(&[deputy.clone(), candidacy.clone()]));
-        assert!(both.is_known_by(&[minister, candidacy.clone()]));
-        assert!(!both.is_known_by(std::slice::from_ref(&deputy)));
-        assert!(!both.is_known_by(&[candidacy]));
-        assert!(!person(actor("PA000002"), None, "Q42").is_known_by(&[deputy]));
+        assert!(both.is_known_beyond(None, &[deputy.clone(), candidacy.clone()]));
+        assert!(both.is_known_beyond(None, &[minister, candidacy.clone()]));
+        assert!(!both.is_known_beyond(None, std::slice::from_ref(&deputy)));
+        assert!(!both.is_known_beyond(None, &[candidacy]));
+        assert!(!person(actor("PA000002"), None, "Q42").is_known_beyond(None, &[deputy]));
     }
 
     // [RM CONDAMNATIONS/RM-04]

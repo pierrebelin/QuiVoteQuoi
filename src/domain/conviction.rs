@@ -180,6 +180,13 @@ impl Conviction {
         if fiches.is_empty() {
             return Err(ConvictionError::MissingFiche);
         }
+        // Une correction préparée avant la publication d'une autre n'a été comparée qu'à
+        // la version d'avant.
+        if let Some(published) = &self.published {
+            if !draft.person.extends(&published.person) {
+                return Err(ConvictionError::DifferentPerson);
+            }
+        }
         let replaced = self
             .published
             .as_ref()
@@ -304,43 +311,5 @@ impl Conviction {
 
     pub fn last_revision(&self) -> u32 {
         self.last_revision
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::domain::actor::ActorUid;
-    use crate::domain::convicted_person::WikidataId;
-
-    fn record(court: &str) -> ConvictionRecord {
-        ConvictionRecord::restore(
-            court.into(),
-            NaiveDate::from_ymd_opt(2025, 3, 4).unwrap(),
-            vec!["Infraction fictive".into()],
-            "Peine fictive".into(),
-            vec![],
-        )
-    }
-
-    // [RM CONDAMNATIONS/RM-06]
-    #[test]
-    fn recognises_the_same_court_written_with_other_case_and_spaces() {
-        let person = ConvictedPerson::new(
-            Some(ActorUid::new("PA000001".into()).unwrap()),
-            None,
-            WikidataId::parse("Q42").unwrap(),
-        )
-        .unwrap();
-        let draft = DraftVersion {
-            person: person.clone(),
-            record: record("Tribunal fictif d'Évry"),
-            entered_by: "mainteneur".into(),
-            revision: 1,
-        };
-        let known = Conviction::restore(ConvictionId(1), None, Some(draft), None, 1);
-
-        assert!(known.is_same_ruling_as(&person, &record("tribunal  FICTIF\u{a0}d'évry")));
-        assert!(!known.is_same_ruling_as(&person, &record("Tribunal fictif d'Évreux")));
     }
 }

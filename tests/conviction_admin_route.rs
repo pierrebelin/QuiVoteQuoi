@@ -109,9 +109,11 @@ impl ConvictionRepository for Convictions {
         Ok(())
     }
 
-    async fn erase_draft(&self, id: ConvictionId) -> Result<(), RepositoryError> {
-        self.0.lock().unwrap().retain(|entry| entry.id() != id);
-        Ok(())
+    async fn erase_draft(&self, id: ConvictionId) -> Result<bool, RepositoryError> {
+        let mut entries = self.0.lock().unwrap();
+        let before = entries.len();
+        entries.retain(|entry| entry.id() != id || entry.published().is_some());
+        Ok(entries.len() < before)
     }
 
     async fn erase_correction(&self, conviction: &Conviction) -> Result<(), RepositoryError> {
@@ -176,10 +178,14 @@ impl ConvictionRepository for Convictions {
         &self,
         id: ConvictionId,
         trace: &ConvictionTrace,
-    ) -> Result<(), RepositoryError> {
+    ) -> Result<bool, RepositoryError> {
+        let mut entries = self.0.lock().unwrap();
+        let Some(position) = entries.iter().position(|entry| entry.id() == id) else {
+            return Ok(false);
+        };
+        entries.remove(position);
         self.1.lock().unwrap().push(*trace);
-        self.0.lock().unwrap().retain(|entry| entry.id() != id);
-        Ok(())
+        Ok(true)
     }
 
     async fn decided_on(&self, date: NaiveDate) -> Result<Vec<Conviction>, RepositoryError> {

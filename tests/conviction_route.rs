@@ -96,7 +96,7 @@ impl ConvictionRepository for Registry {
         unreachable!("la route ne fait que lire une fiche")
     }
 
-    async fn erase_draft(&self, _id: ConvictionId) -> Result<(), RepositoryError> {
+    async fn erase_draft(&self, _id: ConvictionId) -> Result<bool, RepositoryError> {
         unreachable!("la route ne fait que lire une fiche")
     }
 
@@ -132,7 +132,7 @@ impl ConvictionRepository for Registry {
         &self,
         _id: ConvictionId,
         _trace: &ConvictionTrace,
-    ) -> Result<(), RepositoryError> {
+    ) -> Result<bool, RepositoryError> {
         unreachable!("la route ne fait que lire une fiche")
     }
 

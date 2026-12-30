@@ -229,7 +229,7 @@ async fn refuses_to_save_an_erased_entry() {
     let repo = PgConvictionRepository::new(pool.clone());
     let conviction = draft(&repo, person(Some(DEPUTY), None), date(2025, 1, 14)).await;
     repo.add(&conviction).await.unwrap();
-    repo.erase_draft(conviction.id()).await.unwrap();
+    assert!(repo.erase_draft(conviction.id()).await.unwrap());
 
     let outcome = repo.save(&conviction).await;
     let read = repo.load(conviction.id()).await.unwrap();
@@ -257,7 +257,8 @@ async fn leaves_no_row_after_an_abandoned_draft() {
         count(&pool, version_rows, id).await,
     );
 
-    repo.erase_draft(id).await.unwrap();
+    let erased = repo.erase_draft(id).await.unwrap();
+    let erased_again = repo.erase_draft(id).await.unwrap();
     let left = (
         count(&pool, entry_rows, id).await,
         count(&pool, version_rows, id).await,
@@ -266,8 +267,26 @@ async fn leaves_no_row_after_an_abandoned_draft() {
     remove_fixture(&pool).await;
 
     assert_eq!(written, (1, 1));
+    assert_eq!((erased, erased_again), (true, false));
     assert_eq!(left, (0, 0));
     assert_eq!(traces_after, traces_before);
+}
+
+// [RM CONDAMNATIONS/RM-09]
+#[tokio::test]
+#[ignore = "base Postgres jetable à poser dans DATABASE_URL"]
+async fn erases_nothing_when_the_draft_was_published_meanwhile() {
+    let pool = pool().await;
+    let repo = PgConvictionRepository::new(pool.clone());
+    let id = publish_with_pending_correction(&repo).await.id();
+    let before = entry_rows(&pool, id).await;
+
+    let erased = repo.erase_draft(id).await;
+    let after = entry_rows(&pool, id).await;
+    remove_fixture(&pool).await;
+
+    assert!(matches!(erased, Ok(false)), "{erased:?}");
+    assert_eq!(after, before);
 }
 
 /// Lignes de `convictions` et de `conviction_versions` de l'entrée.
@@ -377,8 +396,8 @@ async fn writes_no_trace_when_the_entry_is_already_gone() {
     let traces = traces_since(&pool, before).await;
     remove_fixture(&pool).await;
 
-    assert!(first.is_ok(), "{first:?}");
-    assert!(second.is_err());
+    assert!(matches!(first, Ok(true)), "{first:?}");
+    assert!(matches!(second, Ok(false)), "{second:?}");
     assert_eq!(traces, Vec::<serde_json::Value>::new());
 }
 

@@ -10,12 +10,10 @@ export interface PublicConvictionsResponse {
   convictions: PublicConviction[]
 }
 
-export interface PublicConviction {
-  offences: string[]
-  court: string
-  decided_on: string
-  sentence: string
-  sources: OfficialSource[]
+export type PublicConviction = Pick<
+  ConvictionContent,
+  'offences' | 'court' | 'decided_on' | 'sentence' | 'sources'
+> & {
   verified_on: string
 }
 

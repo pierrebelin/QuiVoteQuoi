@@ -424,6 +424,45 @@ mod tests {
 
     // [RM CONDAMNATIONS/RM-06]
     #[tokio::test]
+    async fn the_same_court_in_other_case_and_spaces_awaits_confirmation() {
+        let drafted_in = |court: &str| {
+            let draft = DraftVersion {
+                person: person(Some("PA000001"), None, "Q42"),
+                record: ConvictionRecord::restore(
+                    court.into(),
+                    decision_date(),
+                    vec!["Infraction fictive".into()],
+                    "Peine fictive".into(),
+                    vec![],
+                ),
+                entered_by: "mainteneur".into(),
+                revision: 1,
+            };
+            holding(Conviction::restore(
+                ConvictionId(1),
+                None,
+                Some(draft),
+                None,
+                1,
+            ))
+        };
+        let entered = || DraftConvictionCommand {
+            court: "tribunal  FICTIF\u{a0}d'évry".into(),
+            ..command()
+        };
+
+        let same = draft(&drafted_in("Tribunal fictif d'Évry"), entered()).await;
+        let other = draft(&drafted_in("Tribunal fictif d'Évreux"), entered()).await;
+
+        assert!(
+            matches!(&same, Ok(DraftOutcome::PossibleDuplicate(ids)) if ids == &[ConvictionId(1)]),
+            "{same:?}"
+        );
+        assert!(matches!(other, Ok(DraftOutcome::Saved(_))), "{other:?}");
+    }
+
+    // [RM CONDAMNATIONS/RM-06]
+    #[tokio::test]
     async fn a_ruling_already_published_awaits_confirmation() {
         let repository = holding(published_entry());
         let entered = DraftConvictionCommand {

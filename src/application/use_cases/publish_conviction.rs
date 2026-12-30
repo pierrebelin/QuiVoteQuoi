@@ -59,6 +59,7 @@ mod tests {
     use crate::application::use_cases::correct_conviction::CorrectConviction;
     use crate::application::use_cases::draft_conviction::DraftConvictionCommand;
     use crate::domain::actor::ActorUid;
+    use crate::domain::candidate::CandidateId;
     use crate::domain::convicted_person::{ConvictedPerson, Fiche, FicheKind, WikidataId};
     use crate::domain::conviction::{Conviction, DraftVersion, PublishedVersion};
     use crate::domain::conviction_record::{ConvictionRecord, OfficialSource, SourceKind};
@@ -415,5 +416,42 @@ mod tests {
             "{result:?}"
         );
         assert!(repository.stored().is_empty());
+    }
+
+    // Correction préparée sur la version d'avant, enregistrée après la publication d'une autre.
+    // [RM CONDAMNATIONS/RM-09]
+    #[tokio::test]
+    async fn refuses_a_correction_that_drops_a_fiche_published_meanwhile() {
+        let with_candidacy = PublishedVersion {
+            person: ConvictedPerson::new(
+                Some(ActorUid::new("PA000001".into()).unwrap()),
+                Some(CandidateId::new("personne-fictive".into()).unwrap()),
+                WikidataId::parse("Q42").unwrap(),
+            )
+            .unwrap(),
+            ..published_version("Peine fictive initiale", earlier())
+        };
+        let entry = Conviction::restore(
+            ConvictionId(1),
+            Some(with_candidacy),
+            Some(draft_version(2)),
+            None,
+            2,
+        );
+        let repository = holding(entry.clone());
+
+        let result = publish(&repository, review()).await;
+
+        assert!(
+            matches!(
+                result,
+                Err(ConvictionEntryError::Domain(
+                    ConvictionError::DifferentPerson
+                ))
+            ),
+            "{result:?}"
+        );
+        assert_eq!(repository.stored(), [entry]);
+        assert!(repository.withdrawals().is_empty());
     }
 }

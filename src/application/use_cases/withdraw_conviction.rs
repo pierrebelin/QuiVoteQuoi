@@ -41,7 +41,9 @@ impl<'a> WithdrawConviction<'a> {
             None => Vec::new(),
         };
         let trace = conviction.withdraw(reason, &fiches, today)?;
-        self.repository.withdraw(id, &trace).await?;
+        if !self.repository.withdraw(id, &trace).await? {
+            return Err(WithdrawConvictionError::NotFound);
+        }
         Ok(())
     }
 }
@@ -208,6 +210,23 @@ mod tests {
     #[tokio::test]
     async fn fails_not_found_for_an_unknown_entry() {
         let repository = InMemoryConvictions::default();
+
+        let result = withdraw(&repository, WithdrawalReason::Error).await;
+
+        assert!(
+            matches!(result, Err(WithdrawConvictionError::NotFound)),
+            "{result:?}"
+        );
+        assert!(repository.withdrawals().is_empty());
+    }
+
+    // [RM CONDAMNATIONS/RM-12]
+    #[tokio::test]
+    async fn fails_not_found_when_another_withdrawal_erased_the_entry_meanwhile() {
+        let repository = InMemoryConvictions {
+            after_load: Some(vec![]).into(),
+            ..holding(vec![published_entry(1)])
+        };
 
         let result = withdraw(&repository, WithdrawalReason::Error).await;
 

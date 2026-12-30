@@ -20,6 +20,9 @@ pub struct InMemoryConvictions {
     pub traces: Mutex<Vec<ConvictionTrace>>,
     /// Registre injoignable à la lecture d'une fiche.
     pub unavailable: bool,
+    /// Registre tel qu'une requête concurrente le laisse juste après la prochaine lecture
+    /// d'une entrée.
+    pub after_load: Mutex<Option<Vec<Conviction>>>,
 }
 
 impl InMemoryConvictions {
@@ -60,7 +63,11 @@ impl ConvictionRepository for InMemoryConvictions {
     }
 
     async fn load(&self, id: ConvictionId) -> Result<Option<Conviction>, RepositoryError> {
-        Ok(self.stored().into_iter().find(|entry| entry.id() == id))
+        let found = self.stored().into_iter().find(|entry| entry.id() == id);
+        if let Some(entries) = self.after_load.lock().unwrap().take() {
+            *self.entries.lock().unwrap() = entries;
+        }
+        Ok(found)
     }
 
     async fn save(&self, conviction: &Conviction) -> Result<(), RepositoryError> {
@@ -73,16 +80,34 @@ impl ConvictionRepository for InMemoryConvictions {
         Ok(())
     }
 
-    async fn erase_draft(&self, id: ConvictionId) -> Result<(), RepositoryError> {
-        self.entries
-            .lock()
-            .unwrap()
-            .retain(|entry| entry.id() != id || entry.published().is_some());
-        Ok(())
+    async fn erase_draft(&self, id: ConvictionId) -> Result<bool, RepositoryError> {
+        let mut entries = self.entries.lock().unwrap();
+        let before = entries.len();
+        entries.retain(|entry| entry.id() != id || entry.published().is_some());
+        Ok(entries.len() < before)
     }
 
     async fn erase_correction(&self, conviction: &Conviction) -> Result<(), RepositoryError> {
-        self.save(conviction).await
+        let mut entries = self.entries.lock().unwrap();
+        let stored = entries
+            .iter_mut()
+            .find(|entry| {
+                entry.id() == conviction.id()
+                    && entry.last_revision() == conviction.last_revision()
+                    && entry.published().is_some()
+                    && entry.draft_version().is_some()
+            })
+            .ok_or_else(|| {
+                RepositoryError::Database("conviction not found or already revised".to_string())
+            })?;
+        *stored = Conviction::restore(
+            stored.id(),
+            stored.published().cloned(),
+            None,
+            stored.reminder_on(),
+            stored.last_revision(),
+        );
+        Ok(())
     }
 
     async fn publish_correction(
@@ -143,15 +168,14 @@ impl ConvictionRepository for InMemoryConvictions {
         &self,
         id: ConvictionId,
         trace: &ConvictionTrace,
-    ) -> Result<(), RepositoryError> {
+    ) -> Result<bool, RepositoryError> {
         let mut entries = self.entries.lock().unwrap();
-        let position = entries
-            .iter()
-            .position(|entry| entry.id() == id)
-            .ok_or_else(|| RepositoryError::Database("conviction not found".to_string()))?;
+        let Some(position) = entries.iter().position(|entry| entry.id() == id) else {
+            return Ok(false);
+        };
         entries.remove(position);
         self.traces.lock().unwrap().push(*trace);
-        Ok(())
+        Ok(true)
     }
 
     async fn decided_on(&self, date: NaiveDate) -> Result<Vec<Conviction>, RepositoryError> {

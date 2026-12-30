@@ -161,7 +161,7 @@ export default function GovernmentMemberSheet({
 
             <Assembly actorUid={actorUid} known={latest.member.official_url != null} />
 
-            <Convictions key={`condamnations-${actorUid}`} source="actor" id={actorUid} collapsed={false} />
+            <Convictions source="actor" id={actorUid} collapsed={false} />
 
             <section className="flex flex-col gap-3">
               <Heading>Déclaré à la HATVP</Heading>

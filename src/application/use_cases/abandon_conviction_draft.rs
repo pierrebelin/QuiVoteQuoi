@@ -1,6 +1,7 @@
 use super::draft_conviction::DraftConvictionError;
 use crate::application::ports::conviction_repository::ConvictionRepository;
 use crate::domain::conviction::ConvictionId;
+use crate::domain::conviction_record::ConvictionError;
 
 /// CU-01, CU-02 — Abandonner un brouillon ou la correction en attente d'une entrée publiée.
 pub struct AbandonConvictionDraft<'a> {
@@ -21,8 +22,12 @@ impl<'a> AbandonConvictionDraft<'a> {
         if conviction.published().is_some() {
             conviction.drop_correction()?;
             self.repository.erase_correction(&conviction).await?;
-        } else {
-            self.repository.erase_draft(id).await?;
+        } else if !self.repository.erase_draft(id).await? {
+            // Publiée ou effacée par une autre requête depuis la lecture.
+            return Err(match self.repository.load(id).await? {
+                Some(_) => ConvictionError::AlreadyPublished.into(),
+                None => DraftConvictionError::NotFound,
+            });
         }
         Ok(())
     }
@@ -37,9 +42,7 @@ mod tests {
     use crate::domain::actor::ActorUid;
     use crate::domain::convicted_person::{ConvictedPerson, WikidataId};
     use crate::domain::conviction::{Conviction, DraftVersion, PublishedVersion};
-    use crate::domain::conviction_record::{
-        ConvictionError, ConvictionRecord, OfficialSource, SourceKind,
-    };
+    use crate::domain::conviction_record::{ConvictionRecord, OfficialSource, SourceKind};
 
     fn date(year: i32) -> NaiveDate {
         NaiveDate::from_ymd_opt(year, 3, 4).unwrap()
@@ -182,5 +185,72 @@ mod tests {
             "{result:?}"
         );
         assert_eq!(repository.stored(), [published_entry()]);
+    }
+
+    // [RM CONDAMNATIONS/RM-09]
+    #[tokio::test]
+    async fn refuses_a_draft_published_meanwhile() {
+        let repository = InMemoryConvictions {
+            after_load: Some(vec![published_entry()]).into(),
+            ..holding(vec![drafted_entry(1)])
+        };
+
+        let result = abandon(&repository, 1).await;
+
+        assert!(
+            matches!(
+                result,
+                Err(DraftConvictionError::Domain(
+                    ConvictionError::AlreadyPublished
+                ))
+            ),
+            "{result:?}"
+        );
+        assert_eq!(repository.stored(), [published_entry()]);
+    }
+
+    // [RM CONDAMNATIONS/RM-09]
+    #[tokio::test]
+    async fn fails_not_found_for_a_draft_erased_meanwhile() {
+        let repository = InMemoryConvictions {
+            after_load: Some(vec![]).into(),
+            ..holding(vec![drafted_entry(1)])
+        };
+
+        let result = abandon(&repository, 1).await;
+
+        assert!(
+            matches!(result, Err(DraftConvictionError::NotFound)),
+            "{result:?}"
+        );
+    }
+
+    // [RM CONDAMNATIONS/RM-09]
+    #[tokio::test]
+    async fn keeps_a_newer_correction_saved_meanwhile() {
+        let corrected = |revision| {
+            let correction = DraftVersion {
+                person: person(),
+                record: record(),
+                entered_by: "mainteneur".into(),
+                revision,
+            };
+            Conviction::restore(
+                ConvictionId(1),
+                published_entry().published().cloned(),
+                Some(correction),
+                None,
+                revision,
+            )
+        };
+        let repository = InMemoryConvictions {
+            after_load: Some(vec![corrected(3)]).into(),
+            ..holding(vec![corrected(2)])
+        };
+
+        let result = abandon(&repository, 1).await;
+
+        assert!(result.is_err(), "{result:?}");
+        assert_eq!(repository.stored(), [corrected(3)]);
     }
 }

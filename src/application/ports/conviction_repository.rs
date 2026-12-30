@@ -27,8 +27,8 @@ pub trait ConvictionRepository: Send + Sync {
     /// entrée déjà publiée, seuls la correction et sa révision sont écrits.
     async fn save(&self, conviction: &Conviction) -> Result<(), RepositoryError>;
 
-    /// Efface une entrée jamais publiée.
-    async fn erase_draft(&self, id: ConvictionId) -> Result<(), RepositoryError>;
+    /// Efface une entrée jamais publiée ; `false` si elle n'existe plus ou a été publiée entre-temps.
+    async fn erase_draft(&self, id: ConvictionId) -> Result<bool, RepositoryError>;
 
     /// Efface la seule correction en attente d'une entrée publiée : erreur si une autre
     /// révision a été enregistrée depuis la lecture.
@@ -57,12 +57,12 @@ pub trait ConvictionRepository: Send + Sync {
     ) -> Result<(), RepositoryError>;
 
     /// Efface l'entrée, correction en attente comprise, et écrit la trace dans la même
-    /// transaction : erreur si l'entrée n'existe plus, sans écrire de trace.
+    /// transaction ; `false` si l'entrée n'existe plus, sans écrire de trace.
     async fn withdraw(
         &self,
         id: ConvictionId,
         trace: &ConvictionTrace,
-    ) -> Result<(), RepositoryError>;
+    ) -> Result<bool, RepositoryError>;
 
     async fn decided_on(&self, date: NaiveDate) -> Result<Vec<Conviction>, RepositoryError>;
 

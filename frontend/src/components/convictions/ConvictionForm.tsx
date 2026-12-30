@@ -140,6 +140,11 @@ export function ConvictionForm({
     `${FIELD} ${refused === field ? 'border-no' : 'border-line'}`
   const duplicates = save.data?.possible_duplicates ?? []
 
+  // Une fiche absente des listes reste envoyée : elle doit se voir, pas s'afficher « — ».
+  const actorMissing = request.actor_uid !== null && !people.actors.some(([uid]) => uid === request.actor_uid)
+  const candidateMissing =
+    request.candidate_id !== null && !people.candidates.some(({ id }) => id === request.candidate_id)
+
   const label = (field: ConvictionField) => (
     <span className="text-xs text-ink-faint">{CONVICTION_FIELD_LABELS[field]}</span>
   )
@@ -169,6 +174,7 @@ export function ConvictionForm({
             className={fieldClass('person')}
           >
             <option value="">—</option>
+            {actorMissing && <option value={request.actor_uid ?? ''}>{request.actor_uid} (hors liste)</option>}
             {people.actors.map(([uid, name]) => (
               <option key={uid} value={uid}>
                 {name}
@@ -184,6 +190,9 @@ export function ConvictionForm({
             className={fieldClass('person')}
           >
             <option value="">—</option>
+            {candidateMissing && (
+              <option value={request.candidate_id ?? ''}>{request.candidate_id} (hors liste)</option>
+            )}
             {people.candidates.map((candidate) => (
               <option key={candidate.id} value={candidate.id}>
                 {candidate.display_name}
