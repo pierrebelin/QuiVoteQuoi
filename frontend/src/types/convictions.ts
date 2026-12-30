@@ -6,6 +6,19 @@ export type SourceKind =
 
 export type FicheKind = 'deputy' | 'government_member' | 'candidate'
 
+export interface PublicConvictionsResponse {
+  convictions: PublicConviction[]
+}
+
+export interface PublicConviction {
+  offences: string[]
+  court: string
+  decided_on: string
+  sentence: string
+  sources: OfficialSource[]
+  verified_on: string
+}
+
 export interface AdminConvictionsResponse {
   entries: AdminConviction[]
 }

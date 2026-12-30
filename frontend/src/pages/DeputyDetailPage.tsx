@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useParams, useSearchParams } from 'react-router'
 import { ActorPortrait, ActorPortraitCredit } from '../components/ActorPortrait'
+import Convictions from '../components/convictions/Convictions'
 import Declarations from '../components/declarations/Declarations'
 import DeputyInitiatives from '../components/deputies/DeputyInitiatives'
 import DeputyVotes from '../components/deputies/DeputyVotes'
@@ -101,6 +102,9 @@ export default function DeputyDetailPage() {
           Tous les députés
         </BackLink>
         <Identity profile={p} mandate={mandates[0]} memberships={memberships} />
+        <div className="mt-4 empty:hidden">
+          <Convictions key={uid} source="actor" id={uid} collapsed />
+        </div>
         <div className="mt-8 hidden lg:block">
           <Legislature mandates={mandates} memberships={memberships} profile={p} />
         </div>

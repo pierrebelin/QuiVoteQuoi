@@ -42,6 +42,13 @@ impl FicheKind {
     }
 }
 
+/// Fiche dont on demande les condamnations.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum FicheRef {
+    Actor(ActorUid),
+    Candidate(CandidateId),
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Fiche {
     pub kind: FicheKind,

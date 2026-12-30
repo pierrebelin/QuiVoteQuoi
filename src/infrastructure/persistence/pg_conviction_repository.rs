@@ -9,7 +9,7 @@ use crate::application::ports::conviction_repository::{
 };
 use crate::domain::actor::ActorUid;
 use crate::domain::candidate::CandidateId;
-use crate::domain::convicted_person::{ConvictedPerson, Fiche, FicheKind, WikidataId};
+use crate::domain::convicted_person::{ConvictedPerson, Fiche, FicheKind, FicheRef, WikidataId};
 use crate::domain::conviction::{Conviction, ConvictionId, DraftVersion, PublishedVersion};
 use crate::domain::conviction_record::{ConvictionRecord, OfficialSource, SourceKind};
 use crate::domain::conviction_trace::ConvictionTrace;
@@ -641,5 +641,49 @@ impl ConvictionRepository for PgConvictionRepository {
 
     async fn list(&self) -> Result<Vec<ConvictionListing>, RepositoryError> {
         self.read(None, None, true).await
+    }
+
+    async fn published_for(&self, fiche: &FicheRef) -> Result<Vec<Conviction>, RepositoryError> {
+        let (actor, candidate) = match fiche {
+            FicheRef::Actor(uid) => (Some(uid.as_str()), None),
+            FicheRef::Candidate(id) => (None, Some(id.as_str())),
+        };
+        // `identities` : personnes que désigne la fiche ou une fiche liée ; toutes leurs
+        // entrées publiées sortent. La correction en attente n'est jamais lue.
+        let rows = sqlx::query_as::<_, VersionRow>(concat!(
+            "WITH directory AS (",
+            fiche_directory!(),
+            "), identities AS (
+                 SELECT v.wikidata_id FROM conviction_versions v
+                 WHERE v.status = 'published'
+                   AND EXISTS (SELECT 1 FROM directory f
+                               WHERE (f.kind = 'candidate' AND f.id = $2)
+                                  OR (f.kind <> 'candidate' AND f.id = $1))
+                   AND (v.actor_uid = $1
+                        OR v.candidate_id = $2
+                        OR v.actor_uid IN (SELECT p.deputy_uid FROM presidential_candidates p
+                                           WHERE p.id = $2)
+                        OR v.candidate_id IN (SELECT p.id FROM presidential_candidates p
+                                              WHERE p.deputy_uid = $1))
+             )
+             SELECT c.id, c.last_revision, c.reminder_on, c.first_published_on, c.verified_on,
+                    c.reviewed_by, d.status, d.actor_uid, d.candidate_id, d.wikidata_id, d.court,
+                    d.decided_on, d.offences, d.sentence, d.sources::TEXT AS sources,
+                    d.entered_by, d.revision, NULL::TEXT AS fiches
+             FROM convictions c
+             JOIN conviction_versions d ON d.conviction_id = c.id
+             WHERE d.status = 'published'
+               AND d.wikidata_id IN (SELECT wikidata_id FROM identities)
+             ORDER BY c.id"
+        ))
+        .bind(actor)
+        .bind(candidate)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(db)?;
+
+        rows.chunk_by(|a, b| a.id == b.id)
+            .map(|rows| listing(rows).map(|entry| entry.conviction))
+            .collect()
     }
 }

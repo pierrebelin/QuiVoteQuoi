@@ -22,7 +22,7 @@ use quivotequoi::application::ports::conviction_repository::{
     ConvictionListing, ConvictionRepository, RepositoryError,
 };
 use quivotequoi::domain::candidate::CandidateId;
-use quivotequoi::domain::convicted_person::{ConvictedPerson, Fiche, FicheKind};
+use quivotequoi::domain::convicted_person::{ConvictedPerson, Fiche, FicheKind, FicheRef};
 use quivotequoi::domain::conviction::{Conviction, ConvictionId, PublishedVersion};
 use quivotequoi::domain::conviction_trace::{ConvictionTrace, WithdrawalReason};
 use quivotequoi::infrastructure::legifrance::unavailable::UnavailableLegalTextSource;
@@ -217,6 +217,10 @@ impl ConvictionRepository for Convictions {
                 ConvictionListing { conviction, fiches }
             })
             .collect())
+    }
+
+    async fn published_for(&self, _fiche: &FicheRef) -> Result<Vec<Conviction>, RepositoryError> {
+        Ok(Vec::new())
     }
 }
 

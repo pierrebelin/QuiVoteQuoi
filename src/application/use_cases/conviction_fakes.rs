@@ -7,7 +7,7 @@ use crate::application::ports::conviction_repository::{
     ConvictionListing, ConvictionRepository, RepositoryError,
 };
 use crate::domain::candidate::CandidateId;
-use crate::domain::convicted_person::{ConvictedPerson, Fiche, FicheKind};
+use crate::domain::convicted_person::{ConvictedPerson, Fiche, FicheKind, FicheRef};
 use crate::domain::conviction::{Conviction, ConvictionId, PublishedVersion};
 use crate::domain::conviction_trace::ConvictionTrace;
 
@@ -18,6 +18,8 @@ pub struct InMemoryConvictions {
     pub people: Vec<Vec<Fiche>>,
     pub issued: Mutex<i64>,
     pub traces: Mutex<Vec<ConvictionTrace>>,
+    /// Registre injoignable à la lecture d'une fiche.
+    pub unavailable: bool,
 }
 
 impl InMemoryConvictions {
@@ -205,6 +207,47 @@ impl ConvictionRepository for InMemoryConvictions {
                     .or_else(|| conviction.draft_version().map(|version| &version.person));
                 let fiches = person.map_or_else(Vec::new, |person| self.known_fiches(person));
                 ConvictionListing { conviction, fiches }
+            })
+            .collect())
+    }
+
+    async fn published_for(&self, fiche: &FicheRef) -> Result<Vec<Conviction>, RepositoryError> {
+        if self.unavailable {
+            return Err(RepositoryError::Database("registry unavailable".to_string()));
+        }
+        let requested = |known: &Fiche| match fiche {
+            FicheRef::Actor(uid) => known.kind != FicheKind::Candidate && known.id == uid.as_str(),
+            FicheRef::Candidate(id) => {
+                known.kind == FicheKind::Candidate && known.id == id.as_str()
+            }
+        };
+        let linked: Vec<&Fiche> = self
+            .people
+            .iter()
+            .filter(|fiches| fiches.iter().any(requested))
+            .flatten()
+            .collect();
+        let published: Vec<Conviction> = self
+            .stored()
+            .into_iter()
+            .filter(|entry| entry.published().is_some())
+            .collect();
+        let identities: Vec<_> = published
+            .iter()
+            .filter_map(Conviction::published)
+            .filter(|version| {
+                self.known_fiches(&version.person)
+                    .iter()
+                    .any(|known| linked.contains(&known))
+            })
+            .map(|version| version.person.wikidata().clone())
+            .collect();
+        Ok(published
+            .into_iter()
+            .filter(|entry| {
+                entry
+                    .published()
+                    .is_some_and(|version| identities.contains(version.person.wikidata()))
             })
             .collect())
     }

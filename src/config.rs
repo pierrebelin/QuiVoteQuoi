@@ -77,6 +77,22 @@ fn parse_text_brief_dossiers(raw: Option<&str>) -> usize {
         .clamp(TEXT_BRIEF_DOSSIERS_MIN, TEXT_BRIEF_DOSSIERS_MAX)
 }
 
+/// Adresse publique de signalement : `CONTACT_EMAIL`. Absente ou mal formee,
+/// aucune.
+pub fn contact_email() -> Option<String> {
+    parse_contact_email(std::env::var("CONTACT_EMAIL").ok().as_deref())
+}
+
+fn parse_contact_email(raw: Option<&str>) -> Option<String> {
+    let address = raw?.trim();
+    let (local, domain) = address.split_once('@')?;
+    let readable = !local.is_empty()
+        && !domain.is_empty()
+        && !domain.contains('@')
+        && !address.contains(char::is_whitespace);
+    readable.then(|| address.to_string())
+}
+
 /// Origines tierces autorisees par CORS: `ALLOWED_ORIGINS`, liste separee par
 /// des virgules. Absente ou vide, aucune.
 pub fn allowed_origins() -> Vec<String> {
@@ -105,6 +121,27 @@ mod tests {
     #[test]
     fn an_empty_list_allows_no_origin() {
         assert!(parse_origin_list("").is_empty());
+    }
+
+    // [RM CONDAMNATIONS/RM-07]
+    #[test]
+    fn ignores_a_blank_or_malformed_contact_address() {
+        assert_eq!(
+            parse_contact_email(Some(" contact@example.org ")),
+            Some("contact@example.org".to_string())
+        );
+        for raw in [
+            "",
+            "   ",
+            "contact",
+            "@example.org",
+            "contact@",
+            "con tact@example.org",
+            "contact@@example.org",
+        ] {
+            assert_eq!(parse_contact_email(Some(raw)), None, "adresse : {raw:?}");
+        }
+        assert_eq!(parse_contact_email(None), None);
     }
 
     #[test]

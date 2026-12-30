@@ -102,6 +102,44 @@ impl ScheduleReminderRequest {
 }
 
 #[derive(Debug, Serialize)]
+pub struct PublicConvictionsResponse {
+    pub convictions: Vec<PublicConvictionDto>,
+}
+
+/// Ce que la fiche d'une personne montre : ni identifiants, ni relecteurs, ni correction.
+#[derive(Debug, Serialize)]
+pub struct PublicConvictionDto {
+    pub offences: Vec<String>,
+    pub court: String,
+    pub decided_on: NaiveDate,
+    pub sentence: String,
+    pub sources: Vec<OfficialSourceDto>,
+    pub verified_on: NaiveDate,
+}
+
+impl From<Vec<PublishedVersion>> for PublicConvictionsResponse {
+    fn from(versions: Vec<PublishedVersion>) -> Self {
+        Self {
+            convictions: versions.iter().map(PublicConvictionDto::from).collect(),
+        }
+    }
+}
+
+impl From<&PublishedVersion> for PublicConvictionDto {
+    fn from(version: &PublishedVersion) -> Self {
+        let record = &version.record;
+        Self {
+            offences: record.offences().to_vec(),
+            court: record.court().to_string(),
+            decided_on: record.decided_on(),
+            sentence: record.sentence().to_string(),
+            sources: record.sources().iter().map(OfficialSourceDto::from).collect(),
+            verified_on: version.verified_on,
+        }
+    }
+}
+
+#[derive(Debug, Serialize)]
 pub struct DraftOutcomeResponse {
     pub saved_id: Option<i64>,
     pub possible_duplicates: Vec<i64>,

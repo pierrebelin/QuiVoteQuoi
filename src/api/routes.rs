@@ -7,7 +7,7 @@ use crate::config;
 use crate::AppState;
 
 use super::handlers::{
-    amendment_handlers, budget_handlers, candidate_handlers, conviction_handlers,
+    amendment_handlers, budget_handlers, candidate_handlers, contact_handlers, conviction_handlers,
     declaration_handlers, deputy_handlers, dossier_handlers, final_vote_handlers,
     government_handlers, group_handlers, guide_handlers, health_handlers, reel_handlers,
     scrutin_handlers, theme_handlers, week_handlers,
@@ -64,6 +64,9 @@ fn read_routes() -> Router<AppState> {
             "/api/acteurs/{uid}/declarations",
             get(declaration_handlers::get_actor_declarations),
         )
+        .merge(public_conviction_routes())
+        // Adresse de signalement du registre des condamnations (CU-06).
+        .route("/api/contact", get(contact_handlers::get_contact))
         // Composition datée des gouvernements de la législature (#1520).
         .route(
             "/api/gouvernement",
@@ -188,6 +191,20 @@ fn write_routes(guard: AdminGuard) -> Router<AppState> {
         // `route_layer` et non `layer` : une methode inconnue sur un chemin
         // connu doit rendre 405, sans passer par la garde.
         .route_layer(middleware::from_fn_with_state(guard, require_admin_token))
+}
+
+/// Condamnations publiées d'une fiche (CONDAMNATIONS CU-05).
+fn public_conviction_routes() -> Router<AppState> {
+    Router::new()
+        .route(
+            "/api/acteurs/{uid}/condamnations",
+            get(conviction_handlers::get_actor_convictions),
+        )
+        .route(
+            "/api/candidats-2027/{id}/condamnations",
+            get(conviction_handlers::get_candidate_convictions),
+        )
+        .route_layer(middleware::map_response(conviction_handlers::forbid_caching))
 }
 
 /// Saisie du registre des condamnations : les brouillons, lectures comprises,

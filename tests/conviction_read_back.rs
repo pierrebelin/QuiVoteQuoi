@@ -15,7 +15,9 @@ use quivotequoi::application::ports::conviction_repository::ConvictionRepository
 use quivotequoi::application::use_cases::abandon_conviction_draft::AbandonConvictionDraft;
 use quivotequoi::domain::actor::ActorUid;
 use quivotequoi::domain::candidate::CandidateId;
-use quivotequoi::domain::convicted_person::{ConvictedPerson, Fiche, FicheKind, WikidataId};
+use quivotequoi::domain::convicted_person::{
+    ConvictedPerson, Fiche, FicheKind, FicheRef, WikidataId,
+};
 use quivotequoi::domain::conviction::{
     Conviction, ConvictionId, DraftEntry, DraftVersion, PublishedVersion, Review,
 };
@@ -964,4 +966,226 @@ async fn writes_a_single_trace_when_a_correction_is_published_twice() {
     assert!(second.is_err());
     assert_eq!(read, Some(correction));
     assert_eq!(traces.len(), 1);
+}
+
+const MINISTER: &str = "PA996004";
+/// Candidature qu'aucune source ne lie à un député.
+const UNLINKED_CANDIDATE: &str = "test-conviction-unlinked";
+
+async fn seed_minister_and_unlinked_candidate(pool: &PgPool) {
+    execute(
+        pool,
+        "INSERT INTO actors (uid, first_name, last_name, role) VALUES
+             ('PA996004', 'Camille', 'Ministre', 'government_member');
+         INSERT INTO governments (uid, name, start_date) VALUES
+             ('TEST996-GOV', 'Gouvernement fictif', '2025-01-01');
+         INSERT INTO government_offices (uid, government_uid, label, short_label, start_date)
+         VALUES ('TEST996-OFFICE', 'TEST996-GOV', 'Ministère fictif', 'Fictif', '2025-01-01');
+         INSERT INTO government_memberships
+             (source_uid, actor_uid, office_uid, quality, label, start_date)
+         VALUES ('TEST996-MEMBER', 'PA996004', 'TEST996-OFFICE', 'Ministre',
+                 'Ministre fictif', '2025-01-01');
+         INSERT INTO presidential_candidates
+             (id, display_name, declared_on, declaration_source_url, declaration_source_label)
+         VALUES ('test-conviction-unlinked', 'Candidature Isolée', '2026-01-10',
+                 'https://conviction.test/declaration', 'Déclaration fictive');",
+    )
+    .await;
+}
+
+async fn remove_fiche_fixture(pool: &PgPool) {
+    execute(pool, "DELETE FROM governments WHERE uid = 'TEST996-GOV'").await;
+    remove_fixture(pool).await;
+}
+
+async fn publish(repo: &PgConvictionRepository, person: ConvictedPerson) -> ConvictionId {
+    let publication = published(repo.next_id().await.unwrap(), person, None);
+    repo.add(&publication).await.unwrap();
+    publication.id()
+}
+
+fn deputy_fiche(uid: &str) -> FicheRef {
+    FicheRef::Actor(ActorUid::new(uid.to_string()).unwrap())
+}
+
+fn candidate_fiche(id: &str) -> FicheRef {
+    FicheRef::Candidate(CandidateId::new(id.to_string()).unwrap())
+}
+
+/// Identifiants des entrées rendues pour la fiche ; `None` si la lecture échoue.
+async fn read_from(repo: &PgConvictionRepository, fiche: FicheRef) -> Option<Vec<ConvictionId>> {
+    let found = repo.published_for(&fiche).await.ok()?;
+    let mut ids: Vec<ConvictionId> = found.iter().map(Conviction::id).collect();
+    ids.sort_by_key(|id| id.0);
+    Some(ids)
+}
+
+// [RM CONDAMNATIONS/RM-04]
+// [RM CONDAMNATIONS/RM-12]
+#[tokio::test]
+#[ignore = "base Postgres jetable à poser dans DATABASE_URL"]
+async fn finds_an_entry_from_the_deputy_and_the_linked_candidate() {
+    let pool = pool().await;
+    let repo = PgConvictionRepository::new(pool.clone());
+
+    let on_deputy = publish(&repo, person(Some(DEPUTY), None)).await;
+    let deputy_entry = (
+        read_from(&repo, deputy_fiche(DEPUTY)).await,
+        read_from(&repo, candidate_fiche(CANDIDATE)).await,
+    );
+    repo.withdraw(on_deputy, &withdrawal(WithdrawalReason::Error))
+        .await
+        .unwrap();
+    let on_candidate = publish(&repo, person(None, Some(CANDIDATE))).await;
+    let candidate_entry = (
+        read_from(&repo, deputy_fiche(DEPUTY)).await,
+        read_from(&repo, candidate_fiche(CANDIDATE)).await,
+    );
+    remove_fixture(&pool).await;
+
+    assert_eq!(
+        deputy_entry,
+        (Some(vec![on_deputy]), Some(vec![on_deputy]))
+    );
+    assert_eq!(
+        candidate_entry,
+        (Some(vec![on_candidate]), Some(vec![on_candidate]))
+    );
+}
+
+// [RM CONDAMNATIONS/RM-04]
+// [RM CONDAMNATIONS/RM-12]
+#[tokio::test]
+#[ignore = "base Postgres jetable à poser dans DATABASE_URL"]
+async fn finds_an_entry_from_a_minister_and_the_candidate_designated_by_the_maintainer() {
+    let pool = pool().await;
+    let repo = PgConvictionRepository::new(pool.clone());
+    seed_minister_and_unlinked_candidate(&pool).await;
+    let entry = publish(&repo, person(Some(MINISTER), Some(UNLINKED_CANDIDATE))).await;
+
+    let minister = read_from(&repo, deputy_fiche(MINISTER)).await;
+    let candidate = read_from(&repo, candidate_fiche(UNLINKED_CANDIDATE)).await;
+    remove_fiche_fixture(&pool).await;
+
+    assert_eq!(minister, Some(vec![entry]));
+    assert_eq!(candidate, Some(vec![entry]));
+}
+
+// [RM CONDAMNATIONS/RM-12]
+#[tokio::test]
+#[ignore = "base Postgres jetable à poser dans DATABASE_URL"]
+async fn never_returns_a_draft_never_published() {
+    let pool = pool().await;
+    let repo = PgConvictionRepository::new(pool.clone());
+    let entry = publish(&repo, person(Some(DEPUTY), None)).await;
+    let unpublished = draft(&repo, person(Some(DEPUTY), None), date(2025, 2, 3)).await;
+    repo.add(&unpublished).await.unwrap();
+    let drafted_only = draft(
+        &repo,
+        person(Some(DRAFTED_DEPUTY), None),
+        date(2025, 2, 4),
+    )
+    .await;
+    repo.add(&drafted_only).await.unwrap();
+
+    let deputy = read_from(&repo, deputy_fiche(DEPUTY)).await;
+    remove_fixture(&pool).await;
+
+    assert_eq!(deputy, Some(vec![entry]));
+}
+
+// [RM CONDAMNATIONS/RM-12]
+#[tokio::test]
+#[ignore = "base Postgres jetable à poser dans DATABASE_URL"]
+async fn ignores_the_fiche_added_by_a_waiting_correction() {
+    let pool = pool().await;
+    let repo = PgConvictionRepository::new(pool.clone());
+    seed_minister_and_unlinked_candidate(&pool).await;
+    let pending = DraftVersion {
+        person: person(Some(OTHER_DEPUTY), Some(UNLINKED_CANDIDATE)),
+        record: record("Cour fictive", date(2025, 2, 3)),
+        entered_by: "Autre Saisie".to_string(),
+        revision: 1,
+    };
+    let publication = published(
+        repo.next_id().await.unwrap(),
+        person(Some(OTHER_DEPUTY), None),
+        Some(pending),
+    );
+    repo.add(&publication).await.unwrap();
+
+    let published_fiche = read_from(&repo, deputy_fiche(OTHER_DEPUTY)).await;
+    let added_fiche = read_from(&repo, candidate_fiche(UNLINKED_CANDIDATE)).await;
+    remove_fiche_fixture(&pool).await;
+
+    assert_eq!(published_fiche, Some(vec![publication.id()]));
+    assert_eq!(added_fiche, Some(vec![]));
+}
+
+// [RM CONDAMNATIONS/RM-12]
+#[tokio::test]
+#[ignore = "base Postgres jetable à poser dans DATABASE_URL"]
+async fn returns_nothing_for_a_candidate_removed_from_the_site() {
+    let pool = pool().await;
+    let repo = PgConvictionRepository::new(pool.clone());
+    publish(&repo, person(None, Some(CANDIDATE))).await;
+    execute(
+        &pool,
+        "DELETE FROM presidential_candidates WHERE id = 'test-conviction-candidate'",
+    )
+    .await;
+
+    let removed = read_from(&repo, candidate_fiche(CANDIDATE)).await;
+    remove_fixture(&pool).await;
+
+    assert_eq!(removed, Some(vec![]));
+}
+
+// [RM CONDAMNATIONS/RM-04]
+// [RM CONDAMNATIONS/RM-12]
+#[tokio::test]
+#[ignore = "base Postgres jetable à poser dans DATABASE_URL"]
+async fn finds_every_entry_of_a_person_when_only_one_designates_the_fiche() {
+    let pool = pool().await;
+    let repo = PgConvictionRepository::new(pool.clone());
+    seed_minister_and_unlinked_candidate(&pool).await;
+    // Seul l'identifiant Wikidata rapproche les deux premières entrées.
+    let on_deputy = publish(&repo, person(Some(OTHER_DEPUTY), None)).await;
+    let on_candidate = publish(&repo, person(None, Some(UNLINKED_CANDIDATE))).await;
+    let namesake = ConvictedPerson::new(
+        Some(ActorUid::new(DRAFTED_DEPUTY.to_string()).unwrap()),
+        None,
+        WikidataId::parse("Q999000002").unwrap(),
+    )
+    .unwrap();
+    let someone_else = publish(&repo, namesake).await;
+
+    let deputy = read_from(&repo, deputy_fiche(OTHER_DEPUTY)).await;
+    let candidate = read_from(&repo, candidate_fiche(UNLINKED_CANDIDATE)).await;
+    repo.withdraw(someone_else, &withdrawal(WithdrawalReason::Error))
+        .await
+        .unwrap();
+    remove_fiche_fixture(&pool).await;
+
+    assert_eq!(deputy, Some(vec![on_deputy, on_candidate]));
+    assert_eq!(candidate, Some(vec![on_deputy, on_candidate]));
+}
+
+// [RM CONDAMNATIONS/RM-12]
+#[tokio::test]
+#[ignore = "base Postgres jetable à poser dans DATABASE_URL"]
+async fn keeps_the_entry_on_the_deputy_after_the_linked_candidate_is_removed() {
+    let pool = pool().await;
+    let repo = PgConvictionRepository::new(pool.clone());
+    let entry = publish(&repo, person(Some(DEPUTY), Some(CANDIDATE))).await;
+    execute(
+        &pool,
+        "DELETE FROM presidential_candidates WHERE id = 'test-conviction-candidate'",
+    )
+    .await;
+
+    let deputy = read_from(&repo, deputy_fiche(DEPUTY)).await;
+    remove_fixture(&pool).await;
+
+    assert_eq!(deputy, Some(vec![entry]));
 }

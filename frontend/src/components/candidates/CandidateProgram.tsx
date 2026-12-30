@@ -10,6 +10,7 @@ import type {
 } from '../../types/candidates'
 import type { FamilyDto } from '../../types/themes'
 import { BottomSheet } from '../BottomSheet'
+import Convictions from '../convictions/Convictions'
 import { FamilyIllustration } from '../FamilyIllustration'
 import { Icon } from '../icons'
 import { Card, ErrorPanel, Loading, SectionTitle } from '../ui'
@@ -191,6 +192,9 @@ export function CandidateProgram({
       </aside>
 
       <section className="min-w-0" aria-label={`Programme de ${candidate.display_name}, par sujet`}>
+        <div className="mb-5 empty:hidden">
+          <Convictions source="candidate" id={candidate.id} collapsed={false} />
+        </div>
         {query.isLoading && <Loading>Chargement du programme…</Loading>}
         {query.isError && <ErrorPanel error={query.error} />}
         {query.data && covered.length > 0 && (

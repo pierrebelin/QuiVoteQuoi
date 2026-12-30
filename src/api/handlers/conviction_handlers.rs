@@ -6,7 +6,8 @@ use axum::Json;
 use crate::api::clock::paris_today;
 use crate::api::conviction_dto::{
     AdminConvictionsResponse, DraftConvictionRequest, DraftOutcomeResponse,
-    PublishConvictionRequest, ScheduleReminderRequest, WithdrawConvictionRequest,
+    PublicConvictionsResponse, PublishConvictionRequest, ScheduleReminderRequest,
+    WithdrawConvictionRequest,
 };
 use crate::api::error::ApiError;
 use crate::application::use_cases::abandon_conviction_draft::AbandonConvictionDraft;
@@ -14,6 +15,7 @@ use crate::application::use_cases::correct_conviction::CorrectConviction;
 use crate::application::use_cases::draft_conviction::{
     DraftConviction, DraftConvictionCommand, DraftConvictionError,
 };
+use crate::application::use_cases::get_person_convictions::GetPersonConvictions;
 use crate::application::use_cases::list_convictions::ListConvictions;
 use crate::application::use_cases::publish_conviction::{
     ConvictionEntryError, PublishConviction,
@@ -24,11 +26,46 @@ use crate::application::use_cases::verify_conviction::VerifyConviction;
 use crate::application::use_cases::withdraw_conviction::{
     WithdrawConviction, WithdrawConvictionError,
 };
+use crate::domain::actor::ActorUid;
+use crate::domain::candidate::CandidateId;
+use crate::domain::convicted_person::FicheRef;
 use crate::domain::conviction::ConvictionId;
 use crate::domain::conviction_trace::WithdrawalReason;
 use crate::AppState;
 
-/// Les brouillons ne sont gardés par aucun cache, refus compris.
+/// CU-05 — Condamnations publiées d'un député ou d'un membre du Gouvernement.
+pub async fn get_actor_convictions(
+    State(state): State<AppState>,
+    Path(uid): Path<String>,
+) -> Result<Json<PublicConvictionsResponse>, ApiError> {
+    public_convictions(&state, ActorUid::new(uid).ok().map(FicheRef::Actor)).await
+}
+
+/// CU-05 — Condamnations publiées d'une candidature.
+pub async fn get_candidate_convictions(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<Json<PublicConvictionsResponse>, ApiError> {
+    public_convictions(&state, CandidateId::new(id).ok().map(FicheRef::Candidate)).await
+}
+
+/// Un identifiant qui ne désigne aucune fiche rend une liste vide.
+async fn public_convictions(
+    state: &AppState,
+    fiche: Option<FicheRef>,
+) -> Result<Json<PublicConvictionsResponse>, ApiError> {
+    let versions = match fiche {
+        Some(fiche) => GetPersonConvictions::new(state.conviction_repository.as_ref())
+            .execute(fiche)
+            .await
+            .map_err(ApiError::internal)?,
+        None => Vec::new(),
+    };
+    Ok(Json(PublicConvictionsResponse::from(versions)))
+}
+
+/// Ni les brouillons ni les fiches publiques ne sont gardés par un cache, refus compris :
+/// un retrait prend effet à la lecture suivante.
 pub async fn forbid_caching(mut response: Response) -> Response {
     response
         .headers_mut()

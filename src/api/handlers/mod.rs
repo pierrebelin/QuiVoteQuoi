@@ -1,6 +1,7 @@
 pub mod amendment_handlers;
 pub mod budget_handlers;
 pub mod candidate_handlers;
+pub mod contact_handlers;
 pub mod conviction_handlers;
 pub mod declaration_handlers;
 pub mod deputy_handlers;

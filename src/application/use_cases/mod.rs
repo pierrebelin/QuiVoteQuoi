@@ -37,6 +37,7 @@ pub mod import_budget_exercise;
 pub mod journaling;
 pub mod get_deputy_profile;
 pub mod get_government_history;
+pub mod get_person_convictions;
 pub mod list_scrutins;
 pub mod link_scrutins_to_amendments;
 pub mod list_deputies;

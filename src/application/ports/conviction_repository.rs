@@ -3,7 +3,7 @@ use chrono::NaiveDate;
 
 pub use super::RepositoryError;
 use crate::domain::candidate::CandidateId;
-use crate::domain::convicted_person::{ConvictedPerson, Fiche};
+use crate::domain::convicted_person::{ConvictedPerson, Fiche, FicheRef};
 use crate::domain::conviction::{Conviction, ConvictionId};
 use crate::domain::conviction_trace::ConvictionTrace;
 
@@ -76,4 +76,8 @@ pub trait ConvictionRepository: Send + Sync {
     ) -> Result<Option<Fiche>, RepositoryError>;
 
     async fn list(&self) -> Result<Vec<ConvictionListing>, RepositoryError>;
+
+    /// Entrées publiées désignant la fiche ou une fiche liée, et celles de la même identité
+    /// Wikidata ; rien si la fiche demandée n'existe pas.
+    async fn published_for(&self, fiche: &FicheRef) -> Result<Vec<Conviction>, RepositoryError>;
 }

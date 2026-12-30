@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router'
 import { ActorPortrait, ActorPortraitCredit } from '../ActorPortrait'
 import { BottomSheet } from '../BottomSheet'
+import Convictions from '../convictions/Convictions'
 import Declarations from '../declarations/Declarations'
 import DecreeLink from './DecreeLink'
 import { Dot, OutLink } from '../deputies/shared'
@@ -159,6 +160,8 @@ export default function GovernmentMemberSheet({
             </section>
 
             <Assembly actorUid={actorUid} known={latest.member.official_url != null} />
+
+            <Convictions key={`condamnations-${actorUid}`} source="actor" id={actorUid} collapsed={false} />
 
             <section className="flex flex-col gap-3">
               <Heading>Déclaré à la HATVP</Heading>

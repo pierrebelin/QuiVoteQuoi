@@ -117,6 +117,9 @@ export default function App() {
             <span>
               Données publiques de l'Assemblée nationale, reprises sans sélection.
             </span>
+            <Link to="/condamnations/methode" className="link self-start">
+              Registre des condamnations : la méthode
+            </Link>
           </span>
           <span className="md:max-w-[50%] md:text-right">
             <FreshnessFooterLine />

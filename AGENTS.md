@@ -92,6 +92,7 @@ Variables reconnues :
 | `BIND_ADDR` | adresse d'écoute (défaut `127.0.0.1`) |
 | `ADMIN_TOKEN_SECRET` | secret maître des routes d'écriture ; absent, toute écriture est fermée |
 | `ALLOWED_ORIGINS` | origines tierces autorisées par CORS, séparées par des virgules ; vide par défaut |
+| `CONTACT_EMAIL` | adresse publique de signalement ; absente, le signalement est affiché comme indisponible |
 | `LLM_PROVIDER` | fournisseur des traitements LLM : `anthropic`/`claude`, `openai`/`chatgpt` ou `mistral` ; défaut `anthropic` |
 | `ANTHROPIC_API_KEY` | clé Claude, utilisée seulement si `LLM_PROVIDER=anthropic` |
 | `OPENAI_API_KEY` | clé OpenAI/ChatGPT, utilisée seulement si `LLM_PROVIDER=openai` |
