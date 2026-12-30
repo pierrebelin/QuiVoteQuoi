@@ -10,6 +10,8 @@ pub enum ConvictionError {
     InvalidFiche,
     #[error("person: the candidacy is linked to another actor")]
     ConflictingActor,
+    #[error("person: a correction cannot change the person")]
+    DifferentPerson,
     #[error("wikidata_id: expected Q followed by a positive integer")]
     InvalidWikidataId,
     #[error("court: required")]
@@ -30,6 +32,8 @@ pub enum ConvictionError {
     MissingAuthor,
     #[error("reminder_on: must not be in the past")]
     PastReminder,
+    #[error("reminder_on: not accepted in a correction")]
+    ReminderInCorrection,
     #[error("{0}: not a valid date")]
     InvalidDate(&'static str),
     #[error("entry: already published")]
@@ -53,7 +57,10 @@ pub enum ConvictionError {
 impl ConvictionError {
     pub fn field(&self) -> Option<&'static str> {
         match self {
-            Self::MissingFiche | Self::InvalidFiche | Self::ConflictingActor => Some("person"),
+            Self::MissingFiche
+            | Self::InvalidFiche
+            | Self::ConflictingActor
+            | Self::DifferentPerson => Some("person"),
             Self::InvalidWikidataId => Some("wikidata_id"),
             Self::MissingCourt => Some("court"),
             Self::MissingDecisionDate | Self::FutureDecisionDate => Some("decided_on"),
@@ -61,7 +68,7 @@ impl ConvictionError {
             Self::MissingSentence => Some("sentence"),
             Self::MissingSources | Self::InvalidSource => Some("sources"),
             Self::MissingAuthor => Some("author"),
-            Self::PastReminder => Some("reminder_on"),
+            Self::PastReminder | Self::ReminderInCorrection => Some("reminder_on"),
             Self::InvalidDate(field) => Some(field),
             Self::Unconfirmed(field) => Some(field),
             Self::MissingReviewer => Some("reviewer"),

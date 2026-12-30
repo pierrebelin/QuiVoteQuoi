@@ -7,17 +7,18 @@ Registre des condamnations pénales définitives. Une condamnation n'existe que 
 <!-- kit:cols id,rule,outcome -->
 | ID | Règle | Exception / Résultat |
 |----|-------|----------------------|
-| RM-01 | Seul un brouillon relu devient une version publiée : il la remplace ou la crée, vérifiée le jour de la relecture, date de première publication conservée ; un refus laisse le brouillon tel quel (`Conviction::publish`) | `NoDraft`, `PublishConvictionError::NotFound` pour une entrée absente |
+| RM-01 | Seul un brouillon relu devient une version publiée : il la remplace ou la crée, vérifiée le jour de la relecture, date de première publication conservée ; un refus laisse le brouillon tel quel (`Conviction::publish`) | `NoDraft`, `ConvictionEntryError::NotFound` pour une entrée absente |
 | RM-02 | Une condamnation porte au moins une source officielle : Conseil constitutionnel, Journal officiel, communiqué de juridiction ou de parquet (`SourceKind`), avec un lien `https://` suivi d'un hôte. La publication exige trois confirmations séparées (définitive, sources nommant la personne, bonne personne), sur la révision relue, par un relecteur nommé (`Review`) | `ConvictionError::MissingSources`, `ConvictionError::InvalidSource` ; à la publication `Unconfirmed` sur le champ du point, `StaleReview`, `MissingReviewer` |
 | RM-03 | La juridiction, les infractions et la peine sont gardées mot pour mot, blancs de bord retirés (`ConvictionRecord`) | Relecture en base par `ConvictionRecord::restore` |
 | RM-04 | La personne désigne au moins une fiche (acteur ou candidature) et un identifiant Wikidata `Q` suivi d'un entier sans zéro de tête ; la candidature reçoit le député qu'une source lui lie (`linked_deputy`), jamais celui d'une autre entrée ; deux personnes sont la même par Wikidata ou par une fiche commune ; chaque fiche désignée existe ; à la publication, une fiche au moins existe encore | `MissingFiche`, `InvalidFiche` (identifiant mal formé), `InvalidWikidataId`, `ConflictingActor` (la candidature est liée à un autre acteur), `DraftConvictionError::UnknownPerson` |
 | RM-05 | Juridiction, date de la décision, infractions (aucune blanche), peine et sources sont exigées ; la date n'est pas future | `MissingCourt`, `MissingDecisionDate`, `FutureDecisionDate`, `MissingOffences`, `MissingSentence`, `MissingSources` |
 | RM-06 | Une saisie de même personne, même juridiction (à la casse et aux espaces près) et même date de décision qu'une entrée en brouillon ou publiée attend une confirmation (`Conviction::is_same_ruling_as`) ; confirmée, elle devient une entrée distincte | `DraftOutcome::PossibleDuplicate` avec les entrées en cause, rien n'est enregistré ; `DraftOutcome::Saved` sinon |
-| RM-09 | Un brouillon jamais publié se modifie, avec les contrôles de la saisie et une révision de plus, ou s'abandonne sans laisser de trace ; la modification n'est pas le doublon d'elle-même ; une révision ne s'enregistre qu'une fois | `AlreadyPublished` pour une entrée publiée, `DraftConvictionError::NotFound` pour une entrée absente |
-| RM-12 | Seule une entrée publiée se retire, pour réhabilitation, amnistie, annulation, erreur, source indisponible ou sortie du champ (`WithdrawalReason`) ; la sortie du champ exige qu'aucune fiche ne reste ; l'entrée est effacée, correction en attente comprise, et seule reste une trace anonyme : date et motif (`ConvictionTrace`), écrite dans la transaction de l'effacement, jamais pour une entrée déjà disparue | `NotPublished`, `StillHasAFiche` sur le champ `reason`, `WithdrawConvictionError::NotFound` pour une entrée absente |
+| RM-08 | Le contrôle d'une entrée publiée la date du jour (`Conviction::verify`) sans laisser de trace ; seule la date de vérification est écrite, version publiée et correction en attente restent telles quelles. La liste signale à revérifier une entrée publiée contrôlée il y a plus de sept jours (`Conviction::verification_due`) et rend les brouillons jamais publiés en tête, puis les entrées à revérifier, les autres entrées signalées (rappel atteint, sans fiche) et le reste, chaque groupe de la vérification la plus ancienne à la plus récente | `NotPublished` pour un brouillon jamais publié, `ConvictionEntryError::NotFound` pour une entrée absente |
+| RM-09 | Un brouillon jamais publié se modifie, avec les contrôles de la saisie et une révision de plus, ou s'abandonne sans laisser de trace ; la modification n'est pas le doublon d'elle-même ; une révision ne s'enregistre qu'une fois. Une entrée publiée se corrige à part : la version publiée reste telle quelle jusqu'à la publication de la correction, qui la remplace et ne laisse qu'une trace datée (`ConvictionTrace::Corrected`), dans la même transaction ; une correction abandonnée ne change rien à la version publiée et sa révision n'est pas réemployée ; enregistrer ou abandonner une correction n'écrit que la correction et sa révision, jamais la version publiée ni ses dates, et l'abandon d'une correction remplacée entre-temps est refusé. La correction passe les contrôles de la saisie, doublons compris, garde la personne (même Wikidata, fiches déjà désignées conservées, ajout permis), n'exige l'existence que des fiches ajoutées et ne porte pas de rappel | `AlreadyPublished` pour la modification d'une entrée publiée ou l'abandon sans correction en attente, `NotPublished` pour la correction d'un brouillon jamais publié, `DifferentPerson`, `ReminderInCorrection` sur `reminder_on`, `DraftConvictionError::NotFound` pour une entrée absente |
+| RM-12 | Seule une entrée publiée se retire, pour réhabilitation, amnistie, annulation, erreur, source indisponible ou sortie du champ (`WithdrawalReason`) ; la sortie du champ exige qu'aucune fiche ne reste ; l'entrée est effacée, correction en attente comprise, et seule reste une trace anonyme : date et motif (`ConvictionTrace`), écrite dans la transaction de l'effacement, jamais pour une entrée déjà disparue. La liste signale sans fiche une entrée publiée dont la personne publiée n'a plus de fiche, quoi qu'ajoute une correction en attente (`Conviction::lacks_a_fiche`) | `NotPublished`, `StillHasAFiche` sur le champ `reason`, `WithdrawConvictionError::NotFound` pour une entrée absente |
 | RM-10 | Un refus nomme le champ en cause sans reprendre la valeur saisie ; l'auteur de la saisie est exigé | `ConvictionError::field`, message `<champ>: <raison>` ; `MissingAuthor` |
 | RM-11 | Les brouillons ne sont lus et écrits que par le mainteneur authentifié ; sa liste rend chaque entrée avec ses fiches, son brouillon et sa version publiée | Saisie illisible : date hors format `AAAA-MM-JJ` refusée par `ConvictionError::InvalidDate` sur son champ, date blanche tenue pour absente ; routes `/api/admin/condamnations` derrière le jeton du jour, publication (`{id}/publication`) et retrait (`{id}/retrait`) compris, réponses du handler en `Cache-Control: no-store` ; publication, retrait et abandon 204 ; refus du domaine, personne inconnue et motif de retrait non admis (`reason: not admitted`) 400, entrée absente 404 |
-| RM-13 | La date de rappel est facultative ; elle vaut au plus tôt le jour de la saisie | `PastReminder` |
+| RM-13 | La date de rappel est facultative ; elle vaut au plus tôt le jour où elle est posée. Sur une entrée publiée elle se change ou se retire sans trace (`Conviction::schedule_reminder`), seule la date de rappel étant écrite. La liste signale à contrôler pour réhabilitation une entrée publiée dont la date de rappel est atteinte, jour compris (`Conviction::reminder_due`) | `PastReminder`, `NotPublished` pour un brouillon jamais publié, `ConvictionEntryError::NotFound` pour une entrée absente |
 
 ## Flux <!-- kit:flow -->
 
@@ -29,11 +30,15 @@ Registre des condamnations pénales définitives. Une condamnation n'existe que 
 
 4 lectures au plus + 1 écriture.
 
-`AbandonConvictionDraft::execute` : `load` → refus d'une entrée publiée → `erase_draft`
+`AbandonConvictionDraft::execute` : `load` → entrée publiée : `Conviction::drop_correction` → `erase_correction` ; sinon `erase_draft`
 
-1 lecture + 1 effacement.
+1 lecture + 1 écriture.
 
-`PublishConviction::execute` : `load` → `fiches_of` du brouillon → `Conviction::publish` → `save`
+`CorrectConviction::execute` : refus d'un rappel → `load` → personne et contenu validés → `fiches_of` → `linked_deputy` → `completed_with` → `decided_on`, sauf doublon confirmé → `Conviction::propose_correction` → `save`
+
+4 lectures au plus + 1 écriture.
+
+`PublishConviction::execute` : `load` → `fiches_of` du brouillon → `Conviction::publish` → `publish_correction` si une version est remplacée, sinon `save`
 
 2 lectures + 1 écriture.
 
@@ -41,9 +46,15 @@ Registre des condamnations pénales définitives. Une condamnation n'existe que 
 
 2 lectures + 1 transaction.
 
-`ListConvictions::execute` : `list` → `AdminConvictionsResponse`
+`VerifyConviction::execute` : `load` → `Conviction::verify` → `record_verification`
 
-1 lecture, quel que soit le nombre d'entrées du registre.
+`ScheduleConvictionReminder::execute` : `load` → `Conviction::schedule_reminder` → `record_reminder`
+
+1 lecture + 1 écriture chacun.
+
+`ListConvictions::execute` : `list` → `Conviction::verification_due` / `reminder_due` / `lacks_a_fiche` → tri par signalement puis date de vérification → `AdminConvictionsResponse`
+
+1 lecture, quel que soit le nombre d'entrées du registre ; signalements calculés en mémoire.
 
 `WikidataId::parse` → `ConvictedPerson::new` → `ConvictedPerson::is_known_by` / `completed_with` ; `SourceKind::parse` → `OfficialSource::new` → `ConvictionRecord::new`
 

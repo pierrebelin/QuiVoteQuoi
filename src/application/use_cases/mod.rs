@@ -15,6 +15,7 @@ pub mod describe_dataset;
 pub mod describe_explanation_coverage;
 pub mod describe_freshness;
 pub mod describe_method;
+pub mod correct_conviction;
 pub mod draft_conviction;
 pub mod extract_debated_texts;
 #[cfg(test)]
@@ -47,6 +48,8 @@ pub mod prepare_reel;
 pub mod propose_theme_families;
 pub mod publish_conviction;
 pub mod withdraw_conviction;
+pub mod schedule_conviction_reminder;
+pub mod verify_conviction;
 pub mod read_official_text;
 #[cfg(test)]
 pub mod candidate_fakes;

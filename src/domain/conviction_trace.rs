@@ -45,4 +45,7 @@ pub enum ConvictionTrace {
         reason: WithdrawalReason,
         on: NaiveDate,
     },
+    Corrected {
+        on: NaiveDate,
+    },
 }

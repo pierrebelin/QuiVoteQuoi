@@ -4,8 +4,9 @@ use crate::application::ports::conviction_repository::{ConvictionRepository, Rep
 use crate::domain::conviction::{ConvictionId, Review};
 use crate::domain::conviction_record::ConvictionError;
 
+/// Échec d'une opération sur une entrée désignée : publication, contrôle ou rappel.
 #[derive(Debug, thiserror::Error)]
-pub enum PublishConvictionError {
+pub enum ConvictionEntryError {
     #[error(transparent)]
     Domain(#[from] ConvictionError),
     #[error("entry: not found")]
@@ -29,18 +30,24 @@ impl<'a> PublishConviction<'a> {
         id: ConvictionId,
         review: Review,
         today: NaiveDate,
-    ) -> Result<(), PublishConvictionError> {
+    ) -> Result<(), ConvictionEntryError> {
         let mut conviction = self
             .repository
             .load(id)
             .await?
-            .ok_or(PublishConvictionError::NotFound)?;
+            .ok_or(ConvictionEntryError::NotFound)?;
         let fiches = match conviction.draft_version() {
             Some(draft) => self.repository.fiches_of(&draft.person).await?,
             None => Vec::new(),
         };
-        conviction.publish(review, &fiches, today)?;
-        self.repository.save(&conviction).await?;
+        match conviction.publish(review, &fiches, today)? {
+            Some(trace) => {
+                self.repository
+                    .publish_correction(&conviction, &trace)
+                    .await?
+            }
+            None => self.repository.save(&conviction).await?,
+        }
         Ok(())
     }
 }
@@ -49,10 +56,13 @@ impl<'a> PublishConviction<'a> {
 mod tests {
     use super::*;
     use crate::application::use_cases::conviction_fakes::InMemoryConvictions;
+    use crate::application::use_cases::correct_conviction::CorrectConviction;
+    use crate::application::use_cases::draft_conviction::DraftConvictionCommand;
     use crate::domain::actor::ActorUid;
     use crate::domain::convicted_person::{ConvictedPerson, Fiche, FicheKind, WikidataId};
     use crate::domain::conviction::{Conviction, DraftVersion, PublishedVersion};
     use crate::domain::conviction_record::{ConvictionRecord, OfficialSource, SourceKind};
+    use crate::domain::conviction_trace::ConvictionTrace;
 
     fn today() -> NaiveDate {
         NaiveDate::from_ymd_opt(2026, 6, 15).unwrap()
@@ -134,7 +144,7 @@ mod tests {
     async fn publish(
         repository: &InMemoryConvictions,
         review: Review,
-    ) -> Result<(), PublishConvictionError> {
+    ) -> Result<(), ConvictionEntryError> {
         PublishConviction::new(repository)
             .execute(ConvictionId(1), review, today())
             .await
@@ -146,7 +156,7 @@ mod tests {
         let result = publish(&repository, review).await;
 
         assert!(
-            matches!(&result, Err(PublishConvictionError::Domain(error)) if error.field() == Some(field)),
+            matches!(&result, Err(ConvictionEntryError::Domain(error)) if error.field() == Some(field)),
             "{result:?}"
         );
         assert_eq!(repository.stored(), [drafted_entry()]);
@@ -262,7 +272,7 @@ mod tests {
         assert!(
             matches!(
                 result,
-                Err(PublishConvictionError::Domain(ConvictionError::MissingFiche))
+                Err(ConvictionEntryError::Domain(ConvictionError::MissingFiche))
             ),
             "{result:?}"
         );
@@ -288,7 +298,7 @@ mod tests {
         assert!(
             matches!(
                 result,
-                Err(PublishConvictionError::Domain(ConvictionError::NoDraft))
+                Err(ConvictionEntryError::Domain(ConvictionError::NoDraft))
             ),
             "{result:?}"
         );
@@ -313,6 +323,86 @@ mod tests {
         assert!(accepted.is_ok(), "{accepted:?}");
     }
 
+    // [RM CONDAMNATIONS/RM-09]
+    #[tokio::test]
+    async fn replaces_the_published_version_and_traces_only_the_date() {
+        let repository = holding(Conviction::restore(
+            ConvictionId(1),
+            Some(published_version("Peine fictive initiale", earlier())),
+            Some(draft_version(2)),
+            None,
+            2,
+        ));
+
+        let result = publish(&repository, review()).await;
+
+        assert!(result.is_ok(), "{result:?}");
+        assert_eq!(
+            repository.stored(),
+            [Conviction::restore(
+                ConvictionId(1),
+                Some(published_version("Peine fictive relue", earlier())),
+                None,
+                None,
+                2,
+            )]
+        );
+        assert_eq!(
+            repository.withdrawals(),
+            [ConvictionTrace::Corrected { on: today() }]
+        );
+    }
+
+    // [RM CONDAMNATIONS/RM-09]
+    #[tokio::test]
+    async fn keeps_the_first_publication_date_of_a_corrected_entry() {
+        let repository = holding(drafted_entry());
+        let first = PublishConviction::new(&repository)
+            .execute(ConvictionId(1), review(), earlier())
+            .await;
+        assert!(first.is_ok(), "{first:?}");
+        assert!(repository.withdrawals().is_empty());
+        let correction = DraftConvictionCommand {
+            actor_uid: Some("PA000001".into()),
+            candidate_id: None,
+            wikidata_id: "Q42".into(),
+            court: "Tribunal fictif de Testville".into(),
+            decided_on: NaiveDate::from_ymd_opt(2025, 3, 4),
+            offences: vec!["Infraction fictive".into()],
+            sentence: "Peine fictive corrigée".into(),
+            sources: vec![(
+                "court_statement".into(),
+                "https://tribunal.exemple.invalid/communique".into(),
+            )],
+            reminder_on: None,
+            author: "mainteneur".into(),
+            duplicate_confirmed: false,
+        };
+        let corrected = CorrectConviction::new(&repository)
+            .execute(ConvictionId(1), correction, today())
+            .await;
+        assert!(corrected.is_ok(), "{corrected:?}");
+
+        let result = publish(
+            &repository,
+            Review {
+                revision: 3,
+                ..review()
+            },
+        )
+        .await;
+
+        assert!(result.is_ok(), "{result:?}");
+        assert_eq!(
+            repository.stored()[0].published(),
+            Some(&published_version("Peine fictive corrigée", earlier()))
+        );
+        assert_eq!(
+            repository.withdrawals(),
+            [ConvictionTrace::Corrected { on: today() }]
+        );
+    }
+
     // [RM CONDAMNATIONS/RM-01]
     #[tokio::test]
     async fn fails_not_found_for_an_unknown_entry() {
@@ -321,7 +411,7 @@ mod tests {
         let result = publish(&repository, review()).await;
 
         assert!(
-            matches!(result, Err(PublishConvictionError::NotFound)),
+            matches!(result, Err(ConvictionEntryError::NotFound)),
             "{result:?}"
         );
         assert!(repository.stored().is_empty());

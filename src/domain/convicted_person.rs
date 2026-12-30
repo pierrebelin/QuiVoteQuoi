@@ -91,17 +91,31 @@ impl ConvictedPerson {
     }
 
     pub fn is_known_by(&self, fiches: &[Fiche]) -> bool {
+        self.is_known_beyond(None, fiches)
+    }
+
+    /// L'existence n'est exigée que des fiches que `kept` ne désigne pas déjà.
+    pub fn is_known_beyond(&self, kept: Option<&Self>, fiches: &[Fiche]) -> bool {
         let actor_known = self.actor.as_ref().is_none_or(|actor| {
-            fiches
-                .iter()
-                .any(|fiche| fiche.kind != FicheKind::Candidate && fiche.id == actor.as_str())
+            kept.and_then(Self::actor) == Some(actor)
+                || fiches
+                    .iter()
+                    .any(|fiche| fiche.kind != FicheKind::Candidate && fiche.id == actor.as_str())
         });
         let candidate_known = self.candidate.as_ref().is_none_or(|candidate| {
-            fiches
-                .iter()
-                .any(|fiche| fiche.kind == FicheKind::Candidate && fiche.id == candidate.as_str())
+            kept.and_then(Self::candidate) == Some(candidate)
+                || fiches.iter().any(|fiche| {
+                    fiche.kind == FicheKind::Candidate && fiche.id == candidate.as_str()
+                })
         });
         actor_known && candidate_known
+    }
+
+    /// Même élément Wikidata, et toutes les fiches de `other` conservées.
+    pub fn extends(&self, other: &Self) -> bool {
+        self.wikidata == other.wikidata
+            && (other.actor.is_none() || self.actor == other.actor)
+            && (other.candidate.is_none() || self.candidate == other.candidate)
     }
 
     /// `fiches` ne porte que le député lié à la candidature par une source : toute fiche député

@@ -26,16 +26,8 @@ pub struct DraftVersion {
 }
 
 impl DraftVersion {
-    fn checked(
-        entry: DraftEntry,
-        reminder_on: Option<NaiveDate>,
-        today: NaiveDate,
-        revision: u32,
-    ) -> Result<Self, ConvictionError> {
+    fn checked(entry: DraftEntry, revision: u32) -> Result<Self, ConvictionError> {
         let entered_by = entered(&entry.author).ok_or(ConvictionError::MissingAuthor)?;
-        if reminder_on.is_some_and(|date| date < today) {
-            return Err(ConvictionError::PastReminder);
-        }
         Ok(Self {
             person: entry.person,
             record: entry.record,
@@ -43,6 +35,16 @@ impl DraftVersion {
             revision,
         })
     }
+}
+
+fn check_reminder(
+    reminder_on: Option<NaiveDate>,
+    today: NaiveDate,
+) -> Result<(), ConvictionError> {
+    if reminder_on.is_some_and(|date| date < today) {
+        return Err(ConvictionError::PastReminder);
+    }
+    Ok(())
 }
 
 /// Relecture d'un brouillon : ses trois points confirmés un à un et la révision relue.
@@ -71,6 +73,9 @@ impl Review {
         entered(&self.reviewer).ok_or(ConvictionError::MissingReviewer)
     }
 }
+
+/// Délai au-delà duquel le contrôle d'une entrée publiée est à refaire.
+const VERIFICATION_PERIOD_DAYS: i64 = 7;
 
 /// Juridiction sans casse ni espaces superflus.
 fn comparable_court(court: &str) -> String {
@@ -108,10 +113,12 @@ impl Conviction {
         today: NaiveDate,
     ) -> Result<Self, ConvictionError> {
         let revision = 1;
+        let draft = DraftVersion::checked(entry, revision)?;
+        check_reminder(reminder_on, today)?;
         Ok(Self {
             id,
             published: None,
-            draft: Some(DraftVersion::checked(entry, reminder_on, today, revision)?),
+            draft: Some(draft),
             reminder_on,
             last_revision: revision,
         })
@@ -128,28 +135,56 @@ impl Conviction {
             return Err(ConvictionError::AlreadyPublished);
         }
         let revision = self.last_revision + 1;
-        self.draft = Some(DraftVersion::checked(entry, reminder_on, today, revision)?);
+        let draft = DraftVersion::checked(entry, revision)?;
+        check_reminder(reminder_on, today)?;
+        self.draft = Some(draft);
         self.reminder_on = reminder_on;
         self.last_revision = revision;
         Ok(())
     }
 
+    /// Prépare ou remplace la correction d'une entrée publiée, qui reste affichée telle quelle.
+    pub fn propose_correction(&mut self, entry: DraftEntry) -> Result<(), ConvictionError> {
+        let published = self
+            .published
+            .as_ref()
+            .ok_or(ConvictionError::NotPublished)?;
+        if !entry.person.extends(&published.person) {
+            return Err(ConvictionError::DifferentPerson);
+        }
+        let revision = self.last_revision + 1;
+        self.draft = Some(DraftVersion::checked(entry, revision)?);
+        self.last_revision = revision;
+        Ok(())
+    }
+
+    /// Abandonne la correction en attente ; la révision consommée n'est pas rendue.
+    pub fn drop_correction(&mut self) -> Result<(), ConvictionError> {
+        if self.published.is_none() || self.draft.is_none() {
+            return Err(ConvictionError::AlreadyPublished);
+        }
+        self.draft = None;
+        Ok(())
+    }
+
     /// Publie le brouillon relu ; `fiches` : celles qui existent encore pour sa personne.
+    /// Une version remplacée ne laisse que la trace datée de sa correction.
     pub fn publish(
         &mut self,
         review: Review,
         fiches: &[Fiche],
         today: NaiveDate,
-    ) -> Result<(), ConvictionError> {
+    ) -> Result<Option<ConvictionTrace>, ConvictionError> {
         let draft = self.draft.as_ref().ok_or(ConvictionError::NoDraft)?;
         let reviewed_by = review.checked_reviewer(draft.revision)?;
         if fiches.is_empty() {
             return Err(ConvictionError::MissingFiche);
         }
-        let first_published_on = self
+        let replaced = self
             .published
             .as_ref()
-            .map_or(today, |version| version.first_published_on);
+            .map(|version| version.first_published_on);
+        let first_published_on = replaced.unwrap_or(today);
         self.published = Some(PublishedVersion {
             person: draft.person.clone(),
             record: draft.record.clone(),
@@ -159,6 +194,30 @@ impl Conviction {
             verified_on: today,
         });
         self.draft = None;
+        Ok(replaced.map(|_| ConvictionTrace::Corrected { on: today }))
+    }
+
+    /// Date du jour le contrôle d'une entrée publiée, correction en attente intacte.
+    pub fn verify(&mut self, today: NaiveDate) -> Result<(), ConvictionError> {
+        let published = self
+            .published
+            .as_mut()
+            .ok_or(ConvictionError::NotPublished)?;
+        published.verified_on = today;
+        Ok(())
+    }
+
+    /// Pose, change ou retire (`None`) la date de rappel d'une entrée publiée.
+    pub fn schedule_reminder(
+        &mut self,
+        reminder_on: Option<NaiveDate>,
+        today: NaiveDate,
+    ) -> Result<(), ConvictionError> {
+        if self.published.is_none() {
+            return Err(ConvictionError::NotPublished);
+        }
+        check_reminder(reminder_on, today)?;
+        self.reminder_on = reminder_on;
         Ok(())
     }
 
@@ -177,6 +236,23 @@ impl Conviction {
             return Err(ConvictionError::StillHasAFiche);
         }
         Ok(ConvictionTrace::Withdrawn { reason, on: today })
+    }
+
+    /// Entrée publiée dont le dernier contrôle dépasse le délai.
+    pub fn verification_due(&self, today: NaiveDate) -> bool {
+        self.published.as_ref().is_some_and(|version| {
+            (today - version.verified_on).num_days() > VERIFICATION_PERIOD_DAYS
+        })
+    }
+
+    /// Entrée publiée dont la date de rappel est atteinte.
+    pub fn reminder_due(&self, today: NaiveDate) -> bool {
+        self.published.is_some() && self.reminder_on.is_some_and(|date| date <= today)
+    }
+
+    /// Entrée publiée sans fiche ; `fiches` : celles qui existent encore pour sa personne.
+    pub fn lacks_a_fiche(&self, fiches: &[Fiche]) -> bool {
+        self.published.is_some() && fiches.is_empty()
     }
 
     /// Même personne, même juridiction, même date de décision, en brouillon ou publiée.

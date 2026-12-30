@@ -12,11 +12,12 @@
 
 use chrono::NaiveDate;
 use quivotequoi::application::ports::conviction_repository::ConvictionRepository;
+use quivotequoi::application::use_cases::abandon_conviction_draft::AbandonConvictionDraft;
 use quivotequoi::domain::actor::ActorUid;
 use quivotequoi::domain::candidate::CandidateId;
 use quivotequoi::domain::convicted_person::{ConvictedPerson, Fiche, FicheKind, WikidataId};
 use quivotequoi::domain::conviction::{
-    Conviction, ConvictionId, DraftEntry, DraftVersion, PublishedVersion,
+    Conviction, ConvictionId, DraftEntry, DraftVersion, PublishedVersion, Review,
 };
 use quivotequoi::domain::conviction_record::{ConvictionRecord, OfficialSource, SourceKind};
 use quivotequoi::domain::conviction_trace::{ConvictionTrace, WithdrawalReason};
@@ -653,4 +654,314 @@ async fn names_the_fiches_designated_by_another_published_entry_of_the_same_pers
             fiche(FicheKind::Deputy, OTHER_DEPUTY, "Camille Autre"),
         ]
     );
+}
+
+/// Jour postérieur à la première publication, pour distinguer les dates écrites.
+fn later() -> NaiveDate {
+    date(2026, 4, 7)
+}
+
+/// L'entrée en attente de correction, correction publiée, et la trace qu'elle laisse.
+fn corrected(pending: &Conviction) -> (Conviction, ConvictionTrace) {
+    let mut conviction = pending.clone();
+    let review = Review {
+        definitive: true,
+        sources_name_person: true,
+        right_person: true,
+        revision: 1,
+        reviewer: "Relecture Seconde".to_string(),
+    };
+    let trace = conviction
+        .publish(
+            review,
+            &[fiche(FicheKind::Deputy, DEPUTY, "Camille Testeur")],
+            later(),
+        )
+        .unwrap()
+        .unwrap();
+    (conviction, trace)
+}
+
+// [RM CONDAMNATIONS/RM-09]
+#[tokio::test]
+#[ignore = "base Postgres jetable à poser dans DATABASE_URL"]
+async fn leaves_only_the_corrected_version_and_a_dated_trace() {
+    let pool = pool().await;
+    let repo = PgConvictionRepository::new(pool.clone());
+    let pending = publish_with_pending_correction(&repo).await;
+    let id = pending.id();
+    let (correction, trace) = corrected(&pending);
+    let written = entry_rows(&pool, id).await;
+    let before = last_trace(&pool).await;
+
+    let outcome = repo.publish_correction(&correction, &trace).await;
+    let read = repo.load(id).await.unwrap();
+    let left = entry_rows(&pool, id).await;
+    let traces = traces_since(&pool, before).await;
+    remove_fixture(&pool).await;
+
+    assert!(outcome.is_ok(), "{outcome:?}");
+    assert_eq!(written, (1, 2));
+    assert_eq!(left, (1, 1));
+    assert_eq!(read, Some(correction));
+    assert_eq!(
+        traces,
+        vec![serde_json::json!({
+            "kind": "corrected",
+            "reason": null,
+            "recorded_on": "2026-04-07",
+        })]
+    );
+}
+
+// [RM CONDAMNATIONS/RM-09]
+#[tokio::test]
+#[ignore = "base Postgres jetable à poser dans DATABASE_URL"]
+async fn writes_no_correction_trace_when_the_entry_is_already_gone() {
+    let pool = pool().await;
+    let repo = PgConvictionRepository::new(pool.clone());
+    let pending = publish_with_pending_correction(&repo).await;
+    let id = pending.id();
+    let (correction, trace) = corrected(&pending);
+    let first = repo.publish_correction(&correction, &trace).await;
+    let withdrawn = repo
+        .withdraw(id, &withdrawal(WithdrawalReason::Amnesty))
+        .await;
+    let before = last_trace(&pool).await;
+
+    let second = repo.publish_correction(&correction, &trace).await;
+    let left = entry_rows(&pool, id).await;
+    let traces = traces_since(&pool, before).await;
+    remove_fixture(&pool).await;
+
+    assert!(first.is_ok(), "{first:?}");
+    assert!(withdrawn.is_ok(), "{withdrawn:?}");
+    assert!(second.is_err());
+    assert_eq!(left, (0, 0));
+    assert_eq!(traces, Vec::<serde_json::Value>::new());
+}
+
+/// Entrée publiée, puis correction proposée et enregistrée comme à la saisie.
+async fn save_a_correction(repo: &PgConvictionRepository) -> Conviction {
+    let publication = published(
+        repo.next_id().await.unwrap(),
+        person(Some(DEPUTY), None),
+        None,
+    );
+    repo.add(&publication).await.unwrap();
+    let mut pending = publication;
+    pending
+        .propose_correction(entry(
+            person(Some(DEPUTY), None),
+            record("Cour fictive", date(2025, 2, 3)),
+            "Autre Saisie",
+        ))
+        .unwrap();
+    repo.save(&pending).await.unwrap();
+    pending
+}
+
+// [RM CONDAMNATIONS/RM-09]
+#[tokio::test]
+#[ignore = "base Postgres jetable à poser dans DATABASE_URL"]
+async fn reads_back_a_published_entry_and_its_waiting_correction() {
+    let pool = pool().await;
+    let repo = PgConvictionRepository::new(pool.clone());
+    let pending = save_a_correction(&repo).await;
+
+    let read = repo.load(pending.id()).await.unwrap();
+    let versions: Vec<(String, String)> = sqlx::query_as(
+        "SELECT status, court FROM conviction_versions WHERE conviction_id = $1 ORDER BY status",
+    )
+    .bind(pending.id().0)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    remove_fixture(&pool).await;
+
+    assert_eq!(read, Some(pending));
+    assert_eq!(
+        versions,
+        vec![
+            ("draft".to_string(), "Cour fictive".to_string()),
+            ("published".to_string(), "Tribunal fictif".to_string()),
+        ]
+    );
+}
+
+// [RM CONDAMNATIONS/RM-09]
+#[tokio::test]
+#[ignore = "base Postgres jetable à poser dans DATABASE_URL"]
+async fn erases_a_waiting_correction_with_the_withdrawn_entry() {
+    let pool = pool().await;
+    let repo = PgConvictionRepository::new(pool.clone());
+    let id = save_a_correction(&repo).await.id();
+    let written = entry_rows(&pool, id).await;
+
+    let outcome = repo
+        .withdraw(id, &withdrawal(WithdrawalReason::Error))
+        .await;
+    let read = repo.load(id).await.unwrap();
+    let left = entry_rows(&pool, id).await;
+    remove_fixture(&pool).await;
+
+    assert!(outcome.is_ok(), "{outcome:?}");
+    assert_eq!(written, (1, 2));
+    assert_eq!(left, (0, 0));
+    assert_eq!(read, None);
+}
+
+// [RM CONDAMNATIONS/RM-08]
+#[tokio::test]
+#[ignore = "base Postgres jetable à poser dans DATABASE_URL"]
+async fn records_a_verification_without_touching_the_versions() {
+    let pool = pool().await;
+    let repo = PgConvictionRepository::new(pool.clone());
+    let pending = publish_with_pending_correction(&repo).await;
+    let id = pending.id();
+    let mut verified = pending.clone();
+    verified.verify(later()).unwrap();
+    let before = last_trace(&pool).await;
+
+    let outcome = repo.record_verification(id, later()).await;
+    let read = repo.load(id).await.unwrap();
+    let left = entry_rows(&pool, id).await;
+    let traces = traces_since(&pool, before).await;
+    remove_fixture(&pool).await;
+
+    assert!(outcome.is_ok(), "{outcome:?}");
+    assert_eq!(read, Some(verified));
+    assert_eq!(left, (1, 2));
+    assert_eq!(traces, Vec::<serde_json::Value>::new());
+}
+
+// [RM CONDAMNATIONS/RM-13]
+#[tokio::test]
+#[ignore = "base Postgres jetable à poser dans DATABASE_URL"]
+async fn records_and_removes_a_reminder_without_a_trace() {
+    let pool = pool().await;
+    let repo = PgConvictionRepository::new(pool.clone());
+    let pending = publish_with_pending_correction(&repo).await;
+    let id = pending.id();
+    let mut scheduled = pending.clone();
+    scheduled
+        .schedule_reminder(Some(date(2026, 9, 1)), today())
+        .unwrap();
+    let before = last_trace(&pool).await;
+
+    let set = repo.record_reminder(id, Some(date(2026, 9, 1))).await;
+    let read_set = repo.load(id).await.unwrap();
+    let removed = repo.record_reminder(id, None).await;
+    let read_removed = repo.load(id).await.unwrap();
+    let left = entry_rows(&pool, id).await;
+    let traces = traces_since(&pool, before).await;
+    remove_fixture(&pool).await;
+
+    assert!(set.is_ok(), "{set:?}");
+    assert_eq!(read_set, Some(scheduled));
+    assert!(removed.is_ok(), "{removed:?}");
+    assert_eq!(read_removed, Some(pending));
+    assert_eq!(left, (1, 2));
+    assert_eq!(traces, Vec::<serde_json::Value>::new());
+}
+
+/// Correction d'une autre juridiction, proposée sur une entrée déjà chargée.
+fn correction_of(mut conviction: Conviction, court: &str) -> Conviction {
+    conviction
+        .propose_correction(entry(
+            person(Some(DEPUTY), None),
+            record(court, date(2025, 2, 3)),
+            "Saisie Suivante",
+        ))
+        .unwrap();
+    conviction
+}
+
+// [RM CONDAMNATIONS/RM-09]
+#[tokio::test]
+#[ignore = "base Postgres jetable à poser dans DATABASE_URL"]
+async fn abandons_a_waiting_correction_and_keeps_the_published_version() {
+    let pool = pool().await;
+    let repo = PgConvictionRepository::new(pool.clone());
+    let pending = save_a_correction(&repo).await;
+    let id = pending.id();
+
+    let outcome = AbandonConvictionDraft::new(&repo).execute(id).await;
+    let read = repo.load(id).await.unwrap().unwrap();
+    let left = entry_rows(&pool, id).await;
+    remove_fixture(&pool).await;
+
+    assert!(outcome.is_ok(), "{outcome:?}");
+    assert_eq!(read.published(), pending.published());
+    assert_eq!(read.draft_version(), None);
+    assert_eq!(read.last_revision(), pending.last_revision());
+    assert_eq!(left, (1, 1));
+}
+
+// [RM CONDAMNATIONS/RM-09]
+#[tokio::test]
+#[ignore = "base Postgres jetable à poser dans DATABASE_URL"]
+async fn keeps_a_newer_correction_when_an_older_one_is_abandoned() {
+    let pool = pool().await;
+    let repo = PgConvictionRepository::new(pool.clone());
+    let older = save_a_correction(&repo).await;
+    let newer = correction_of(older.clone(), "Cour suivante");
+    repo.save(&newer).await.unwrap();
+    let mut abandoned = older.clone();
+    abandoned.drop_correction().unwrap();
+
+    let late = repo.erase_correction(&abandoned).await;
+    let read = repo.load(older.id()).await.unwrap();
+    remove_fixture(&pool).await;
+
+    assert!(late.is_err());
+    assert_eq!(read, Some(newer));
+}
+
+// [RM CONDAMNATIONS/RM-09]
+#[tokio::test]
+#[ignore = "base Postgres jetable à poser dans DATABASE_URL"]
+async fn changes_neither_the_published_version_nor_its_dates_on_a_stale_correction() {
+    let pool = pool().await;
+    let repo = PgConvictionRepository::new(pool.clone());
+    let pending = publish_with_pending_correction(&repo).await;
+    let id = pending.id();
+    let stale = correction_of(pending.clone(), "Cour suivante");
+    let (correction, trace) = corrected(&pending);
+    repo.publish_correction(&correction, &trace).await.unwrap();
+    repo.record_reminder(id, Some(date(2026, 9, 1)))
+        .await
+        .unwrap();
+
+    let outcome = repo.save(&stale).await;
+    let read = repo.load(id).await.unwrap().unwrap();
+    remove_fixture(&pool).await;
+
+    assert!(outcome.is_ok(), "{outcome:?}");
+    assert_eq!(read.published(), correction.published());
+    assert_eq!(read.reminder_on(), Some(date(2026, 9, 1)));
+    assert_eq!(read.draft_version(), stale.draft_version());
+}
+
+// [RM CONDAMNATIONS/RM-09]
+#[tokio::test]
+#[ignore = "base Postgres jetable à poser dans DATABASE_URL"]
+async fn writes_a_single_trace_when_a_correction_is_published_twice() {
+    let pool = pool().await;
+    let repo = PgConvictionRepository::new(pool.clone());
+    let pending = publish_with_pending_correction(&repo).await;
+    let id = pending.id();
+    let (correction, trace) = corrected(&pending);
+    let before = last_trace(&pool).await;
+
+    let first = repo.publish_correction(&correction, &trace).await;
+    let second = repo.publish_correction(&correction, &trace).await;
+    let read = repo.load(id).await.unwrap();
+    let traces = traces_since(&pool, before).await;
+    remove_fixture(&pool).await;
+
+    assert!(first.is_ok(), "{first:?}");
+    assert!(second.is_err());
+    assert_eq!(read, Some(correction));
+    assert_eq!(traces.len(), 1);
 }

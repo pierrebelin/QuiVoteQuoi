@@ -27,12 +27,14 @@ export function ConvictionReview({
   id,
   draft,
   fiches,
+  correction,
   onPublished,
   onCancel,
 }: {
   id: number
   draft: DraftVersion
   fiches: Fiche[]
+  correction: boolean
   onPublished: () => void
   onCancel: () => void
 }) {
@@ -61,7 +63,9 @@ export function ConvictionReview({
 
   return (
     <div className="space-y-2 rounded border border-accent/30 bg-accent-soft px-4 py-3">
-      <p className="text-sm font-medium">Relecture du brouillon n° {id}</p>
+      <p className="text-sm font-medium">
+        {correction ? `Relecture de la correction de l'entrée n° ${id}` : `Relecture du brouillon n° ${id}`}
+      </p>
 
       <dl className="grid gap-x-4 gap-y-1 text-sm sm:grid-cols-[max-content_1fr]">
         <dt className="text-ink-faint">Juridiction</dt>

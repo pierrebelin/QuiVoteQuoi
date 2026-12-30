@@ -6,18 +6,21 @@ use axum::Json;
 use crate::api::clock::paris_today;
 use crate::api::conviction_dto::{
     AdminConvictionsResponse, DraftConvictionRequest, DraftOutcomeResponse,
-    PublishConvictionRequest, WithdrawConvictionRequest,
+    PublishConvictionRequest, ScheduleReminderRequest, WithdrawConvictionRequest,
 };
 use crate::api::error::ApiError;
 use crate::application::use_cases::abandon_conviction_draft::AbandonConvictionDraft;
+use crate::application::use_cases::correct_conviction::CorrectConviction;
 use crate::application::use_cases::draft_conviction::{
     DraftConviction, DraftConvictionCommand, DraftConvictionError,
 };
 use crate::application::use_cases::list_convictions::ListConvictions;
 use crate::application::use_cases::publish_conviction::{
-    PublishConviction, PublishConvictionError,
+    ConvictionEntryError, PublishConviction,
 };
 use crate::application::use_cases::revise_conviction_draft::ReviseConvictionDraft;
+use crate::application::use_cases::schedule_conviction_reminder::ScheduleConvictionReminder;
+use crate::application::use_cases::verify_conviction::VerifyConviction;
 use crate::application::use_cases::withdraw_conviction::{
     WithdrawConviction, WithdrawConvictionError,
 };
@@ -37,11 +40,11 @@ pub async fn forbid_caching(mut response: Response) -> Response {
 pub async fn list_convictions(
     State(state): State<AppState>,
 ) -> Result<Json<AdminConvictionsResponse>, ApiError> {
-    let listings = ListConvictions::new(state.conviction_repository.as_ref())
-        .execute()
+    let listed = ListConvictions::new(state.conviction_repository.as_ref())
+        .execute(paris_today())
         .await
         .map_err(ApiError::internal)?;
-    Ok(Json(AdminConvictionsResponse::from(listings)))
+    Ok(Json(AdminConvictionsResponse::from(listed)))
 }
 
 /// CU-01 — Saisir un brouillon.
@@ -92,7 +95,47 @@ pub async fn publish_conviction(
     PublishConviction::new(state.conviction_repository.as_ref())
         .execute(ConvictionId(id), request.into(), paris_today())
         .await
-        .map_err(publication_refusal)?;
+        .map_err(entry_refusal)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// CU-02 — Préparer la correction d'une entrée publiée.
+pub async fn correct_conviction(
+    State(state): State<AppState>,
+    Path(id): Path<i64>,
+    Json(request): Json<DraftConvictionRequest>,
+) -> Result<Json<DraftOutcomeResponse>, ApiError> {
+    let command = DraftConvictionCommand::try_from(request).map_err(ApiError::bad_request)?;
+    let outcome = CorrectConviction::new(state.conviction_repository.as_ref())
+        .execute(ConvictionId(id), command, paris_today())
+        .await
+        .map_err(refusal)?;
+    Ok(Json(DraftOutcomeResponse::from(outcome)))
+}
+
+/// CU-03 — Confirmer qu'une entrée publiée reste exacte.
+pub async fn verify_conviction(
+    State(state): State<AppState>,
+    Path(id): Path<i64>,
+) -> Result<StatusCode, ApiError> {
+    VerifyConviction::new(state.conviction_repository.as_ref())
+        .execute(ConvictionId(id), paris_today())
+        .await
+        .map_err(entry_refusal)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// CU-03 — Poser, changer ou retirer la date de rappel.
+pub async fn schedule_conviction_reminder(
+    State(state): State<AppState>,
+    Path(id): Path<i64>,
+    Json(request): Json<ScheduleReminderRequest>,
+) -> Result<StatusCode, ApiError> {
+    let reminder_on = request.reminder_on().map_err(ApiError::bad_request)?;
+    ScheduleConvictionReminder::new(state.conviction_repository.as_ref())
+        .execute(ConvictionId(id), reminder_on, paris_today())
+        .await
+        .map_err(entry_refusal)?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -110,11 +153,11 @@ pub async fn withdraw_conviction(
     Ok(StatusCode::NO_CONTENT)
 }
 
-fn publication_refusal(error: PublishConvictionError) -> ApiError {
+fn entry_refusal(error: ConvictionEntryError) -> ApiError {
     match error {
-        PublishConvictionError::NotFound => ApiError::not_found(error),
-        PublishConvictionError::Repository(error) => ApiError::internal(error),
-        PublishConvictionError::Domain(_) => ApiError::bad_request(error),
+        ConvictionEntryError::NotFound => ApiError::not_found(error),
+        ConvictionEntryError::Repository(error) => ApiError::internal(error),
+        ConvictionEntryError::Domain(_) => ApiError::bad_request(error),
     }
 }
 

@@ -1,9 +1,8 @@
 use super::draft_conviction::DraftConvictionError;
 use crate::application::ports::conviction_repository::ConvictionRepository;
 use crate::domain::conviction::ConvictionId;
-use crate::domain::conviction_record::ConvictionError;
 
-/// CU-01 — Abandonner un brouillon.
+/// CU-01, CU-02 — Abandonner un brouillon ou la correction en attente d'une entrée publiée.
 pub struct AbandonConvictionDraft<'a> {
     repository: &'a dyn ConvictionRepository,
 }
@@ -14,15 +13,17 @@ impl<'a> AbandonConvictionDraft<'a> {
     }
 
     pub async fn execute(&self, id: ConvictionId) -> Result<(), DraftConvictionError> {
-        let conviction = self
+        let mut conviction = self
             .repository
             .load(id)
             .await?
             .ok_or(DraftConvictionError::NotFound)?;
         if conviction.published().is_some() {
-            return Err(ConvictionError::AlreadyPublished.into());
+            conviction.drop_correction()?;
+            self.repository.erase_correction(&conviction).await?;
+        } else {
+            self.repository.erase_draft(id).await?;
         }
-        self.repository.erase_draft(id).await?;
         Ok(())
     }
 }
@@ -36,7 +37,9 @@ mod tests {
     use crate::domain::actor::ActorUid;
     use crate::domain::convicted_person::{ConvictedPerson, WikidataId};
     use crate::domain::conviction::{Conviction, DraftVersion, PublishedVersion};
-    use crate::domain::conviction_record::{ConvictionRecord, OfficialSource, SourceKind};
+    use crate::domain::conviction_record::{
+        ConvictionError, ConvictionRecord, OfficialSource, SourceKind,
+    };
 
     fn date(year: i32) -> NaiveDate {
         NaiveDate::from_ymd_opt(year, 3, 4).unwrap()
@@ -126,6 +129,40 @@ mod tests {
             "{result:?}"
         );
         assert_eq!(repository.stored(), [drafted_entry(1)]);
+    }
+
+    // [RM CONDAMNATIONS/RM-09]
+    #[tokio::test]
+    async fn leaves_the_published_entry_unchanged_when_a_correction_is_dropped() {
+        let published = published_entry().published().cloned();
+        let correction = DraftVersion {
+            person: person(),
+            record: record(),
+            entered_by: "mainteneur".into(),
+            revision: 2,
+        };
+        let repository = holding(vec![Conviction::restore(
+            ConvictionId(1),
+            published.clone(),
+            Some(correction),
+            None,
+            2,
+        )]);
+
+        let result = abandon(&repository, 1).await;
+
+        assert!(result.is_ok(), "{result:?}");
+        assert_eq!(
+            repository.stored(),
+            [Conviction::restore(
+                ConvictionId(1),
+                published,
+                None,
+                None,
+                2
+            )]
+        );
+        assert!(repository.withdrawals().is_empty());
     }
 
     // [RM CONDAMNATIONS/RM-09]

@@ -8,7 +8,7 @@ use crate::application::ports::conviction_repository::{
 };
 use crate::domain::candidate::CandidateId;
 use crate::domain::convicted_person::{ConvictedPerson, Fiche, FicheKind};
-use crate::domain::conviction::{Conviction, ConvictionId};
+use crate::domain::conviction::{Conviction, ConvictionId, PublishedVersion};
 use crate::domain::conviction_trace::ConvictionTrace;
 
 /// `people` réunit, par personne connue, toutes ses fiches.
@@ -76,6 +76,64 @@ impl ConvictionRepository for InMemoryConvictions {
             .lock()
             .unwrap()
             .retain(|entry| entry.id() != id || entry.published().is_some());
+        Ok(())
+    }
+
+    async fn erase_correction(&self, conviction: &Conviction) -> Result<(), RepositoryError> {
+        self.save(conviction).await
+    }
+
+    async fn publish_correction(
+        &self,
+        conviction: &Conviction,
+        trace: &ConvictionTrace,
+    ) -> Result<(), RepositoryError> {
+        self.save(conviction).await?;
+        self.traces.lock().unwrap().push(*trace);
+        Ok(())
+    }
+
+    async fn record_verification(
+        &self,
+        id: ConvictionId,
+        verified_on: NaiveDate,
+    ) -> Result<(), RepositoryError> {
+        let mut entries = self.entries.lock().unwrap();
+        let stored = entries
+            .iter_mut()
+            .find(|entry| entry.id() == id)
+            .ok_or_else(|| RepositoryError::Database("conviction not found".to_string()))?;
+        let published = stored.published().cloned().map(|version| PublishedVersion {
+            verified_on,
+            ..version
+        });
+        *stored = Conviction::restore(
+            id,
+            published,
+            stored.draft_version().cloned(),
+            stored.reminder_on(),
+            stored.last_revision(),
+        );
+        Ok(())
+    }
+
+    async fn record_reminder(
+        &self,
+        id: ConvictionId,
+        reminder_on: Option<NaiveDate>,
+    ) -> Result<(), RepositoryError> {
+        let mut entries = self.entries.lock().unwrap();
+        let stored = entries
+            .iter_mut()
+            .find(|entry| entry.id() == id)
+            .ok_or_else(|| RepositoryError::Database("conviction not found".to_string()))?;
+        *stored = Conviction::restore(
+            id,
+            stored.published().cloned(),
+            stored.draft_version().cloned(),
+            reminder_on,
+            stored.last_revision(),
+        );
         Ok(())
     }
 

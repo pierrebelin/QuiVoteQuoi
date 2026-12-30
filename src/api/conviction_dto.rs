@@ -1,8 +1,8 @@
 use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
 
-use crate::application::ports::conviction_repository::ConvictionListing;
 use crate::application::use_cases::draft_conviction::{DraftConvictionCommand, DraftOutcome};
+use crate::application::use_cases::list_convictions::ListedConviction;
 use crate::domain::convicted_person::{ConvictedPerson, Fiche};
 use crate::domain::conviction::{DraftVersion, PublishedVersion, Review};
 use crate::domain::conviction_record::{ConvictionError, ConvictionRecord, OfficialSource};
@@ -84,6 +84,23 @@ impl TryFrom<WithdrawConvictionRequest> for WithdrawalReason {
     }
 }
 
+/// Le champ est exigé : son absence n'est pas une demande de retrait.
+#[derive(Debug, Deserialize)]
+pub struct ScheduleReminderRequest {
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub reminder_on: Option<String>,
+}
+
+impl ScheduleReminderRequest {
+    /// `None` retire le rappel : `null` ou un texte blanc.
+    pub fn reminder_on(&self) -> Result<Option<NaiveDate>, ConvictionError> {
+        entered_date(
+            self.reminder_on.as_deref().unwrap_or_default(),
+            "reminder_on",
+        )
+    }
+}
+
 #[derive(Debug, Serialize)]
 pub struct DraftOutcomeResponse {
     pub saved_id: Option<i64>,
@@ -102,6 +119,9 @@ pub struct AdminConvictionDto {
     pub draft: Option<DraftVersionDto>,
     pub published: Option<PublishedVersionDto>,
     pub reminder_on: Option<NaiveDate>,
+    pub verification_due: bool,
+    pub reminder_due: bool,
+    pub without_fiche: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -189,16 +209,17 @@ impl From<DraftOutcome> for DraftOutcomeResponse {
     }
 }
 
-impl From<Vec<ConvictionListing>> for AdminConvictionsResponse {
-    fn from(listings: Vec<ConvictionListing>) -> Self {
+impl From<Vec<ListedConviction>> for AdminConvictionsResponse {
+    fn from(listed: Vec<ListedConviction>) -> Self {
         Self {
-            entries: listings.into_iter().map(AdminConvictionDto::from).collect(),
+            entries: listed.into_iter().map(AdminConvictionDto::from).collect(),
         }
     }
 }
 
-impl From<ConvictionListing> for AdminConvictionDto {
-    fn from(listing: ConvictionListing) -> Self {
+impl From<ListedConviction> for AdminConvictionDto {
+    fn from(listed: ListedConviction) -> Self {
+        let listing = listed.listing;
         let conviction = listing.conviction;
         Self {
             id: conviction.id().0,
@@ -206,6 +227,9 @@ impl From<ConvictionListing> for AdminConvictionDto {
             draft: conviction.draft_version().map(DraftVersionDto::from),
             published: conviction.published().map(PublishedVersionDto::from),
             reminder_on: conviction.reminder_on(),
+            verification_due: listed.verification_due,
+            reminder_due: listed.reminder_due,
+            without_fiche: listed.without_fiche,
         }
     }
 }
@@ -275,6 +299,7 @@ mod tests {
     use serde_json::{json, Value};
 
     use super::*;
+    use crate::application::ports::conviction_repository::ConvictionListing;
     use crate::domain::actor::ActorUid;
     use crate::domain::candidate::CandidateId;
     use crate::domain::convicted_person::{ConvictedPerson, Fiche, FicheKind, WikidataId};
@@ -321,12 +346,20 @@ mod tests {
         .collect()
     }
 
+    fn listed(conviction: Conviction) -> ListedConviction {
+        ListedConviction {
+            listing: ConvictionListing {
+                conviction,
+                fiches: fiches(),
+            },
+            verification_due: false,
+            reminder_due: false,
+            without_fiche: false,
+        }
+    }
+
     fn rendered(conviction: Conviction) -> Value {
-        let listing = ConvictionListing {
-            conviction,
-            fiches: fiches(),
-        };
-        serde_json::to_value(AdminConvictionsResponse::from(vec![listing])).unwrap()
+        serde_json::to_value(AdminConvictionsResponse::from(vec![listed(conviction)])).unwrap()
     }
 
     fn outcome_rendered(outcome: DraftOutcome) -> Value {
@@ -379,10 +412,37 @@ mod tests {
                         "revision": 3
                     },
                     "published": null,
-                    "reminder_on": "2026-09-01"
+                    "reminder_on": "2026-09-01",
+                    "verification_due": false,
+                    "reminder_due": false,
+                    "without_fiche": false
                 }]
             })
         );
+    }
+
+    // [RM CONDAMNATIONS/RM-08]
+    // [RM CONDAMNATIONS/RM-12]
+    // [RM CONDAMNATIONS/RM-13]
+    #[test]
+    fn maps_the_review_flags_of_an_entry() {
+        for raised in ["verification_due", "reminder_due", "without_fiche"] {
+            let mut entry = listed(Conviction::restore(ConvictionId(5), None, None, None, 1));
+            entry.verification_due = raised == "verification_due";
+            entry.reminder_due = raised == "reminder_due";
+            entry.without_fiche = raised == "without_fiche";
+
+            let response =
+                serde_json::to_value(AdminConvictionsResponse::from(vec![entry])).unwrap();
+
+            for flag in ["verification_due", "reminder_due", "without_fiche"] {
+                assert_eq!(
+                    response["entries"][0][flag],
+                    Value::Bool(flag == raised),
+                    "{flag}"
+                );
+            }
+        }
     }
 
     // [RM CONDAMNATIONS/RM-06]

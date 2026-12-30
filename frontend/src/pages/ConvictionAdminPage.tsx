@@ -3,6 +3,7 @@ import { useMutation, useQuery } from '@tanstack/react-query'
 import { AdminTokenField } from '../components/AdminTokenField'
 import { ConvictionForm } from '../components/convictions/ConvictionForm'
 import { ConvictionReview } from '../components/convictions/ConvictionReview'
+import { ConvictionVerification } from '../components/convictions/ConvictionVerification'
 import { ConvictionWithdrawal } from '../components/convictions/ConvictionWithdrawal'
 import { adminFetch } from '../lib/adminToken'
 import {
@@ -19,7 +20,10 @@ export default function ConvictionAdminPage() {
   // `undefined` : formulaire fermé ; `null` : nouveau brouillon.
   const [edited, setEdited] = useState<AdminConviction | null | undefined>(undefined)
 
-  const [decided, setDecided] = useState<{ action: 'review' | 'withdraw'; id: number } | null>(null)
+  const [decided, setDecided] = useState<{
+    action: 'review' | 'verify' | 'withdraw'
+    id: number
+  } | null>(null)
 
   const list = useQuery({
     queryKey: ['condamnations-administration'],
@@ -92,7 +96,18 @@ export default function ConvictionAdminPage() {
           id={decided.id}
           draft={decidedEntry.draft}
           fiches={decidedEntry.fiches}
+          correction={decidedEntry.published !== null}
           onPublished={closeDecision}
+          onCancel={() => setDecided(null)}
+        />
+      )}
+
+      {decided?.action === 'verify' && decidedEntry?.published && (
+        <ConvictionVerification
+          key={decided.id}
+          entry={decidedEntry}
+          published={decidedEntry.published}
+          onDone={closeDecision}
           onCancel={() => setDecided(null)}
         />
       )}
@@ -130,7 +145,19 @@ export default function ConvictionAdminPage() {
                   <p className="mt-0.5 text-xs text-ink-faint">
                     {version?.court} · {version?.decided_on} ·{' '}
                     {entry.published ? 'publiée' : 'brouillon'}
+                    {entry.published && entry.draft && ' · correction en attente'}
                   </p>
+                  {(entry.verification_due || entry.reminder_due || entry.without_fiche) && (
+                    <p className="mt-0.5 text-xs text-abstain">
+                      {[
+                        entry.verification_due && 'À revérifier',
+                        entry.reminder_due && 'Réhabilitation à contrôler',
+                        entry.without_fiche && 'Sans fiche',
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </p>
+                  )}
                 </div>
                 <div className="flex shrink-0 gap-2">
                   {entry.draft && (
@@ -143,28 +170,39 @@ export default function ConvictionAdminPage() {
                     </button>
                   )}
                   {entry.published && (
-                    <button
-                      type="button"
-                      onClick={() => setDecided({ action: 'withdraw', id: entry.id })}
-                      className="rounded border border-line px-2 py-0.5 text-xs text-no"
-                    >
-                      Retirer
-                    </button>
-                  )}
-                  {!entry.published && (
                     <>
                       <button
-                      type="button"
-                      onClick={() => setEdited(entry)}
-                      className="rounded border border-line px-2 py-0.5 text-xs text-ink-soft"
-                    >
-                      Modifier
-                    </button>
+                        type="button"
+                        onClick={() => setDecided({ action: 'verify', id: entry.id })}
+                        className="rounded border border-line px-2 py-0.5 text-xs text-accent"
+                      >
+                        Contrôler
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setDecided({ action: 'withdraw', id: entry.id })}
+                        className="rounded border border-line px-2 py-0.5 text-xs text-no"
+                      >
+                        Retirer
+                      </button>
+                    </>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setEdited(entry)}
+                    className="rounded border border-line px-2 py-0.5 text-xs text-ink-soft"
+                  >
+                    {entry.published ? 'Corriger' : 'Modifier'}
+                  </button>
+                  {entry.draft && (
                     <button
                       type="button"
                       disabled={abandon.isPending}
                       onClick={() => {
-                        if (window.confirm(`Abandonner le brouillon n° ${entry.id} ? Il sera effacé.`)) {
+                        const question = entry.published
+                          ? `Abandonner la correction de l'entrée n° ${entry.id} ? La version publiée reste.`
+                          : `Abandonner le brouillon n° ${entry.id} ? Il sera effacé.`
+                        if (window.confirm(question)) {
                           abandon.mutate(entry.id)
                         }
                       }}
@@ -172,7 +210,6 @@ export default function ConvictionAdminPage() {
                     >
                       Abandonner
                     </button>
-                    </>
                   )}
                 </div>
               </li>

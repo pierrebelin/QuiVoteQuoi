@@ -40,7 +40,8 @@ function refusedField(message: string): ConvictionField | null {
 }
 
 function initialRequest(entry: AdminConviction | null): DraftConvictionRequest {
-  const draft = entry?.draft
+  // Une correction sans brouillon en attente part de la version publiée.
+  const draft = entry?.draft ?? entry?.published
   return {
     actor_uid: draft?.actor_uid ?? null,
     candidate_id: draft?.candidate_id ?? null,
@@ -50,7 +51,8 @@ function initialRequest(entry: AdminConviction | null): DraftConvictionRequest {
     offences: draft?.offences ?? [],
     sentence: draft?.sentence ?? '',
     sources: draft?.sources ?? [EMPTY_SOURCE],
-    reminder_on: entry?.reminder_on ?? '',
+    // Le rappel d'une entrée publiée se règle au contrôle : une correction le refuse.
+    reminder_on: entry?.published ? '' : (entry?.reminder_on ?? ''),
     author: draft?.entered_by ?? '',
     duplicate_confirmed: false,
   }
@@ -100,11 +102,14 @@ export function ConvictionForm({
   const [request, setRequest] = useState(() => initialRequest(entry))
   const [offences, setOffences] = useState(request.offences.join('\n'))
   const people = usePeople()
+  const correction = Boolean(entry?.published)
 
   const save = useMutation({
     mutationFn: (duplicateConfirmed: boolean) =>
       postDraft(
-        entry ? `/api/admin/condamnations/${entry.id}/brouillon` : '/api/admin/condamnations',
+        entry
+          ? `/api/admin/condamnations/${entry.id}/${correction ? 'correction' : 'brouillon'}`
+          : '/api/admin/condamnations',
         {
           ...request,
           offences: offences.split('\n').filter((line) => line.trim() !== ''),
@@ -148,7 +153,11 @@ export function ConvictionForm({
       }}
     >
       <p className="text-sm font-medium">
-        {entry ? `Brouillon n° ${entry.id}` : 'Nouveau brouillon'}
+        {!entry
+          ? 'Nouveau brouillon'
+          : correction
+            ? `Correction de l'entrée n° ${entry.id}`
+            : `Brouillon n° ${entry.id}`}
       </p>
 
       <div className="grid gap-2 sm:grid-cols-3">
@@ -208,15 +217,17 @@ export function ConvictionForm({
             className={fieldClass('decided_on')}
           />
         </label>
-        <label className="block text-sm">
-          {label('reminder_on')}
-          <input
-            type="date"
-            value={request.reminder_on}
-            onChange={(e) => change({ reminder_on: e.target.value })}
-            className={fieldClass('reminder_on')}
-          />
-        </label>
+        {!correction && (
+          <label className="block text-sm">
+            {label('reminder_on')}
+            <input
+              type="date"
+              value={request.reminder_on}
+              onChange={(e) => change({ reminder_on: e.target.value })}
+              className={fieldClass('reminder_on')}
+            />
+          </label>
+        )}
       </div>
       {people.failed && (
         <p className="text-xs text-no">Une liste de personnes n'a pas pu être chargée.</p>

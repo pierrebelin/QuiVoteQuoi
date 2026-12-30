@@ -82,6 +82,16 @@ pub(super) async fn checked_entry(
     command: DraftConvictionCommand,
     today: NaiveDate,
 ) -> Result<DraftEntry, DraftConvictionError> {
+    checked_entry_keeping(repository, command, None, today).await
+}
+
+/// Comme `checked_entry`, sans exiger que les fiches déjà désignées par `kept` existent encore.
+pub(super) async fn checked_entry_keeping(
+    repository: &dyn ConvictionRepository,
+    command: DraftConvictionCommand,
+    kept: Option<&ConvictedPerson>,
+    today: NaiveDate,
+) -> Result<DraftEntry, DraftConvictionError> {
     let person = designated_person(
         command.actor_uid,
         command.candidate_id,
@@ -97,7 +107,7 @@ pub(super) async fn checked_entry(
     )?;
 
     let fiches = repository.fiches_of(&person).await?;
-    if !person.is_known_by(&fiches) {
+    if !person.is_known_beyond(kept, &fiches) {
         return Err(DraftConvictionError::UnknownPerson);
     }
 

@@ -11,7 +11,7 @@ use std::time::Duration;
 use async_trait::async_trait;
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
-use chrono::{NaiveDate, Utc};
+use chrono::{Days, NaiveDate, Utc};
 use serde_json::{json, Value};
 use sqlx::postgres::PgPoolOptions;
 use tower::ServiceExt;
@@ -23,7 +23,7 @@ use quivotequoi::application::ports::conviction_repository::{
 };
 use quivotequoi::domain::candidate::CandidateId;
 use quivotequoi::domain::convicted_person::{ConvictedPerson, Fiche, FicheKind};
-use quivotequoi::domain::conviction::{Conviction, ConvictionId};
+use quivotequoi::domain::conviction::{Conviction, ConvictionId, PublishedVersion};
 use quivotequoi::domain::conviction_trace::{ConvictionTrace, WithdrawalReason};
 use quivotequoi::infrastructure::legifrance::unavailable::UnavailableLegalTextSource;
 use quivotequoi::infrastructure::llm::unavailable_brief_generator::UnavailableBriefGenerator;
@@ -111,6 +111,64 @@ impl ConvictionRepository for Convictions {
 
     async fn erase_draft(&self, id: ConvictionId) -> Result<(), RepositoryError> {
         self.0.lock().unwrap().retain(|entry| entry.id() != id);
+        Ok(())
+    }
+
+    async fn erase_correction(&self, conviction: &Conviction) -> Result<(), RepositoryError> {
+        self.save(conviction).await
+    }
+
+    async fn publish_correction(
+        &self,
+        conviction: &Conviction,
+        trace: &ConvictionTrace,
+    ) -> Result<(), RepositoryError> {
+        self.save(conviction).await?;
+        self.1.lock().unwrap().push(*trace);
+        Ok(())
+    }
+
+    async fn record_verification(
+        &self,
+        id: ConvictionId,
+        verified_on: NaiveDate,
+    ) -> Result<(), RepositoryError> {
+        let mut entries = self.0.lock().unwrap();
+        let stored = entries
+            .iter_mut()
+            .find(|entry| entry.id() == id)
+            .ok_or_else(|| RepositoryError::Database("conviction not found".to_string()))?;
+        let published = stored.published().cloned().map(|version| PublishedVersion {
+            verified_on,
+            ..version
+        });
+        *stored = Conviction::restore(
+            id,
+            published,
+            stored.draft_version().cloned(),
+            stored.reminder_on(),
+            stored.last_revision(),
+        );
+        Ok(())
+    }
+
+    async fn record_reminder(
+        &self,
+        id: ConvictionId,
+        reminder_on: Option<NaiveDate>,
+    ) -> Result<(), RepositoryError> {
+        let mut entries = self.0.lock().unwrap();
+        let stored = entries
+            .iter_mut()
+            .find(|entry| entry.id() == id)
+            .ok_or_else(|| RepositoryError::Database("conviction not found".to_string()))?;
+        *stored = Conviction::restore(
+            id,
+            stored.published().cloned(),
+            stored.draft_version().cloned(),
+            reminder_on,
+            stored.last_revision(),
+        );
         Ok(())
     }
 
@@ -545,6 +603,90 @@ async fn answers_not_found_for_an_unknown_entry() {
 }
 
 #[tokio::test]
+async fn proposes_a_correction_of_a_published_entry() {
+    let convictions = with_a_published_entry().await;
+    let uri = format!("{BASE}/1/correction");
+    let corrected = "Cour fictive d'appel";
+
+    let refused = send(&convictions, "POST", &uri, None, Some(entry(corrected))).await;
+    assert_eq!(refused.status, StatusCode::UNAUTHORIZED);
+    assert!(convictions.entries()[0].draft_version().is_none());
+
+    let answer = as_maintainer(&convictions, "POST", &uri, Some(entry(corrected))).await;
+
+    answer.assert_is(StatusCode::OK);
+    assert_eq!(
+        answer.json(),
+        json!({ "saved_id": 1, "possible_duplicates": [] })
+    );
+    let entries = convictions.entries();
+    assert_eq!(entries.len(), 1);
+    assert_eq!(entries[0].draft_version().unwrap().record.court(), corrected);
+    assert_eq!(entries[0].published().unwrap().record.court(), COURT);
+}
+
+#[tokio::test]
+async fn verifies_a_published_entry() {
+    let convictions = with_a_published_entry().await;
+    let uri = format!("{BASE}/1/verification");
+    let long_ago = NaiveDate::from_ymd_opt(2025, 6, 1).unwrap();
+    convictions
+        .record_verification(ConvictionId(1), long_ago)
+        .await
+        .unwrap();
+
+    let refused = send(&convictions, "POST", &uri, None, None).await;
+    assert_eq!(refused.status, StatusCode::UNAUTHORIZED);
+    assert_eq!(
+        convictions.entries()[0].published().unwrap().verified_on,
+        long_ago
+    );
+
+    let before = Utc::now().date_naive();
+    let answer = as_maintainer(&convictions, "POST", &uri, None).await;
+
+    answer.assert_is(StatusCode::NO_CONTENT);
+    assert_eq!(answer.text(), "");
+    assert!(convictions.entries()[0].published().unwrap().verified_on >= before);
+    assert!(convictions.traces().is_empty());
+
+    let unknown = format!("{BASE}/9/verification");
+    let answer = as_maintainer(&convictions, "POST", &unknown, None).await;
+    answer.assert_is(StatusCode::NOT_FOUND);
+    assert_eq!(answer.text(), "entry: not found");
+}
+
+#[tokio::test]
+async fn changes_and_removes_the_reminder_date() {
+    let convictions = with_a_published_entry().await;
+    let uri = format!("{BASE}/1/rappel");
+    let first = Utc::now().date_naive() + Days::new(30);
+    let second = first + Days::new(30);
+    let dated = |date: NaiveDate| json!({ "reminder_on": date.to_string() });
+
+    let refused = send(&convictions, "POST", &uri, None, Some(dated(first))).await;
+    assert_eq!(refused.status, StatusCode::UNAUTHORIZED);
+    assert_eq!(convictions.entries()[0].reminder_on(), None);
+
+    for (body, kept) in [
+        (dated(first), Some(first)),
+        (dated(second), Some(second)),
+        (json!({ "reminder_on": "" }), None),
+    ] {
+        let answer = as_maintainer(&convictions, "POST", &uri, Some(body)).await;
+
+        answer.assert_is(StatusCode::NO_CONTENT);
+        assert_eq!(answer.text(), "");
+        assert_eq!(convictions.entries()[0].reminder_on(), kept);
+    }
+    assert!(convictions.traces().is_empty());
+
+    let unreadable = json!({ "reminder_on": "x" });
+    let answer = as_maintainer(&convictions, "POST", &uri, Some(unreadable)).await;
+    answer.assert_is(StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
 async fn lists_the_entries_without_allowing_any_cache() {
     let convictions = with_a_draft().await;
 
@@ -573,7 +715,10 @@ async fn lists_the_entries_without_allowing_any_cache() {
                     "revision": 1
                 },
                 "published": null,
-                "reminder_on": null
+                "reminder_on": null,
+                "verification_due": false,
+                "reminder_due": false,
+                "without_fiche": false
             }]
         })
     );

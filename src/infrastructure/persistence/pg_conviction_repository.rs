@@ -95,6 +95,27 @@ impl PgConvictionRepository {
 
         rows.chunk_by(|a, b| a.id == b.id).map(listing).collect()
     }
+
+    /// `sql` écrit une date (`$2`) sur l'entrée publiée `$1`.
+    async fn write_published_date(
+        &self,
+        sql: &'static str,
+        id: ConvictionId,
+        date: Option<NaiveDate>,
+    ) -> Result<(), RepositoryError> {
+        let updated = sqlx::query(sql)
+            .bind(id.0)
+            .bind(date)
+            .execute(&self.pool)
+            .await
+            .map_err(db)?;
+        if updated.rows_affected() == 0 {
+            return Err(RepositoryError::Database(
+                "conviction not found".to_string(),
+            ));
+        }
+        Ok(())
+    }
 }
 
 #[derive(sqlx::FromRow)]
@@ -360,18 +381,51 @@ impl ConvictionRepository for PgConvictionRepository {
     async fn save(&self, conviction: &Conviction) -> Result<(), RepositoryError> {
         let published = conviction.published();
         let mut tx = self.pool.begin().await.map_err(db)?;
-        // La mise à jour verrouille l'entrée : un abandon concurrent attend la fin, et un
-        // second enregistrement de la même révision est refusé, hors première publication. Une
-        // modification chargée avant la publication ne dépublie pas l'entrée.
+        // Une entrée publiée ne reçoit ici qu'une correction : la version publiée et ses dates
+        // lues avant la publication d'une autre correction ne sont jamais réécrites.
+        if published.is_some() {
+            let corrected = sqlx::query(
+                "UPDATE convictions SET last_revision = $2
+                 WHERE id = $1 AND first_published_on IS NOT NULL AND last_revision < $2",
+            )
+            .bind(conviction.id().0)
+            .bind(i32::try_from(conviction.last_revision()).map_err(invalid_row)?)
+            .execute(&mut *tx)
+            .await
+            .map_err(db)?;
+            if corrected.rows_affected() > 0 {
+                sqlx::query(
+                    "DELETE FROM conviction_versions WHERE conviction_id = $1 AND status = $2",
+                )
+                .bind(conviction.id().0)
+                .bind(DRAFT)
+                .execute(&mut *tx)
+                .await
+                .map_err(db)?;
+                if let Some(version) = conviction.draft_version() {
+                    insert_version(
+                        &mut tx,
+                        conviction.id(),
+                        DRAFT,
+                        &version.person,
+                        &version.record,
+                        &version.entered_by,
+                        version.revision,
+                    )
+                    .await?;
+                }
+                return tx.commit().await.map_err(db);
+            }
+        }
+        // La mise à jour verrouille l'entrée : un second enregistrement de la même révision
+        // est refusé, hors première publication. Une entrée publiée n'est plus touchée.
         let updated = sqlx::query(
             "UPDATE convictions
                 SET last_revision = $2, reminder_on = $3, first_published_on = $4,
                     verified_on = $5, reviewed_by = $6
-              WHERE id = $1
+              WHERE id = $1 AND first_published_on IS NULL
                 AND (last_revision < $2
-                     OR (last_revision = $2 AND first_published_on IS NULL
-                         AND $4::DATE IS NOT NULL))
-                AND (first_published_on IS NULL OR $4::DATE IS NOT NULL)",
+                     OR (last_revision = $2 AND $4::DATE IS NOT NULL))",
         )
         .bind(conviction.id().0)
         .bind(i32::try_from(conviction.last_revision()).map_err(invalid_row)?)
@@ -405,12 +459,109 @@ impl ConvictionRepository for PgConvictionRepository {
         Ok(())
     }
 
+    async fn erase_correction(&self, conviction: &Conviction) -> Result<(), RepositoryError> {
+        let erased = sqlx::query(
+            "DELETE FROM conviction_versions v USING convictions c
+             WHERE c.id = v.conviction_id AND c.id = $1 AND c.last_revision = $2
+               AND c.first_published_on IS NOT NULL AND v.status = $3",
+        )
+        .bind(conviction.id().0)
+        .bind(i32::try_from(conviction.last_revision()).map_err(invalid_row)?)
+        .bind(DRAFT)
+        .execute(&self.pool)
+        .await
+        .map_err(db)?;
+        if erased.rows_affected() == 0 {
+            return Err(RepositoryError::Database(
+                "conviction not found or already revised".to_string(),
+            ));
+        }
+        Ok(())
+    }
+
+    async fn publish_correction(
+        &self,
+        conviction: &Conviction,
+        trace: &ConvictionTrace,
+    ) -> Result<(), RepositoryError> {
+        let (&ConvictionTrace::Corrected { on }, Some(version)) = (trace, conviction.published())
+        else {
+            return Err(RepositoryError::Database("not a correction".to_string()));
+        };
+        let mut tx = self.pool.begin().await.map_err(db)?;
+        // La mise à jour verrouille l'entrée. La date de rappel n'est pas réécrite : elle
+        // change sans révision.
+        let updated = sqlx::query(
+            "UPDATE convictions SET verified_on = $3, reviewed_by = $4
+             WHERE id = $1 AND last_revision = $2 AND first_published_on IS NOT NULL",
+        )
+        .bind(conviction.id().0)
+        .bind(i32::try_from(conviction.last_revision()).map_err(invalid_row)?)
+        .bind(version.verified_on)
+        .bind(version.reviewed_by.as_str())
+        .execute(&mut *tx)
+        .await
+        .map_err(db)?;
+        // Sans correction en attente, elle est déjà publiée : pas de seconde trace.
+        let replaced: Vec<String> = sqlx::query_scalar(
+            "DELETE FROM conviction_versions WHERE conviction_id = $1 RETURNING status",
+        )
+        .bind(conviction.id().0)
+        .fetch_all(&mut *tx)
+        .await
+        .map_err(db)?;
+        if updated.rows_affected() == 0 || !replaced.iter().any(|status| status == DRAFT) {
+            return Err(RepositoryError::Database(
+                "conviction not found or correction no longer pending".to_string(),
+            ));
+        }
+        insert_versions(&mut tx, conviction).await?;
+        sqlx::query("INSERT INTO conviction_traces (kind, recorded_on) VALUES ('corrected', $1)")
+            .bind(on)
+            .execute(&mut *tx)
+            .await
+            .map_err(db)?;
+        tx.commit().await.map_err(db)
+    }
+
+    async fn record_verification(
+        &self,
+        id: ConvictionId,
+        verified_on: NaiveDate,
+    ) -> Result<(), RepositoryError> {
+        self.write_published_date(
+            "UPDATE convictions SET verified_on = $2
+             WHERE id = $1 AND first_published_on IS NOT NULL",
+            id,
+            Some(verified_on),
+        )
+        .await
+    }
+
+    async fn record_reminder(
+        &self,
+        id: ConvictionId,
+        reminder_on: Option<NaiveDate>,
+    ) -> Result<(), RepositoryError> {
+        self.write_published_date(
+            "UPDATE convictions SET reminder_on = $2
+             WHERE id = $1 AND first_published_on IS NOT NULL",
+            id,
+            reminder_on,
+        )
+        .await
+    }
+
     async fn withdraw(
         &self,
         id: ConvictionId,
         trace: &ConvictionTrace,
     ) -> Result<(), RepositoryError> {
-        let ConvictionTrace::Withdrawn { reason, on } = *trace;
+        let ConvictionTrace::Withdrawn { reason, on } = *trace else {
+            return Err(RepositoryError::Database(
+                "not a withdrawal trace".to_string(),
+            ));
+        };
         let mut tx = self.pool.begin().await.map_err(db)?;
         // Les versions partent en cascade. La suppression verrouille l'entrée : un second
         // retrait concurrent ne trouve plus rien et n'écrit pas de trace.

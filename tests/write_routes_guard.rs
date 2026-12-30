@@ -48,14 +48,17 @@ use quivotequoi::AppState;
 
 const SECRET: &str = "0123456789abcdef0123456789abcdef";
 
-/// Les quatorze routes d'ecriture de l'API. Toute route ajoutee ici sans garde
+/// Les dix-sept routes d'ecriture de l'API. Toute route ajoutee ici sans garde
 /// fait echouer `every_write_route_requires_a_token`.
-const WRITE_ROUTES: [&str; 14] = [
+const WRITE_ROUTES: [&str; 17] = [
     "/api/admin/condamnations",
     "/api/admin/condamnations/1/brouillon",
     "/api/admin/condamnations/1/abandon",
     "/api/admin/condamnations/1/publication",
     "/api/admin/condamnations/1/retrait",
+    "/api/admin/condamnations/1/correction",
+    "/api/admin/condamnations/1/verification",
+    "/api/admin/condamnations/1/rappel",
     "/api/refresh",
     "/api/registry/refresh",
     "/api/declarations/refresh",

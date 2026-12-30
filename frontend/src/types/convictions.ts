@@ -16,6 +16,13 @@ export interface AdminConviction {
   draft: DraftVersion | null
   published: PublishedVersion | null
   reminder_on: string | null
+  verification_due: boolean
+  reminder_due: boolean
+  without_fiche: boolean
+}
+
+export interface ScheduleReminderRequest {
+  reminder_on: string | null
 }
 
 export interface Fiche {
