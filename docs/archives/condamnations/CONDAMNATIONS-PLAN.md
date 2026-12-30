@@ -5,7 +5,7 @@
 
 ## 0. Résumé <!-- kit:summary -->
 
-**Avancement** : `0 / 4` (`0 %`)
+**Avancement** : `4 / 4` (`100 %`)
 
 ### Batch execution
 
@@ -17,24 +17,24 @@
 | F4 | Afficher les condamnations sur les fiches et publier la méthode | RM-04, RM-05, RM-07, RM-08, RM-10, RM-12 / CU-05, CU-06 | F3 | . | sequential | ouvre la lecture publique une fois retrait et correction en place |
 
 ### Batch F1 — Saisie — ✅ DONE (2026-12-30)
-- [ ] 1. Une condamnation complète et sourcée est enregistrée en brouillon, toute saisie incomplète est refusée avec le champ en cause
-- [ ] 2. Une saisie qui ressemble à une entrée existante attend la confirmation du mainteneur
-- [ ] 3. Un brouillon se modifie ou s'abandonne sans laisser de trace
-- [ ] 4. Les brouillons ne sont lus et écrits que par le mainteneur authentifié
+- [x] 1. Une condamnation complète et sourcée est enregistrée en brouillon, toute saisie incomplète est refusée avec le champ en cause
+- [x] 2. Une saisie qui ressemble à une entrée existante attend la confirmation du mainteneur
+- [x] 3. Un brouillon se modifie ou s'abandonne sans laisser de trace
+- [x] 4. Les brouillons ne sont lus et écrits que par le mainteneur authentifié
 
 ### Batch F2 — Publication et retrait — ✅ DONE (2026-12-30)
-- [ ] 1. Un brouillon n'est publié qu'après trois confirmations séparées de la version relue
-- [ ] 2. Une entrée retirée disparaît entièrement, seule reste une trace anonyme
-- [ ] 3. Le mainteneur publie et retire depuis l'écran d'administration
+- [x] 1. Un brouillon n'est publié qu'après trois confirmations séparées de la version relue
+- [x] 2. Une entrée retirée disparaît entièrement, seule reste une trace anonyme
+- [x] 3. Le mainteneur publie et retire depuis l'écran d'administration
 
 ### Batch F3 — Correction et revérification — ✅ DONE (2026-12-30)
-- [ ] 1. Une correction ne remplace l'entrée publiée qu'à sa propre publication, et ne laisse que sa date
-- [ ] 2. Une vérification ou un changement de date de rappel met l'entrée à jour sans trace
-- [ ] 3. L'administration liste les entrées à revérifier, à contrôler pour réhabilitation et sans fiche
+- [x] 1. Une correction ne remplace l'entrée publiée qu'à sa propre publication, et ne laisse que sa date
+- [x] 2. Une vérification ou un changement de date de rappel met l'entrée à jour sans trace
+- [x] 3. L'administration liste les entrées à revérifier, à contrôler pour réhabilitation et sans fiche
 
 ### Batch F4 — Consultation — ✅ DONE (2026-12-30)
-- [ ] 1. Chaque fiche d'une personne montre toutes ses condamnations publiées, ou dit que le registre est indisponible
-- [ ] 2. La page de méthode explique le registre et donne l'adresse de signalement
+- [x] 1. Chaque fiche d'une personne montre toutes ses condamnations publiées, ou dit que le registre est indisponible
+- [x] 2. La page de méthode explique le registre et donne l'adresse de signalement
 
 ## 1. Périmètre <!-- kit:scope -->
 
