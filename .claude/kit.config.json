@@ -6,6 +6,12 @@
   "testTag": { "framework": "rust" },
   "commands": {
     "build": "cargo build --all-targets",
-    "test": "cargo test --test {suite}"
+    "test": "cargo test --test {suite}",
+    "finalCheck": {
+      "suites": [
+        { "name": "rust", "run": "cargo test --locked --no-fail-fast" },
+        { "name": "front", "run": "cd frontend && npm run lint && npm run build" }
+      ]
+    }
   }
 }
