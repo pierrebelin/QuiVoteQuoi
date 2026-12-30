@@ -77,4 +77,6 @@ pub struct AppState {
         Arc<dyn application::ports::interest_declaration_source::InterestDeclarationSource>,
     pub interest_declaration_repository:
         Arc<dyn application::ports::interest_declaration_repository::InterestDeclarationRepository>,
+    pub conviction_repository:
+        Arc<dyn application::ports::conviction_repository::ConvictionRepository>,
 }

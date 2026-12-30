@@ -34,7 +34,8 @@
       "source": {
         "source": "github",
         "repo": "pierrebelin/claude-code-toolkit"
-      }
+      },
+      "autoUpdate": true
     }
   }
 }

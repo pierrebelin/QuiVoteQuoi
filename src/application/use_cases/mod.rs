@@ -1,3 +1,4 @@
+pub mod abandon_conviction_draft;
 pub mod arbitrate_theme;
 pub mod browse_candidates;
 pub mod browse_deputy_initiatives;
@@ -8,10 +9,13 @@ pub mod browse_groups;
 pub mod browse_family_texts;
 pub mod browse_unassigned_texts;
 pub mod check_health;
+#[cfg(test)]
+pub mod conviction_fakes;
 pub mod describe_dataset;
 pub mod describe_explanation_coverage;
 pub mod describe_freshness;
 pub mod describe_method;
+pub mod draft_conviction;
 pub mod extract_debated_texts;
 #[cfg(test)]
 pub(crate) mod fakes;
@@ -38,6 +42,7 @@ pub mod list_deputies;
 pub mod list_deputy_votes;
 pub mod list_families;
 pub mod pick_trial_reel;
+pub mod list_convictions;
 pub mod prepare_reel;
 pub mod propose_theme_families;
 pub mod read_official_text;
@@ -46,6 +51,7 @@ pub mod candidate_fakes;
 #[cfg(test)]
 pub mod final_vote_fakes;
 pub mod refresh_actor_registry;
+pub mod revise_conviction_draft;
 pub mod refresh_all;
 pub mod refresh_amendments;
 pub mod refresh_dossier_group_summaries;

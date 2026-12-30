@@ -78,6 +78,10 @@ export async function adminFetch(
         : "Écriture refusée par le serveur web avant l'application. Passer par le tunnel SSH d'administration.",
     )
   }
+  // Un refus métier dit sa raison dans le corps.
+  if (response.status === 400 || response.status === 404) {
+    throw new ApiError(response.status, (await response.text()) || `HTTP ${response.status}`)
+  }
   if (!response.ok) {
     throw new ApiError(response.status, `HTTP ${response.status}`)
   }

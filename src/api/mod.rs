@@ -2,6 +2,7 @@ pub mod amendment_dto;
 pub mod budget_dto;
 pub mod candidate_dto;
 pub mod clock;
+pub mod conviction_dto;
 pub mod declaration_dto;
 pub mod deputy_dto;
 pub mod deputy_initiative_dto;

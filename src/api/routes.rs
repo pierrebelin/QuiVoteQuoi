@@ -7,10 +7,10 @@ use crate::config;
 use crate::AppState;
 
 use super::handlers::{
-    amendment_handlers, budget_handlers, candidate_handlers, declaration_handlers, deputy_handlers,
-    dossier_handlers, final_vote_handlers, government_handlers, group_handlers,
-    guide_handlers, health_handlers, reel_handlers, scrutin_handlers, theme_handlers,
-    week_handlers,
+    amendment_handlers, budget_handlers, candidate_handlers, conviction_handlers,
+    declaration_handlers, deputy_handlers, dossier_handlers, final_vote_handlers,
+    government_handlers, group_handlers, guide_handlers, health_handlers, reel_handlers,
+    scrutin_handlers, theme_handlers, week_handlers,
 };
 
 pub fn create_router(state: AppState, guard: AdminGuard) -> Router {
@@ -184,9 +184,30 @@ fn write_routes(guard: AdminGuard) -> Router<AppState> {
             "/api/declarations/refresh",
             post(declaration_handlers::refresh_interest_declarations),
         )
+        .merge(conviction_routes())
         // `route_layer` et non `layer` : une methode inconnue sur un chemin
         // connu doit rendre 405, sans passer par la garde.
         .route_layer(middleware::from_fn_with_state(guard, require_admin_token))
+}
+
+/// Saisie du registre des condamnations : les brouillons, lectures comprises,
+/// ne sont servis qu'au mainteneur.
+fn conviction_routes() -> Router<AppState> {
+    Router::new()
+        .route(
+            "/api/admin/condamnations",
+            get(conviction_handlers::list_convictions)
+                .post(conviction_handlers::draft_conviction),
+        )
+        .route(
+            "/api/admin/condamnations/{id}/brouillon",
+            post(conviction_handlers::revise_conviction_draft),
+        )
+        .route(
+            "/api/admin/condamnations/{id}/abandon",
+            post(conviction_handlers::abandon_conviction_draft),
+        )
+        .route_layer(middleware::map_response(conviction_handlers::forbid_caching))
 }
 
 /// CORS. Le front est servi par le meme hote que l'API en production, et par

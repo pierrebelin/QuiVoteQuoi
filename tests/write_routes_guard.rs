@@ -48,9 +48,12 @@ use quivotequoi::AppState;
 
 const SECRET: &str = "0123456789abcdef0123456789abcdef";
 
-/// Les neuf routes d'ecriture de l'API. Toute route ajoutee ici sans garde
+/// Les douze routes d'ecriture de l'API. Toute route ajoutee ici sans garde
 /// fait echouer `every_write_route_requires_a_token`.
-const WRITE_ROUTES: [&str; 9] = [
+const WRITE_ROUTES: [&str; 12] = [
+    "/api/admin/condamnations",
+    "/api/admin/condamnations/1/brouillon",
+    "/api/admin/condamnations/1/abandon",
     "/api/refresh",
     "/api/registry/refresh",
     "/api/declarations/refresh",
@@ -115,6 +118,9 @@ fn state() -> AppState {
         budget_repository: Arc::new(PgBudgetRepository::new(db.clone())),
         sitting_record_source: Arc::new(SittingRecordClient::new()),
         vote_explanation_repository: Arc::new(PgVoteExplanationRepository::new(db.clone())),
+        conviction_repository: Arc::new(
+            quivotequoi::infrastructure::persistence::pg_conviction_repository::PgConvictionRepository::new(db.clone()),
+        ),
         interest_declaration_source: Arc::new(
             quivotequoi::infrastructure::hatvp::declaration_client::HatvpDeclarationClient::new(),
         ),
@@ -192,6 +198,35 @@ async fn a_stale_token_passes_no_write_route() {
             status,
             StatusCode::UNAUTHORIZED,
             "jeton périmé accepté : {path}"
+        );
+    }
+}
+
+/// La liste du registre montre les brouillons : contrairement aux lectures
+/// publiques, elle exige le jeton du jour.
+#[tokio::test]
+async fn refuses_the_conviction_list_without_a_token() {
+    let stale = AdminTokenSecret::new(SECRET.to_string())
+        .unwrap()
+        .token_for(Utc::now().date_naive() - chrono::Duration::days(30));
+
+    for token in [None, Some(stale)] {
+        let mut request = Request::builder()
+            .method("GET")
+            .uri("/api/admin/condamnations")
+            .body(Body::empty())
+            .unwrap();
+        if let Some(token) = &token {
+            request
+                .headers_mut()
+                .insert("x-admin-token", token.parse().unwrap());
+        }
+
+        let status = status_of(guarded_router(), request).await;
+        assert_eq!(
+            status,
+            StatusCode::UNAUTHORIZED,
+            "liste ouverte, jeton : {token:?}"
         );
     }
 }

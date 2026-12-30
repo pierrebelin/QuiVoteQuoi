@@ -28,6 +28,7 @@ import PortraitCreditsPage from './pages/PortraitCreditsPage.tsx'
 import BudgetPage from './pages/BudgetPage.tsx'
 import CandidateComparisonPage from './pages/CandidateComparisonPage.tsx'
 import ThemeRedirect from './pages/ThemeRedirect.tsx'
+import ConvictionAdminPage from './pages/ConvictionAdminPage.tsx'
 import { ENTRY_PATH } from './lib/entryFlow'
 
 const queryClient = new QueryClient()
@@ -67,6 +68,7 @@ createRoot(document.getElementById('root')!).render(
             <Route path="portraits" element={<PortraitCreditsPage />} />
             <Route path="budget" element={<BudgetPage />} />
             <Route path="budget/:year" element={<BudgetPage />} />
+            <Route path="condamnations/administration" element={<ConvictionAdminPage />} />
           </Route>
         </Routes>
       </BrowserRouter>

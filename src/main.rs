@@ -325,6 +325,9 @@ async fn main() {
         government_decree_repository,
         interest_declaration_source,
         interest_declaration_repository,
+        conviction_repository: Arc::new(
+            quivotequoi::infrastructure::persistence::pg_conviction_repository::PgConvictionRepository::new(db.clone()),
+        ),
         deputy_votes: Arc::new(
             quivotequoi::infrastructure::persistence::pg_deputy_vote_repository::PgDeputyVoteRepository::new(db.clone()),
         ),
